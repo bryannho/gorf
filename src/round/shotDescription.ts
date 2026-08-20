@@ -1,3 +1,8 @@
+/**
+ * The shared shot vocabulary: how a shot reads in the in-round list and in Round
+ * Detail (§22). One implementation so a shot describes itself identically during
+ * the round and three months later.
+ */
 import {
   APPROACH_RESULT_LABELS,
   CLUB_LABELS,
@@ -9,54 +14,66 @@ import {
 } from '../types/domain';
 
 /**
- * The human-readable half of a shot row: everything except the club.
+ * The one-line description in the shot list: "Right · Good · Playable", "Short-Right · 42ft".
  *
- * Used by the in-round shot list and by Round Detail (§22), so a shot reads the
- * same during the round and three months later.
+ * Reads as what the golfer tapped, not as a field dump — the list is glanced at
+ * between shots, so the leading token is always the outcome that identifies the shot.
  */
-export function describeShot(shot: Shot): string[] {
+export function describeShot(shot: Shot): string {
   const parts: string[] = [];
 
   switch (shot.purpose) {
-    case 'TEE':
+    case 'TEE': {
       parts.push(DRIVE_DIRECTION_LABELS[shot.driveDirection]);
       parts.push(DRIVE_QUALITY_LABELS[shot.driveQuality]);
-      if (shot.fairway) parts.push('Fairway');
-      else if (shot.playable) parts.push('Playable');
-      if (shot.girOpportunity) parts.push('GIR opp');
+      // Fairway implies playable, so showing both would be noise.
+      parts.push(shot.fairway ? 'Fairway' : shot.playable ? 'Playable' : 'Trouble');
       break;
-
-    case 'ATTACK_GREEN':
+    }
+    case 'ATTACK_GREEN': {
       parts.push(APPROACH_RESULT_LABELS[shot.approachResult]);
-      if (shot.proximityFeet !== null) parts.push(`${shot.proximityFeet} ft`);
-      if (shot.decisionError) parts.push('Decision error');
-      if (shot.executionError) parts.push('Execution error');
+      if (shot.proximityFeet !== null) parts.push(`${shot.proximityFeet}ft`);
+      if (!shot.girOpportunity) parts.push('No GIR opp');
       break;
-
-    case 'RECOVERY':
-      parts.push('Recovery');
-      break;
-
-    case 'SHORT_GAME':
+    }
+    case 'SHORT_GAME': {
       parts.push(SHORT_GAME_TYPE_LABELS[shot.shortGameType]);
-      if (shot.proximityFeet !== null) parts.push(`${shot.proximityFeet} ft`);
-      if (shot.decisionError) parts.push('Decision error');
-      if (shot.executionError) parts.push('Execution error');
+      if (shot.proximityFeet !== null) parts.push(`${shot.proximityFeet}ft`);
       break;
-
-    case 'PUTT':
+    }
+    case 'PUTT': {
       parts.push(PUTT_BUCKET_LABELS[shot.puttBucket]);
       parts.push(shot.made ? 'Made' : 'Missed');
       break;
+    }
+    case 'RECOVERY': {
+      parts.push('Recovery');
+      break;
+    }
   }
 
+  if (hasError(shot)) parts.push(errorLabel(shot));
   if (shot.penaltyStrokes > 0) {
     parts.push(shot.penaltyStrokes === 1 ? '+1 penalty' : `+${shot.penaltyStrokes} penalties`);
   }
 
-  return parts;
+  return parts.join(' · ');
 }
 
+/** Short club label for the list's second column. */
 export function shotClubLabel(shot: Shot): string {
-  return 'club' in shot ? CLUB_LABELS[shot.club] : '—';
+  return CLUB_LABELS[shot.club];
+}
+
+function hasError(shot: Shot): boolean {
+  return (
+    (shot.purpose === 'ATTACK_GREEN' || shot.purpose === 'SHORT_GAME') &&
+    (shot.decisionError || shot.executionError)
+  );
+}
+
+function errorLabel(shot: Shot): string {
+  if (shot.purpose !== 'ATTACK_GREEN' && shot.purpose !== 'SHORT_GAME') return '';
+  if (shot.decisionError && shot.executionError) return 'Decision + execution';
+  return shot.decisionError ? 'Decision' : 'Execution';
 }

@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, hitSize, radii, spacing, typography } from '../../theme';
 import type { Shot } from '../../types/domain';
 import { warnFeedback } from './feedback';
-import { describeShot, shotClubLabel } from './shotSummary';
+import { describeShot, shotClubLabel } from '../../round/shotDescription';
 
 type ShotListProps = {
   shots: Shot[];

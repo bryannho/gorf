@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { colors, radii, spacing, typography } from '../../theme';
 import type { Shot } from '../../types/domain';
 import { ToggleChip } from './ToggleChip';
-import { shotClubLabel } from './shotSummary';
+import { shotClubLabel } from '../../round/shotDescription';
 
 type ShotFlagsBarProps = {
   /** The shot whose inferred flags are on show — the one just added, or the one being edited. */

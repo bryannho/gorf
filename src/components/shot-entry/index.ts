@@ -13,7 +13,8 @@ export { ShotList } from './ShotList';
 export { Stepper } from './Stepper';
 export { ToggleChip } from './ToggleChip';
 export { commitFeedback, tapFeedback, warnFeedback } from './feedback';
-export { describeShot, shotClubLabel } from './shotSummary';
+// Lives in the domain layer so screens outside shot-entry can use it too.
+export { describeShot, shotClubLabel } from '../../round/shotDescription';
 export { ApproachPanel } from './panels/ApproachPanel';
 export { PuttPanel } from './panels/PuttPanel';
 export { RecoveryPanel } from './panels/RecoveryPanel';

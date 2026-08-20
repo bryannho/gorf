@@ -1,5 +1,5 @@
-import { describeShot, shotClubLabel } from '../shotSummary';
-import { createShot } from '../../../round/shotDefaults';
+import { describeShot, shotClubLabel } from '../shotDescription';
+import { createShot } from '../shotDefaults';
 
 const makeId = () => 'fixed-id';
 

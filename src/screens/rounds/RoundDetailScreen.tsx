@@ -159,7 +159,7 @@ export function RoundDetailScreen({ navigation, route }: Props) {
                       <Text style={styles.shotNumber}>{shot.shotNumber}</Text>
                       <Text style={styles.shotClub}>{shotClubLabel(shot)}</Text>
                       <Text style={styles.shotDetail} numberOfLines={2}>
-                        {describeShot(shot).join(' · ')}
+                        {describeShot(shot)}
                       </Text>
                     </Pressable>
                   ))}

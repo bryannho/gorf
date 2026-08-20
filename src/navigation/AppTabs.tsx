@@ -8,6 +8,7 @@ import { OverviewScreen } from '../screens/stats/OverviewScreen';
 import { ScoringScreen } from '../screens/stats/ScoringScreen';
 import { RoundDetailScreen } from '../screens/rounds/RoundDetailScreen';
 import { RoundsListScreen } from '../screens/rounds/RoundsListScreen';
+import { ShotEditScreen } from '../screens/rounds/ShotEditScreen';
 import { ClubBagScreen } from '../screens/settings/ClubBagScreen';
 import { SettingsScreen } from '../screens/settings/SettingsScreen';
 import { colors, fonts, fontSizes, spacing } from '../theme';
@@ -65,6 +66,7 @@ function RoundsStack() {
     <RoundsNav.Navigator screenOptions={stackScreenOptions}>
       <RoundsNav.Screen name="RoundsList" component={RoundsListScreen} options={{ title: 'Rounds' }} />
       <RoundsNav.Screen name="RoundDetail" component={RoundDetailScreen} options={{ title: 'Round' }} />
+      <RoundsNav.Screen name="ShotEdit" component={ShotEditScreen} options={{ title: 'Edit shot' }} />
     </RoundsNav.Navigator>
   );
 }
