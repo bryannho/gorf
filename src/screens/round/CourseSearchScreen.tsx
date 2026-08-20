@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { searchCourses } from '../../api/courses';
+import { fetchRecentCourses } from '../../api/rounds';
 import { Button } from '../../components/Button';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorText } from '../../components/ErrorText';
@@ -26,8 +27,23 @@ export function CourseSearchScreen({ navigation }: Props) {
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searched, setSearched] = useState(false);
+  const [recent, setRecent] = useState<Course[]>([]);
 
   const debouncedQuery = useDebouncedValue(query.trim(), 400);
+
+  // Courses you've already played, offered before you type anything — most rounds
+  // are at a course you've played before (§4 "recent courses first").
+  useEffect(() => {
+    let cancelled = false;
+    fetchRecentCourses()
+      .then((courses) => !cancelled && setRecent(courses))
+      .catch(() => {
+        // Recents are a shortcut, not a requirement — search still works without them.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (debouncedQuery.length < MIN_QUERY) {
@@ -60,6 +76,9 @@ export function CourseSearchScreen({ navigation }: Props) {
     };
   }, [debouncedQuery]);
 
+  // Below the search threshold the list falls back to recently played courses.
+  const showingRecent = query.trim().length < MIN_QUERY && recent.length > 0;
+
   return (
     <Screen padded={false}>
       <View style={styles.searchBar}>
@@ -82,7 +101,7 @@ export function CourseSearchScreen({ navigation }: Props) {
       </View>
 
       <FlatList
-        data={results}
+        data={showingRecent ? recent : results}
         keyExtractor={(item) => item.id}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.list}
@@ -111,10 +130,12 @@ export function CourseSearchScreen({ navigation }: Props) {
               <ActivityIndicator color={colors.primary} />
               <Text style={styles.searchingText}>Searching…</Text>
             </View>
+          ) : showingRecent ? (
+            <Text style={styles.sectionLabel}>RECENTLY PLAYED</Text>
           ) : null
         }
         ListEmptyComponent={
-          searching ? null : query.trim().length < MIN_QUERY ? (
+          searching ? null : showingRecent ? null : query.trim().length < MIN_QUERY ? (
             <EmptyState
               title="Find your course"
               message={`Type at least ${MIN_QUERY} characters. Courses you've played before come back instantly.`}
@@ -168,5 +189,11 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
   },
   searchingText: { ...typography.caption, color: colors.textSecondary },
+  sectionLabel: {
+    ...typography.label,
+    color: colors.textSecondary,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.sm,
+  },
   footer: { padding: spacing.lg, borderRadius: radii.md },
 });
