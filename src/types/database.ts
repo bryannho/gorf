@@ -39,6 +39,160 @@ export type Database = {
   }
   public: {
     Tables: {
+      course_search_cache: {
+        Row: {
+          fetched_at: string
+          hit_count: number
+          query: string
+        }
+        Insert: {
+          fetched_at?: string
+          hit_count?: number
+          query: string
+        }
+        Update: {
+          fetched_at?: string
+          hit_count?: number
+          query?: string
+        }
+        Relationships: []
+      }
+      courses: {
+        Row: {
+          city: string | null
+          country: string | null
+          created_at: string
+          created_by: string | null
+          external_id: string | null
+          facility_name: string | null
+          id: string
+          latitude: number | null
+          longitude: number | null
+          name: string
+          source: string
+          state: string | null
+          updated_at: string
+        }
+        Insert: {
+          city?: string | null
+          country?: string | null
+          created_at?: string
+          created_by?: string | null
+          external_id?: string | null
+          facility_name?: string | null
+          id?: string
+          latitude?: number | null
+          longitude?: number | null
+          name: string
+          source?: string
+          state?: string | null
+          updated_at?: string
+        }
+        Update: {
+          city?: string | null
+          country?: string | null
+          created_at?: string
+          created_by?: string | null
+          external_id?: string | null
+          facility_name?: string | null
+          id?: string
+          latitude?: number | null
+          longitude?: number | null
+          name?: string
+          source?: string
+          state?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      tee_set_holes: {
+        Row: {
+          handicap: number | null
+          hole_number: number
+          id: string
+          par: number
+          tee_set_id: string
+          yardage: number | null
+        }
+        Insert: {
+          handicap?: number | null
+          hole_number: number
+          id?: string
+          par: number
+          tee_set_id: string
+          yardage?: number | null
+        }
+        Update: {
+          handicap?: number | null
+          hole_number?: number
+          id?: string
+          par?: number
+          tee_set_id?: string
+          yardage?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tee_set_holes_tee_set_id_fkey"
+            columns: ["tee_set_id"]
+            isOneToOne: false
+            referencedRelation: "tee_sets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tee_sets: {
+        Row: {
+          color: string | null
+          course_id: string
+          course_rating: number | null
+          created_at: string
+          external_id: string | null
+          gender: string
+          hole_count: number
+          id: string
+          name: string
+          par: number | null
+          slope_rating: number | null
+          yardage: number | null
+        }
+        Insert: {
+          color?: string | null
+          course_id: string
+          course_rating?: number | null
+          created_at?: string
+          external_id?: string | null
+          gender?: string
+          hole_count?: number
+          id?: string
+          name: string
+          par?: number | null
+          slope_rating?: number | null
+          yardage?: number | null
+        }
+        Update: {
+          color?: string | null
+          course_id?: string
+          course_rating?: number | null
+          created_at?: string
+          external_id?: string | null
+          gender?: string
+          hole_count?: number
+          id?: string
+          name?: string
+          par?: number | null
+          slope_rating?: number | null
+          yardage?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tee_sets_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_clubs: {
         Row: {
           club: Database["public"]["Enums"]["club"]
@@ -103,6 +257,16 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      create_manual_course: {
+        Args: {
+          p_city: string
+          p_holes: Json
+          p_name: string
+          p_state: string
+          p_tee_set_name: string
+        }
+        Returns: string
+      }
       default_club_bag: {
         Args: never
         Returns: {
