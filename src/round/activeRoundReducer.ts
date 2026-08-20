@@ -1,0 +1,186 @@
+import type { HoleTracking, Shot } from '../types/domain';
+import type { ActiveRound, LocalHole, SyncState } from './types';
+
+export type ActiveRoundAction =
+  | { type: 'HYDRATE'; round: ActiveRound | null }
+  | { type: 'START'; round: ActiveRound }
+  | { type: 'SET_CURRENT_HOLE'; holeNumber: number }
+  | { type: 'ADD_SHOT'; holeNumber: number; shot: Shot }
+  | { type: 'UPDATE_SHOT'; holeNumber: number; shotId: string; shot: Shot }
+  | { type: 'DELETE_SHOT'; holeNumber: number; shotId: string }
+  | { type: 'UNDO_SHOT'; holeNumber: number }
+  | { type: 'INSERT_SHOT'; holeNumber: number; index: number; shot: Shot }
+  | { type: 'SET_TRACKING_MODE'; holeNumber: number; mode: HoleTracking }
+  | { type: 'SET_QUICK_SCORE'; holeNumber: number; score: number | null; putts: number | null }
+  | { type: 'MARK_SYNC'; holeNumbers: number[]; sync: SyncState; resetAttempts?: boolean }
+  | { type: 'CLEAR' };
+
+/**
+ * The whole in-round state machine. Pure: no I/O, no Date.now() outside the
+ * timestamp helper, so it is trivially unit-testable and safe to replay.
+ *
+ * Two invariants hold after every action:
+ *   1. `hole.shots[i].shotNumber === i + 1`
+ *   2. any hole whose shots or mode changed is marked PENDING
+ */
+export function activeRoundReducer(
+  state: ActiveRound | null,
+  action: ActiveRoundAction,
+): ActiveRound | null {
+  switch (action.type) {
+    case 'HYDRATE':
+      return action.round;
+
+    case 'START':
+      return action.round;
+
+    case 'CLEAR':
+      return null;
+
+    default:
+      break;
+  }
+
+  if (!state) return state;
+
+  switch (action.type) {
+    case 'SET_CURRENT_HOLE': {
+      if (!state.holes[action.holeNumber]) return state;
+      if (state.currentHole === action.holeNumber) return state;
+      return touch({ ...state, currentHole: action.holeNumber });
+    }
+
+    case 'ADD_SHOT':
+      return withShots(state, action.holeNumber, (shots) => [...shots, action.shot]);
+
+    case 'INSERT_SHOT':
+      return withShots(state, action.holeNumber, (shots) => {
+        const index = clamp(action.index, 0, shots.length);
+        return [...shots.slice(0, index), action.shot, ...shots.slice(index)];
+      });
+
+    case 'UPDATE_SHOT':
+      return withShots(state, action.holeNumber, (shots) =>
+        shots.map((s) => (s.id === action.shotId ? action.shot : s)),
+      );
+
+    case 'DELETE_SHOT':
+      return withShots(state, action.holeNumber, (shots) =>
+        shots.filter((s) => s.id !== action.shotId),
+      );
+
+    case 'UNDO_SHOT':
+      return withShots(state, action.holeNumber, (shots) => shots.slice(0, -1));
+
+    case 'SET_TRACKING_MODE': {
+      const hole = state.holes[action.holeNumber];
+      if (!hole) return state;
+      // Leaving QUICK drops the typed score; leaving FULL keeps shots, so toggling
+      // back and forth by accident doesn't destroy a hole's worth of taps.
+      const next: LocalHole = {
+        ...hole,
+        trackingMode: action.mode,
+        quickScore: action.mode === 'QUICK' ? hole.quickScore : null,
+        quickPutts: action.mode === 'QUICK' ? hole.quickPutts : null,
+        sync: 'PENDING',
+        syncAttempts: 0,
+      };
+      return replaceHole(state, next);
+    }
+
+    case 'SET_QUICK_SCORE': {
+      const hole = state.holes[action.holeNumber];
+      if (!hole) return state;
+      const next: LocalHole = {
+        ...hole,
+        trackingMode: 'QUICK',
+        quickScore: action.score,
+        quickPutts: action.putts,
+        sync: 'PENDING',
+        syncAttempts: 0,
+      };
+      return replaceHole(state, next);
+    }
+
+    case 'MARK_SYNC': {
+      const holes = { ...state.holes };
+      let changed = false;
+      for (const holeNumber of action.holeNumbers) {
+        const hole = holes[holeNumber];
+        if (!hole) continue;
+        holes[holeNumber] = {
+          ...hole,
+          sync: action.sync,
+          syncAttempts:
+            action.resetAttempts || action.sync === 'SYNCED' ? 0 : hole.syncAttempts + 1,
+        };
+        changed = true;
+      }
+      // Sync bookkeeping is not a user edit, so it must not bump updatedAt —
+      // otherwise every retry rewrites AsyncStorage for no reason.
+      return changed ? { ...state, holes } : state;
+    }
+
+    default:
+      return state;
+  }
+}
+
+// --- helpers -----------------------------------------------------------------
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max);
+}
+
+function touch(state: ActiveRound): ActiveRound {
+  return { ...state, updatedAt: new Date().toISOString() };
+}
+
+function replaceHole(state: ActiveRound, hole: LocalHole): ActiveRound {
+  return touch({ ...state, holes: { ...state.holes, [hole.holeNumber]: hole } });
+}
+
+/** Applies a shot-list transform, renumbers, and marks the hole dirty (§3.3 G). */
+function withShots(
+  state: ActiveRound,
+  holeNumber: number,
+  transform: (shots: Shot[]) => Shot[],
+): ActiveRound {
+  const hole = state.holes[holeNumber];
+  if (!hole) return state;
+
+  const shots = renumber(transform(hole.shots));
+
+  return replaceHole(state, {
+    ...hole,
+    // Adding a shot to a QUICK hole means the golfer changed their mind about it.
+    trackingMode: hole.trackingMode === 'FULL' ? 'FULL' : shots.length > 0 ? 'FULL' : hole.trackingMode,
+    quickScore: shots.length > 0 ? null : hole.quickScore,
+    quickPutts: shots.length > 0 ? null : hole.quickPutts,
+    shots,
+    sync: 'PENDING',
+    syncAttempts: 0,
+  });
+}
+
+/** Invariant 1: shot numbers are a dense 1..n sequence in array order. */
+export function renumber(shots: Shot[]): Shot[] {
+  return shots.map((shot, index) =>
+    shot.shotNumber === index + 1 ? shot : { ...shot, shotNumber: index + 1 },
+  );
+}
+
+/** Holes with unsynced local edits, in play order. */
+export function pendingHoleNumbers(round: ActiveRound): number[] {
+  return Object.values(round.holes)
+    .filter((h) => h.sync === 'PENDING')
+    .map((h) => h.holeNumber)
+    .sort((a, b) => a - b);
+}
+
+export function failedHoleNumbers(round: ActiveRound): number[] {
+  return Object.values(round.holes)
+    .filter((h) => h.sync === 'FAILED')
+    .map((h) => h.holeNumber)
+    .sort((a, b) => a - b);
+}

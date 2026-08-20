@@ -10,6 +10,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { LoadingView } from './src/components/LoadingView';
 import { AuthProvider } from './src/contexts/AuthContext';
+import { ActiveRoundProvider } from './src/contexts/ActiveRoundContext';
 import { NetworkProvider } from './src/contexts/NetworkContext';
 import { RootNavigator } from './src/navigation/RootNavigator';
 
@@ -27,7 +28,9 @@ export default function App() {
       {fontsLoaded ? (
         <NetworkProvider>
           <AuthProvider>
-            <RootNavigator />
+            <ActiveRoundProvider>
+              <RootNavigator />
+            </ActiveRoundProvider>
           </AuthProvider>
         </NetworkProvider>
       ) : (

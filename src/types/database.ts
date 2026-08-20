@@ -105,6 +105,228 @@ export type Database = {
         }
         Relationships: []
       }
+      round_holes: {
+        Row: {
+          created_at: string
+          handicap: number | null
+          hole_number: number
+          id: string
+          par: number
+          putts: number | null
+          round_id: string
+          score: number | null
+          tee_set_hole_id: string | null
+          tracking_mode: Database["public"]["Enums"]["hole_tracking"]
+          updated_at: string
+          yardage: number | null
+        }
+        Insert: {
+          created_at?: string
+          handicap?: number | null
+          hole_number: number
+          id?: string
+          par: number
+          putts?: number | null
+          round_id: string
+          score?: number | null
+          tee_set_hole_id?: string | null
+          tracking_mode?: Database["public"]["Enums"]["hole_tracking"]
+          updated_at?: string
+          yardage?: number | null
+        }
+        Update: {
+          created_at?: string
+          handicap?: number | null
+          hole_number?: number
+          id?: string
+          par?: number
+          putts?: number | null
+          round_id?: string
+          score?: number | null
+          tee_set_hole_id?: string | null
+          tracking_mode?: Database["public"]["Enums"]["hole_tracking"]
+          updated_at?: string
+          yardage?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "round_holes_round_id_fkey"
+            columns: ["round_id"]
+            isOneToOne: false
+            referencedRelation: "rounds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "round_holes_tee_set_hole_id_fkey"
+            columns: ["tee_set_hole_id"]
+            isOneToOne: false
+            referencedRelation: "tee_set_holes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rounds: {
+        Row: {
+          course_id: string | null
+          course_name: string
+          created_at: string
+          hole_count: number
+          id: string
+          notes: string | null
+          played_at: string
+          starting_nine: Database["public"]["Enums"]["nine"] | null
+          status: Database["public"]["Enums"]["round_status"]
+          tee_set_id: string | null
+          tee_set_name: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          course_id?: string | null
+          course_name: string
+          created_at?: string
+          hole_count?: number
+          id?: string
+          notes?: string | null
+          played_at?: string
+          starting_nine?: Database["public"]["Enums"]["nine"] | null
+          status?: Database["public"]["Enums"]["round_status"]
+          tee_set_id?: string | null
+          tee_set_name: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          course_id?: string | null
+          course_name?: string
+          created_at?: string
+          hole_count?: number
+          id?: string
+          notes?: string | null
+          played_at?: string
+          starting_nine?: Database["public"]["Enums"]["nine"] | null
+          status?: Database["public"]["Enums"]["round_status"]
+          tee_set_id?: string | null
+          tee_set_name?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rounds_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rounds_tee_set_id_fkey"
+            columns: ["tee_set_id"]
+            isOneToOne: false
+            referencedRelation: "tee_sets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rounds_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      shots: {
+        Row: {
+          approach_result: Database["public"]["Enums"]["approach_result"] | null
+          club: Database["public"]["Enums"]["club"] | null
+          created_at: string
+          decision_error: boolean | null
+          drive_direction: Database["public"]["Enums"]["drive_direction"] | null
+          drive_quality: Database["public"]["Enums"]["drive_quality"] | null
+          execution_error: boolean | null
+          fairway: boolean | null
+          gir_opportunity: boolean | null
+          id: string
+          made: boolean | null
+          penalty_strokes: number
+          playable: boolean | null
+          proximity_feet: number | null
+          purpose: Database["public"]["Enums"]["shot_purpose"]
+          putt_bucket: Database["public"]["Enums"]["putt_bucket"] | null
+          putt_distance_feet: number | null
+          round_hole_id: string
+          short_game_type: Database["public"]["Enums"]["short_game_type"] | null
+          shot_number: number
+          updated_at: string
+        }
+        Insert: {
+          approach_result?:
+            | Database["public"]["Enums"]["approach_result"]
+            | null
+          club?: Database["public"]["Enums"]["club"] | null
+          created_at?: string
+          decision_error?: boolean | null
+          drive_direction?:
+            | Database["public"]["Enums"]["drive_direction"]
+            | null
+          drive_quality?: Database["public"]["Enums"]["drive_quality"] | null
+          execution_error?: boolean | null
+          fairway?: boolean | null
+          gir_opportunity?: boolean | null
+          id: string
+          made?: boolean | null
+          penalty_strokes?: number
+          playable?: boolean | null
+          proximity_feet?: number | null
+          purpose: Database["public"]["Enums"]["shot_purpose"]
+          putt_bucket?: Database["public"]["Enums"]["putt_bucket"] | null
+          putt_distance_feet?: number | null
+          round_hole_id: string
+          short_game_type?:
+            | Database["public"]["Enums"]["short_game_type"]
+            | null
+          shot_number: number
+          updated_at?: string
+        }
+        Update: {
+          approach_result?:
+            | Database["public"]["Enums"]["approach_result"]
+            | null
+          club?: Database["public"]["Enums"]["club"] | null
+          created_at?: string
+          decision_error?: boolean | null
+          drive_direction?:
+            | Database["public"]["Enums"]["drive_direction"]
+            | null
+          drive_quality?: Database["public"]["Enums"]["drive_quality"] | null
+          execution_error?: boolean | null
+          fairway?: boolean | null
+          gir_opportunity?: boolean | null
+          id?: string
+          made?: boolean | null
+          penalty_strokes?: number
+          playable?: boolean | null
+          proximity_feet?: number | null
+          purpose?: Database["public"]["Enums"]["shot_purpose"]
+          putt_bucket?: Database["public"]["Enums"]["putt_bucket"] | null
+          putt_distance_feet?: number | null
+          round_hole_id?: string
+          short_game_type?:
+            | Database["public"]["Enums"]["short_game_type"]
+            | null
+          shot_number?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shots_round_hole_id_fkey"
+            columns: ["round_hole_id"]
+            isOneToOne: false
+            referencedRelation: "round_holes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tee_set_holes: {
         Row: {
           handicap: number | null
@@ -257,6 +479,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      complete_round: { Args: { p_round_id: string }; Returns: undefined }
       create_manual_course: {
         Args: {
           p_city: string
@@ -274,6 +497,8 @@ export type Database = {
           sort_order: number
         }[]
       }
+      owns_round: { Args: { p_round_id: string }; Returns: boolean }
+      owns_round_hole: { Args: { p_round_hole_id: string }; Returns: boolean }
       reset_club_bag: {
         Args: never
         Returns: {
@@ -290,6 +515,20 @@ export type Database = {
           isOneToOne: false
           isSetofReturn: true
         }
+      }
+      start_round: {
+        Args: {
+          p_course_id: string
+          p_hole_count?: number
+          p_played_at?: string
+          p_starting_nine?: Database["public"]["Enums"]["nine"]
+          p_tee_set_id: string
+        }
+        Returns: string
+      }
+      sync_round_hole: {
+        Args: { p_hole: Json; p_round_id: string }
+        Returns: Json
       }
     }
     Enums: {

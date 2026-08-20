@@ -5,6 +5,7 @@ import * as Linking from 'expo-linking';
 import { LoadingView } from '../components/LoadingView';
 import { useAuth } from '../hooks/useAuth';
 import { AppTabs } from './AppTabs';
+import { RoundStack } from './RoundStack';
 import { AuthStack } from './AuthStack';
 import type { AuthStackParamList, RootStackParamList } from './types';
 
@@ -39,6 +40,11 @@ export function RootNavigator() {
     <NavigationContainer>
       <RootStack.Navigator screenOptions={{ headerShown: false }}>
         <RootStack.Screen name="App" component={AppTabs} />
+        <RootStack.Screen
+          name="Round"
+          component={RoundStack}
+          options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}
+        />
       </RootStack.Navigator>
     </NavigationContainer>
   );

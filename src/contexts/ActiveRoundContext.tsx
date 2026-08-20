@@ -1,0 +1,286 @@
+import {
+  createContext,
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { AppState, type AppStateStatus } from 'react-native';
+
+import { completeRound as completeRoundApi, startRound } from '../api/rounds';
+import { fetchTeeSetHoles } from '../api/courses';
+import {
+  activeRoundReducer,
+  failedHoleNumbers,
+  pendingHoleNumbers,
+  type ActiveRoundAction,
+} from '../round/activeRoundReducer';
+import {
+  clearActiveRound,
+  flushActiveRound,
+  loadActiveRound,
+  scheduleActiveRoundWrite,
+} from '../round/storage';
+import type { ActiveRound, LocalHole } from '../round/types';
+import { backoffDelay, flushPendingHoles, MAX_SYNC_ATTEMPTS } from '../sync/roundSync';
+import type { HoleCount, Nine } from '../types/domain';
+import { useAuth } from '../hooks/useAuth';
+import { useNetwork } from '../hooks/useNetwork';
+
+type StartRoundInput = {
+  courseId: string;
+  teeSetId: string;
+  courseName: string;
+  teeSetName: string;
+  holeCount: HoleCount;
+  startingNine: Nine | null;
+};
+
+type ActiveRoundContextValue = {
+  round: ActiveRound | null;
+  /** True until AsyncStorage has been read — gates the Resume card. */
+  hydrating: boolean;
+  dispatch: (action: ActiveRoundAction) => void;
+  pendingHoles: number[];
+  failedHoles: number[];
+  syncing: boolean;
+  begin: (input: StartRoundInput) => Promise<string>;
+  finish: () => Promise<string | null>;
+  abandon: () => Promise<void>;
+  retryFailedSyncs: () => void;
+};
+
+export const ActiveRoundContext = createContext<ActiveRoundContextValue | null>(null);
+
+export function ActiveRoundProvider({ children }: { children: ReactNode }) {
+  const { session } = useAuth();
+  const { isOnline } = useNetwork();
+
+  const [round, rawDispatch] = useReducer(activeRoundReducer, null);
+  const [hydrating, setHydrating] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+
+  // The worker reads state through a ref so the effect below doesn't restart on
+  // every keystroke-speed shot edit.
+  const roundRef = useRef<ActiveRound | null>(null);
+  roundRef.current = round;
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const inFlight = useRef(false);
+
+  const dispatch = useCallback((action: ActiveRoundAction) => {
+    rawDispatch(action);
+  }, []);
+
+  // --- hydrate ---------------------------------------------------------------
+  useEffect(() => {
+    let cancelled = false;
+    loadActiveRound()
+      .then((stored) => {
+        if (cancelled) return;
+        dispatch({ type: 'HYDRATE', round: stored });
+      })
+      .finally(() => !cancelled && setHydrating(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [dispatch]);
+
+  // --- persist ---------------------------------------------------------------
+  useEffect(() => {
+    if (hydrating) return;
+    scheduleActiveRoundWrite(round);
+  }, [round, hydrating]);
+
+  // Forced flush when the app backgrounds — a golfer locking their phone mid-hole
+  // must not lose the last 150ms of taps.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (next: AppStateStatus) => {
+      if (next === 'background' || next === 'inactive') void flushActiveRound();
+    });
+    return () => sub.remove();
+  }, []);
+
+  const pendingHoles = useMemo(() => (round ? pendingHoleNumbers(round) : []), [round]);
+  const failedHoles = useMemo(() => (round ? failedHoleNumbers(round) : []), [round]);
+
+  // --- sync worker -----------------------------------------------------------
+  const runSync = useCallback(async () => {
+    const current = roundRef.current;
+    if (!current || inFlight.current) return;
+    if (!isOnline || !session) return;
+
+    const dirty = pendingHoleNumbers(current);
+    if (dirty.length === 0) return;
+
+    inFlight.current = true;
+    setSyncing(true);
+    try {
+      const outcome = await flushPendingHoles(current, dirty);
+
+      if (outcome.synced.length > 0) {
+        dispatch({ type: 'MARK_SYNC', holeNumbers: outcome.synced, sync: 'SYNCED' });
+      }
+      if (outcome.failed.length > 0) {
+        dispatch({ type: 'MARK_SYNC', holeNumbers: outcome.failed, sync: 'FAILED' });
+      }
+      if (outcome.retry.length > 0) {
+        // Keep them PENDING but bump the attempt count, then back off.
+        dispatch({ type: 'MARK_SYNC', holeNumbers: outcome.retry, sync: 'PENDING' });
+
+        const worstAttempts = Math.max(
+          ...outcome.retry.map((n) => roundRef.current?.holes[n]?.syncAttempts ?? 0),
+        );
+        if (retryTimer.current) clearTimeout(retryTimer.current);
+        retryTimer.current = setTimeout(() => void runSync(), backoffDelay(worstAttempts));
+      }
+    } finally {
+      inFlight.current = false;
+      setSyncing(false);
+    }
+  }, [dispatch, isOnline, session]);
+
+  // Kick the worker when work appears or the network comes back.
+  useEffect(() => {
+    if (pendingHoles.length === 0) return;
+    void runSync();
+  }, [pendingHoles.length, isOnline, runSync]);
+
+  useEffect(() => {
+    return () => {
+      if (retryTimer.current) clearTimeout(retryTimer.current);
+    };
+  }, []);
+
+  const retryFailedSyncs = useCallback(() => {
+    const current = roundRef.current;
+    if (!current) return;
+    const failed = failedHoleNumbers(current);
+    if (failed.length === 0) return;
+    dispatch({ type: 'MARK_SYNC', holeNumbers: failed, sync: 'PENDING', resetAttempts: true });
+  }, [dispatch]);
+
+  // --- lifecycle -------------------------------------------------------------
+
+  const begin = useCallback(
+    async (input: StartRoundInput) => {
+      const roundId = await startRound({
+        courseId: input.courseId,
+        teeSetId: input.teeSetId,
+        holeCount: input.holeCount,
+        startingNine: input.startingNine,
+      });
+
+      // Snapshot locally from the same tee set the server just snapshotted, so the
+      // tracker has pars and yardages without another round trip mid-round.
+      const teeHoles = await fetchTeeSetHoles(input.teeSetId);
+      const offset = input.holeCount === 9 && input.startingNine === 'BACK' && teeHoles.length === 9 ? 9 : 0;
+      const range =
+        input.holeCount === 18
+          ? { from: 1, to: 18 }
+          : input.startingNine === 'FRONT'
+            ? { from: 1, to: 9 }
+            : { from: 10, to: 18 };
+
+      const holes: Record<number, LocalHole> = {};
+      for (const teeHole of teeHoles) {
+        const holeNumber = teeHole.holeNumber + offset;
+        if (holeNumber < range.from || holeNumber > range.to) continue;
+        holes[holeNumber] = {
+          holeNumber,
+          par: teeHole.par,
+          yardage: teeHole.yardage,
+          handicap: teeHole.handicap,
+          trackingMode: 'FULL',
+          shots: [],
+          quickScore: null,
+          quickPutts: null,
+          sync: 'SYNCED',
+          syncAttempts: 0,
+        };
+      }
+
+      const now = new Date().toISOString();
+      const next: ActiveRound = {
+        roundId,
+        meta: {
+          courseId: input.courseId,
+          teeSetId: input.teeSetId,
+          courseName: input.courseName,
+          teeSetName: input.teeSetName,
+          holeCount: input.holeCount,
+          startingNine: input.startingNine,
+          playedAt: now,
+        },
+        holes,
+        currentHole: range.from,
+        updatedAt: now,
+      };
+
+      dispatch({ type: 'START', round: next });
+      scheduleActiveRoundWrite(next);
+      await flushActiveRound();
+      return roundId;
+    },
+    [dispatch],
+  );
+
+  /**
+   * Completes the round: flush every dirty hole, mark COMPLETED, and only then
+   * drop the local key (§5.4). Returns the round id, or null if the flush failed —
+   * in which case the round stays local and nothing is lost.
+   */
+  const finish = useCallback(async () => {
+    const current = roundRef.current;
+    if (!current) return null;
+
+    const dirty = pendingHoleNumbers(current).concat(failedHoleNumbers(current));
+    if (dirty.length > 0) {
+      const outcome = await flushPendingHoles(current, [...new Set(dirty)].sort((a, b) => a - b));
+      if (outcome.synced.length > 0) {
+        dispatch({ type: 'MARK_SYNC', holeNumbers: outcome.synced, sync: 'SYNCED' });
+      }
+      if (outcome.retry.length > 0 || outcome.failed.length > 0) {
+        dispatch({
+          type: 'MARK_SYNC',
+          holeNumbers: [...outcome.retry, ...outcome.failed],
+          sync: 'FAILED',
+        });
+        return null;
+      }
+    }
+
+    await completeRoundApi(current.roundId);
+    dispatch({ type: 'CLEAR' });
+    await clearActiveRound();
+    return current.roundId;
+  }, [dispatch]);
+
+  /** Drops the local round without touching the server copy. */
+  const abandon = useCallback(async () => {
+    dispatch({ type: 'CLEAR' });
+    await clearActiveRound();
+  }, [dispatch]);
+
+  const value = useMemo<ActiveRoundContextValue>(
+    () => ({
+      round,
+      hydrating,
+      dispatch,
+      pendingHoles,
+      failedHoles,
+      syncing,
+      begin,
+      finish,
+      abandon,
+      retryFailedSyncs,
+    }),
+    [round, hydrating, dispatch, pendingHoles, failedHoles, syncing, begin, finish, abandon, retryFailedSyncs],
+  );
+
+  return <ActiveRoundContext.Provider value={value}>{children}</ActiveRoundContext.Provider>;
+}
+
+export { MAX_SYNC_ATTEMPTS };
