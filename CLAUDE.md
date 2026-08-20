@@ -1,0 +1,103 @@
+# CLAUDE.md
+
+## Project Overview
+
+**gorf** is a React Native (Expo) golf performance tracking app backed by Supabase. Golfers log lightweight shot-level data during a round; the app derives driving, approach, short-game, putting, and scoring analytics from that raw data.
+
+Two documents govern this project — read both before non-trivial work:
+
+- [overview.md](overview.md) — the product spec (what and why). Section numbers referenced as §N throughout the code and docs point here.
+- [implementation_plan.md](implementation_plan.md) — the build plan (how). Architecture, schema, offline model, metric definitions, and the phased build order.
+
+Progress is tracked on the Notion page "Implementation plan". Report phase completion; don't try to edit the Notion checklist from code.
+
+## Core Principles
+
+These come from the spec and are not negotiable without changing it first:
+
+1. **Raw shot data is the source of truth.** Statistics are derived, never stored independently (§16).
+2. **The user records events; the application calculates statistics.** If a value can be inferred from what the golfer already tapped, infer it (§26).
+3. **Missing data is never zero.** Every metric distinguishes *attempts* from *observations*, and the UI shows `—` plus the sample size rather than a fabricated 0% (§13).
+4. **1–3 taps per shot.** Any change that adds a tap to the common path needs a reason (§5).
+
+## Architecture
+
+### Frontend (React Native / Expo, TypeScript)
+
+- **Entry point:** `App.tsx` → providers (Auth, Network, ActiveRound) → `RootNavigator`
+- **Navigation:** bottom tabs (Overview / Driving / Approach / Scoring / Rounds), a native stack per tab, plus a full-screen modal `RoundStack` for in-round tracking
+- **State:** React Context. No Redux, no state library.
+- **Screens:** `src/screens/<area>/` — `auth`, `round`, `stats`, `rounds`, `settings`
+- **Data access:** `src/api/` only. Screens never call `supabase.from(...)` directly.
+- **Active round:** `src/round/` (pure reducer + AsyncStorage persistence), synced by `src/sync/roundSync.ts`
+- **Supabase client:** `src/lib/supabase.ts` — singleton, imported everywhere
+
+### Backend (Supabase)
+
+- **Database:** Postgres 17, project ref `fujyceiqhnvxaegoutpc`
+- **Auth:** Supabase Auth, email/password only (no Google SSO)
+- **RLS:** enabled on every table, scoped to `auth.uid()` through `owns_round()` / `owns_round_hole()` helpers
+- **Edge Functions:** `supabase/functions/course-search` — GolfCourseAPI proxy; the vendor key lives in the `GOLF_COURSE_API_KEY` secret and never reaches the client
+- **Analytics:** SQL views + `SECURITY INVOKER` RPCs. See §7 and the metric table in §10 of the implementation plan.
+- **Migrations:** `supabase/migrations/`, timestamped. Never edit an applied migration — add a new one.
+
+## Conventions
+
+### TypeScript
+
+- `strict: true`. No `any` — use `unknown` and narrow.
+- Database types are generated: `npx supabase gen types typescript --linked > src/types/database.ts`. Never hand-edit that file.
+- Domain types in `src/types/domain.ts`. `Shot` is a **discriminated union on `purpose`** — that is the point of using TypeScript here, so don't collapse it into one optional-field-soup interface.
+- Enum values are `SCREAMING_SNAKE` and identical in SQL and TS (`ATTACK_GREEN`, `SHORT_LEFT`, `FT_6_10`).
+
+### Styling
+
+- All colors, fonts, spacing, radii, and shadows come from `src/theme.ts`. **No inline hex values, no magic numbers** in `StyleSheet.create`.
+- `StyleSheet.create` at the bottom of the file, named `styles`.
+- Touch targets on in-round entry screens are at least 44×44pt, and reachable one-handed.
+
+### Components
+
+- Function components with named exports: `export function StatTile(...)`.
+- Screens take `{ navigation, route }` and are named `<Thing>Screen`.
+- Shared primitives live in `src/components/` — check there before writing a new picker, chip, or tile. The stats views must look like one app.
+
+### Data rules
+
+- **Never write `round_holes.score` or `round_holes.putts` from the client.** A Postgres trigger owns them (§3.3 F).
+- **Never write shots to Supabase one row at a time.** Holes sync atomically through `sync_round_hole()` (§3.3 G).
+- Local state is authoritative during a round; the server is authoritative for history.
+- Shot UUIDs are generated client-side (`expo-crypto`) so syncs are idempotent.
+- Type-specific shot fields stay `NULL` when they don't apply — don't default them to `false` or `0`.
+
+## Commands
+
+```bash
+npm start                  # Expo dev server
+npm run ios                # iOS target
+npx tsc --noEmit           # typecheck — run before declaring work done
+npx supabase db push       # apply migrations to the linked project
+npx supabase test db       # pgTAP metric assertions (needs Docker running)
+npx supabase gen types typescript --linked > src/types/database.ts
+./scripts/deploy-testflight.sh   # production build + TestFlight submit
+./scripts/setup-eas-env.sh       # push .env values to EAS (run once)
+```
+
+## Environment Variables
+
+In `.env` (gitignored):
+
+- `EXPO_PUBLIC_SUPABASE_URL` — project URL
+- `EXPO_PUBLIC_SUPABASE_ANON_KEY` — publishable key, safe to bundle
+- `SUPABASE_SERVICE_ROLE_KEY` — secret key. **Edge Functions and local scripts only, never client code.**
+- `SUPABASE_PROJECT_REF`, `SUPABASE_DB_PASSWORD` — CLI use
+- `GOLF_COURSE_API_KEY` — also set as a Supabase secret for the Edge Function
+
+## Working Agreements
+
+- **Follow the phase order** in §9 of the implementation plan. Phases 0→3 are a dependency chain; don't start Phase 4 work before the active-round reducer exists.
+- **Migrations are additive.** Applied migration files are immutable.
+- **Run `npx tsc --noEmit` before declaring anything done.** For SQL work, run `npx supabase test db`.
+- **Metric changes require a test.** Anything touching a view or stats RPC updates the pgTAP fixture assertions in `supabase/tests/`.
+- **Don't add dependencies** without a reason that survives "can we hand-roll this in 40 lines?" — the chart layer is deliberately hand-built.
+- **Don't build anything from §28 Future Extensions** (GPS, strokes gained, coaching, social). Not in the MVP.

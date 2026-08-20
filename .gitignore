@@ -1,0 +1,8 @@
+.env
+.env.bak
+.env.local
+node_modules/
+.expo/
+dist/
+.DS_Store
+supabase/.temp/
