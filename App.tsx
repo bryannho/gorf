@@ -11,6 +11,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { LoadingView } from './src/components/LoadingView';
 import { AuthProvider } from './src/contexts/AuthContext';
 import { ActiveRoundProvider } from './src/contexts/ActiveRoundContext';
+import { FilterProvider } from './src/contexts/FilterContext';
 import { NetworkProvider } from './src/contexts/NetworkContext';
 import { RootNavigator } from './src/navigation/RootNavigator';
 
@@ -29,7 +30,9 @@ export default function App() {
         <NetworkProvider>
           <AuthProvider>
             <ActiveRoundProvider>
-              <RootNavigator />
+              <FilterProvider>
+                <RootNavigator />
+              </FilterProvider>
             </ActiveRoundProvider>
           </AuthProvider>
         </NetworkProvider>
