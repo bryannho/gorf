@@ -46,7 +46,8 @@ export function OverviewScreen() {
     }, [filters]),
   );
 
-  const totals = round ? roundTotals(round) : null;
+  // Same rule as the tracker header: a hole in progress is not a score yet.
+  const totals = round ? roundTotals(round, { onlyComplete: true }) : null;
   const data = stats.data;
 
   const trendPoints: SparkPoint[] = (trend.data?.points ?? [])
@@ -56,7 +57,7 @@ export function OverviewScreen() {
   const hasRounds = (data?.rounds ?? 0) > 0;
 
   return (
-    <Screen padded={false}>
+    <Screen padded={false} safeTop>
       <ScrollView
         contentContainerStyle={styles.content}
         refreshControl={
@@ -100,7 +101,9 @@ export function OverviewScreen() {
             <Text style={styles.resumeCourse}>{round.meta.courseName}</Text>
             <Text style={styles.resumeMeta}>
               {round.meta.teeSetName} tees · hole {round.currentHole}
-              {totals && totals.holesScored > 0 ? ` · ${totals.holesScored} scored` : ''}
+              {totals && totals.holesScored > 0
+              ? ` · thru ${totals.holesScored}`
+              : ''}
             </Text>
             <Text style={styles.resumeCta}>Tap to resume →</Text>
           </Card>

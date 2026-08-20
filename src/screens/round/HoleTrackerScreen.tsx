@@ -206,7 +206,8 @@ export function HoleTrackerScreen({ navigation }: Props) {
     );
   }
 
-  const totals = roundTotals(round);
+  // Only finished holes — the hole in play is not a score yet.
+  const totals = roundTotals(round, { onlyComplete: true });
   const index = holeNumbers.indexOf(hole.holeNumber);
   const previousHole = holeNumbers[index - 1];
   const nextHole = holeNumbers[index + 1];
@@ -219,7 +220,7 @@ export function HoleTrackerScreen({ navigation }: Props) {
   const panelKey = `${hole.holeNumber}:${activePurpose}:${editingShotId ?? `new-${shots.length}`}`;
 
   return (
-    <Screen padded={false}>
+    <Screen padded={false} safeTop>
       <View style={styles.topBar}>
         <Pressable onPress={onLeave} accessibilityRole="button" hitSlop={spacing.sm} style={styles.topAction}>
           <Text style={styles.topActionText}>‹ Leave</Text>
@@ -276,14 +277,16 @@ export function HoleTrackerScreen({ navigation }: Props) {
           <Text style={styles.holeStrokes}>
             {strokes === null
               ? 'No score yet'
-              : `${strokes} strokes${putts !== null ? ` · ${putts} putts` : ''}`}
+              : `${strokes} ${strokes === 1 ? 'stroke' : 'strokes'}${
+                  putts !== null ? ` · ${putts} ${putts === 1 ? 'putt' : 'putts'}` : ''
+                }`}
           </Text>
         </View>
 
         <View style={styles.score}>
           <Text style={styles.scoreValue}>{formatToPar(totals.toPar)}</Text>
           <Text style={styles.scoreLabel}>
-            {totals.holesScored > 0 ? `${totals.holesScored} holes` : 'thru 0'}
+            {totals.holesScored > 0 ? `thru ${totals.holesScored}` : 'thru 0'}
           </Text>
         </View>
       </View>

@@ -27,6 +27,24 @@ export function holeToPar(hole: LocalHole): number | null {
   return score === null ? null : score - hole.par;
 }
 
+/**
+ * Whether a hole is finished, for the purpose of the running score.
+ *
+ * The hole you are standing on counts only once the ball is in the cup — otherwise
+ * a single tee shot on a par 4 reads as a 1, and the header announces you are 3
+ * under after one swing. Any *other* hole with shots counts, because leaving it is
+ * how a golfer signals they are done (picked up, conceded, gave it a knock).
+ */
+export function isHoleComplete(hole: LocalHole, currentHole: number): boolean {
+  if (hole.trackingMode === 'SKIPPED') return false;
+  if (hole.trackingMode === 'QUICK') return hole.quickScore !== null;
+  if (hole.shots.length === 0) return false;
+  if (hole.holeNumber !== currentHole) return true;
+
+  const last = hole.shots[hole.shots.length - 1];
+  return last?.purpose === 'PUTT' && last.made;
+}
+
 export type RoundTotals = {
   score: number | null;
   toPar: number | null;
@@ -36,7 +54,16 @@ export type RoundTotals = {
   parPlayed: number;
 };
 
-export function roundTotals(round: ActiveRound): RoundTotals {
+export type RoundTotalsOptions = {
+  /**
+   * Count only finished holes. True for the in-round header, where a hole in
+   * progress would otherwise be scored as if the ball were already holed.
+   */
+  onlyComplete?: boolean;
+};
+
+export function roundTotals(round: ActiveRound, options: RoundTotalsOptions = {}): RoundTotals {
+  const { onlyComplete = false } = options;
   let score = 0;
   let putts = 0;
   let parPlayed = 0;
@@ -44,6 +71,7 @@ export function roundTotals(round: ActiveRound): RoundTotals {
   let sawPutts = false;
 
   for (const hole of Object.values(round.holes)) {
+    if (onlyComplete && !isHoleComplete(hole, round.currentHole)) continue;
     const holeTotal = holeScore(hole);
     if (holeTotal === null) continue;
     score += holeTotal;

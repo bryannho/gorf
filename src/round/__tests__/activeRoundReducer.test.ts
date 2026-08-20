@@ -1,5 +1,5 @@
 import { activeRoundReducer, failedHoleNumbers, pendingHoleNumbers, renumber } from '../activeRoundReducer';
-import { holePutts, holeScore, roundTotals } from '../scoring';
+import { holePutts, holeScore, isHoleComplete, roundTotals } from '../scoring';
 import type { ActiveRound, LocalHole } from '../types';
 import type { ApproachShot, PuttShot, Shot, TeeShot } from '../../types/domain';
 
@@ -238,5 +238,69 @@ describe('scoring', () => {
     expect(totals.score).toBeNull();
     expect(totals.toPar).toBeNull();
     expect(totals.holesScored).toBe(0);
+  });
+});
+
+describe('running score (onlyComplete)', () => {
+  it('does not score the hole being played until the ball is holed', () => {
+    // Regression: one tee shot on a par 4 counted as a score of 1, so the tracker
+    // header announced 3 under par after a single swing.
+    const state = round([hole(1, 4, { shots: [tee('a')] })]);
+    state.currentHole = 1;
+
+    expect(roundTotals(state, { onlyComplete: true }).toPar).toBeNull();
+    expect(roundTotals(state, { onlyComplete: true }).holesScored).toBe(0);
+  });
+
+  it('scores the current hole once the final putt drops', () => {
+    const state = round([hole(1, 4, { shots: [tee('a'), approach('b'), putt('c', true)] })]);
+    state.currentHole = 1;
+
+    const totals = roundTotals(state, { onlyComplete: true });
+    expect(totals.holesScored).toBe(1);
+    expect(totals.toPar).toBe(-1);
+  });
+
+  it('a missed final putt leaves the current hole unscored', () => {
+    const state = round([hole(1, 4, { shots: [tee('a'), approach('b'), putt('c', false)] })]);
+    state.currentHole = 1;
+
+    expect(roundTotals(state, { onlyComplete: true }).holesScored).toBe(0);
+  });
+
+  it('counts an earlier hole even if the golfer picked up without holing out', () => {
+    const state = round([
+      hole(1, 4, { shots: [tee('a'), approach('b')] }),
+      hole(2, 4, { shots: [tee('d')] }),
+    ]);
+    state.currentHole = 2;
+
+    const totals = roundTotals(state, { onlyComplete: true });
+    expect(totals.holesScored).toBe(1);
+    expect(totals.score).toBe(2);
+  });
+
+  it('counts a quick-scored hole the golfer is standing on', () => {
+    const state = round([hole(1, 4, { trackingMode: 'QUICK', quickScore: 5, quickPutts: 2 })]);
+    state.currentHole = 1;
+
+    expect(roundTotals(state, { onlyComplete: true }).toPar).toBe(1);
+  });
+
+  it('without onlyComplete every hole with shots still counts', () => {
+    const state = round([hole(1, 4, { shots: [tee('a')] })]);
+    state.currentHole = 1;
+
+    expect(roundTotals(state).holesScored).toBe(1);
+  });
+});
+
+describe('isHoleComplete', () => {
+  it('a skipped hole is never complete', () => {
+    expect(isHoleComplete(hole(1, 4, { trackingMode: 'SKIPPED' }), 1)).toBe(false);
+  });
+
+  it('an untouched hole is not complete', () => {
+    expect(isHoleComplete(hole(1), 1)).toBe(false);
   });
 });
