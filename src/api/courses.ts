@@ -74,6 +74,22 @@ export async function fetchCourse(courseId: string): Promise<Course | null> {
   };
 }
 
+/**
+ * Fills in a course's tee sets on first use. Course search only learns how many
+ * tee sets a course has — the per-hole pars come from a second vendor call, made
+ * once per course and cached (§4). Returns the tee-set count now on file.
+ */
+export async function hydrateCourseTees(courseId: string): Promise<number> {
+  const { data, error } = await supabase.functions.invoke<{ teeSets?: number; error?: string }>(
+    'course-search',
+    { body: { courseId } },
+  );
+
+  if (error) throw error;
+  if (data?.error) throw new Error(data.error);
+  return data?.teeSets ?? 0;
+}
+
 export type TeeSetWithGender = TeeSet & { gender: 'MALE' | 'FEMALE' | 'UNSPECIFIED'; holeCount: number };
 
 export async function fetchTeeSets(courseId: string): Promise<TeeSetWithGender[]> {

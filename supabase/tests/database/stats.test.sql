@@ -378,6 +378,14 @@ returns text language sql as $$
                        public.stat_metric(p_num, p_den, p_obs, p_attempts), p_name);
 $$;
 
+-- Assert a per-18 rate equals a hand-computed count over a hand-computed hole base.
+create function pg_temp.p18(p_key text, p_path text[],
+                            p_count numeric, p_holes numeric, p_name text)
+returns text language sql as $$
+  select extensions.is(pg_temp.g(p_key, p_path),
+                       public.stat_per_18(p_count, p_holes), p_name);
+$$;
+
 -- Find an element of a jsonb array by one of its keys (bucket, club, cell, …).
 create function pg_temp.pick(p_key text, p_path text[], p_field text, p_value text)
 returns jsonb language sql stable as $$
@@ -639,6 +647,64 @@ select is(pg_temp.pick('scoring_r1','{make_pct_by_bucket}','bucket','FT_11_20') 
           public.stat_metric(0, 4, 4, 4),  'Make % 11-20 ft = 0/4');
 select is(pg_temp.pick('scoring_r1','{make_pct_by_bucket}','bucket','FT_21_30') -> 'make_pct',
           public.stat_metric(0, 4, 4, 4),  'Make % 21-30 ft = 0/4');
+
+-- ============================================================================
+-- PER-18 COUNTS — the "how many?" beside each rate
+-- ============================================================================
+--
+-- Round 1 scored 17 holes but only 16 of them carry shots (hole 16 is QUICK, hole
+-- 17 SKIPPED), so the two hole bases genuinely differ and the tests below pin which
+-- one each figure uses. Getting that wrong is the whole risk here: basing GIR per 18
+-- on scored holes would quietly deflate it for anyone who quick-scores a hole.
+
+select is(pg_temp.g('overview_r1', '{tracked_holes}'), to_jsonb(16),
+          'tracked_holes = the 16 FULL holes carrying shots, not the 17 scored');
+select is(pg_temp.g('scoring_r1', '{tracked_holes}'), to_jsonb(16),
+          'stats_scoring agrees on the tracked-hole base');
+
+-- Driving and approach: shot counts over holes that carried shots.
+select pg_temp.p18('overview_r1', '{driving,fairway_per_18}',     8, 16, 'Fairways per 18 = 8 over 16 tracked holes');
+select pg_temp.p18('overview_r1', '{driving,playable_per_18}',   12, 16, 'Playable drives per 18 = 12 over 16');
+select pg_temp.p18('overview_r1', '{driving,good_drive_per_18}',  7, 16, 'Good drives per 18 = 7 over 16');
+select pg_temp.p18('overview_r1', '{approach,gir_per_18}',        5, 16, 'GIR per 18 = 5 over 16');
+
+-- The arithmetic itself, spelled out once so the helper can't hide a scaling bug.
+select is(pg_temp.g('overview_r1', '{driving,fairway_per_18,value}'), to_jsonb(9.000000::numeric),
+          '8 fairways over 16 holes really is 9.0 per 18');
+select is(pg_temp.g('overview_r1', '{putting,three_putt_per_18,value}'), to_jsonb(2.250000::numeric),
+          '2 three-putts over 16 holes really is 2.25 per 18');
+
+-- "GIR when possible" gets no per-18 sibling: it is a conversion rate on the
+-- chances you had, and a per-18 count of it would just restate GIR per 18.
+select is(pg_temp.g('overview_r1', '{approach,gir_when_possible_per_18}'), null,
+          'GIR when possible stays a rate only');
+
+-- Putting: same FULL-hole base its percentages use.
+select pg_temp.p18('overview_r1', '{putting,one_putt_per_18}',   6, 16, '1-putts per 18 = 6 over 16');
+select pg_temp.p18('overview_r1', '{putting,three_putt_per_18}', 2, 16, '3-putts per 18 = 2 over 16');
+
+-- Scoring buckets: every hole with a score, QUICK holes included — the same
+-- denominator their percentages use, so the two readings can never disagree.
+select pg_temp.p18('scoring_r1', '{birdie_per_18}',       3, 17, 'Birdies per 18 = 3 over 17 scored holes');
+select pg_temp.p18('scoring_r1', '{par_per_18}',          8, 17, 'Pars per 18 = 8 over 17');
+select pg_temp.p18('scoring_r1', '{bogey_per_18}',        4, 17, 'Bogeys per 18 = 4 over 17');
+select pg_temp.p18('scoring_r1', '{double_plus_per_18}',  2, 17, 'Doubles+ per 18 = 2 over 17');
+select pg_temp.p18('scoring_r1', '{three_putt_per_18}',   2, 16, '3-putts per 18 uses FULL holes, not scored holes');
+
+-- Penalties, both readings, over holes played.
+select pg_temp.p18('scoring_r1', '{penalty_hole_per_18}',    2, 16, 'Penalty holes per 18 = 2 over 16');
+select pg_temp.p18('scoring_r1', '{driving_penalty_per_18}', 2, 16,
+                   'Penalty drives per 18 HOLES = 2 over 16 — not 2 over the 15 drives');
+select isnt(pg_temp.g('scoring_r1', '{driving_penalty_per_18,holes}'), to_jsonb(15::numeric),
+            'specifically NOT scaled against tee shots, which would answer a different question');
+
+-- Missing data is never zero, here too (spec §13).
+select is(pg_temp.g('overview_course2', '{driving,fairway_per_18,value}'), 'null'::jsonb,
+          'a filter matching no rounds gives a null per-18 …');
+select isnt(pg_temp.g('overview_course2', '{driving,fairway_per_18,value}'), to_jsonb(0::numeric),
+            '… not 0.0 fairways per 18');
+select is(pg_temp.g('overview_course2', '{driving,fairway_per_18,holes}'), to_jsonb(0::numeric),
+          '… and it still reports the empty hole base');
 
 -- ============================================================================
 -- §10 — SHORT GAME

@@ -1,4 +1,5 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { Pressable, StyleSheet, Text } from 'react-native';
 
 import { CourseSearchScreen } from '../screens/round/CourseSearchScreen';
 import { HoleTrackerScreen } from '../screens/round/HoleTrackerScreen';
@@ -8,8 +9,22 @@ import { RoundSummaryScreen } from '../screens/round/RoundSummaryScreen';
 import { TeeSetSelectScreen } from '../screens/round/TeeSetSelectScreen';
 import { stackScreenOptions } from './screenOptions';
 import type { RoundStackParamList } from './types';
+import { colors, spacing, typography } from '../theme';
 
 const Stack = createNativeStackNavigator<RoundStackParamList>();
+
+/**
+ * Dismisses the whole round modal. `CourseSearch` is the stack's initial route, so
+ * it gets no back button of its own — without this, opening "Start a round" and
+ * changing your mind left you with no way out but to start one.
+ */
+function CancelButton({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" hitSlop={spacing.md}>
+      <Text style={styles.cancel}>Cancel</Text>
+    </Pressable>
+  );
+}
 
 /**
  * Presented full-screen over the tabs so the tab bar can't be tapped mid-round (§8).
@@ -18,7 +33,14 @@ const Stack = createNativeStackNavigator<RoundStackParamList>();
 export function RoundStack() {
   return (
     <Stack.Navigator screenOptions={stackScreenOptions}>
-      <Stack.Screen name="CourseSearch" component={CourseSearchScreen} options={{ title: 'Select course' }} />
+      <Stack.Screen
+        name="CourseSearch"
+        component={CourseSearchScreen}
+        options={({ navigation }) => ({
+          title: 'Select course',
+          headerLeft: () => <CancelButton onPress={() => navigation.getParent()?.goBack()} />,
+        })}
+      />
       <Stack.Screen name="ManualCourse" component={ManualCourseScreen} options={{ title: 'New course' }} />
       <Stack.Screen name="TeeSetSelect" component={TeeSetSelectScreen} options={{ title: 'Select tees' }} />
       <Stack.Screen name="RoundSetup" component={RoundSetupScreen} options={{ title: 'Round setup' }} />
@@ -35,3 +57,7 @@ export function RoundStack() {
     </Stack.Navigator>
   );
 }
+
+const styles = StyleSheet.create({
+  cancel: { ...typography.body, color: colors.primary },
+});

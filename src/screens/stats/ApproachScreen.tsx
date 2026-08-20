@@ -20,6 +20,8 @@ import { LoadingView } from '../../components/LoadingView';
 import { Screen } from '../../components/Screen';
 import { SectionHeader } from '../../components/SectionHeader';
 import { StatTile } from '../../components/StatTile';
+import { ClubBreakdownSection } from '../../components/stats/ClubBreakdownSection';
+import { countText } from '../../components/stats/statsDisplay';
 import { useFilters } from '../../hooks/useFilters';
 import { useApproachByClub, useApproachMatrix, useStatsApproach } from '../../hooks/useStats';
 import type { ApproachStackParamList } from '../../navigation/types';
@@ -28,9 +30,6 @@ import type { ApproachResult } from '../../types/domain';
 import type { Metric, StatsApproach } from '../../types/stats';
 
 type ApproachNav = NativeStackNavigationProp<ApproachStackParamList, 'Approach'>;
-
-/** How many club cards show before the "show all" toggle. */
-const CLUBS_PREVIEW = 5;
 
 /**
  * The Approach tab (§20).
@@ -53,7 +52,6 @@ export function ApproachScreen() {
 
   // Which cell the golfer last drilled into, so the grid shows where they've been.
   const [selectedCell, setSelectedCell] = useState<ApproachResult | null>(null);
-  const [showAllClubs, setShowAllClubs] = useState(false);
 
   const error = approach.error ?? matrix.error ?? byClub.error;
   const hasData = approach.data !== null || matrix.data !== null || byClub.data !== null;
@@ -190,34 +188,21 @@ export function ApproachScreen() {
           </>
         ) : null}
 
-        <View>
-          <SectionHeader
-            title="By club"
-            subtitle="Busiest club first"
-            actionLabel={
-              byClub.data && byClub.data.clubs.length > CLUBS_PREVIEW && !showAllClubs
-                ? `Show all ${byClub.data.clubs.length}`
-                : undefined
-            }
-            onAction={() => setShowAllClubs(true)}
-          />
-          {byClub.data && byClub.data.clubs.length > 0 ? (
-            <View style={styles.clubList}>
-              {(showAllClubs ? byClub.data.clubs : byClub.data.clubs.slice(0, CLUBS_PREVIEW)).map(
-                (club) => (
-                  <ApproachClubCard key={club.club} breakdown={club} />
-                ),
-              )}
-            </View>
-          ) : (
+        <ClubBreakdownSection
+          title="By club"
+          items={byClub.data?.clubs ?? []}
+          clubOf={(club) => club.club}
+          countLabel={(club) => countText(club.attempts, 'approach', 'approaches')}
+          empty={
             <Card>
               <EmptyState
                 title="No club data yet"
                 message="Approach shots recorded without a club don't show up here."
               />
             </Card>
-          )}
-        </View>
+          }
+          renderCard={(club) => <ApproachClubCard breakdown={club} />}
+        />
       </Screen>
     </View>
   );
@@ -295,5 +280,4 @@ const styles = StyleSheet.create({
   tileRow: { flexDirection: 'row', gap: spacing.md },
   tile: { flexBasis: 0 },
   footnote: { ...typography.caption, color: colors.textMuted },
-  clubList: { gap: spacing.md },
 });

@@ -2,7 +2,12 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { fetchCourse, fetchTeeSets, type TeeSetWithGender } from '../../api/courses';
+import {
+  fetchCourse,
+  fetchTeeSets,
+  hydrateCourseTees,
+  type TeeSetWithGender,
+} from '../../api/courses';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorText } from '../../components/ErrorText';
 import { LoadingView } from '../../components/LoadingView';
@@ -24,14 +29,26 @@ export function TeeSetSelectScreen({ navigation, route }: Props) {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([fetchCourse(courseId), fetchTeeSets(courseId)])
-      .then(([course, sets]) => {
-        if (cancelled) return;
-        setCourseName(course?.name ?? null);
+
+    async function load() {
+      const [course, sets] = await Promise.all([fetchCourse(courseId), fetchTeeSets(courseId)]);
+      if (cancelled) return;
+      setCourseName(course?.name ?? null);
+
+      // Search caches the course but not its holes; fetch them on first visit.
+      if (sets.length > 0) {
         setTeeSets(sets);
-      })
+        return;
+      }
+      await hydrateCourseTees(courseId);
+      if (cancelled) return;
+      setTeeSets(await fetchTeeSets(courseId));
+    }
+
+    load()
       .catch((e: unknown) => !cancelled && setError(describeError(e)))
       .finally(() => !cancelled && setLoading(false));
+
     return () => {
       cancelled = true;
     };

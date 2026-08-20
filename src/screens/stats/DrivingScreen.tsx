@@ -5,6 +5,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Card } from '../../components/Card';
 import { SectionHeader } from '../../components/SectionHeader';
 import { StatTile } from '../../components/StatTile';
+import { ClubBreakdownSection } from '../../components/stats/ClubBreakdownSection';
 import { CrossTabCard, type CrossTabRow } from '../../components/stats/CrossTabCard';
 import { MetricBar } from '../../components/stats/MetricBar';
 import { MiniStat } from '../../components/stats/MiniStat';
@@ -153,63 +154,62 @@ export function DrivingScreen() {
               </Card>
             </View>
 
-            <View style={styles.section}>
-              <SectionHeader
-                title="By tee club"
-                subtitle="Most-used club first"
-              />
-              {data.byClub.length === 0 ? (
+            <ClubBreakdownSection
+              title="By tee club"
+              items={data.byClub}
+              clubOf={(club) => club.club}
+              countLabel={(club) => countText(club.attempts, DRIVE)}
+              empty={
                 <Card>
                   <Text style={styles.note}>
                     No club recorded on your tee shots yet, so there is nothing to compare.
                     Picking a club on the tee fills this in.
                   </Text>
                 </Card>
-              ) : (
-                data.byClub.map((club) => (
-                  <Card key={club.club} style={styles.clubCard}>
-                    <View style={styles.clubHeader}>
-                      <Text style={styles.clubName} numberOfLines={1}>
-                        {CLUB_LONG_LABELS[club.club]}
-                      </Text>
-                      <Text style={styles.clubAttempts}>{countText(club.attempts, DRIVE)}</Text>
-                    </View>
-                    <View style={styles.clubStats}>
-                      <MiniStat
-                        label="Playable"
-                        metric={club.playablePct}
-                        noun={DRIVE}
-                        style={styles.clubStat}
-                      />
-                      <MiniStat
-                        label="Good"
-                        metric={club.goodDrivePct}
-                        noun={DRIVE}
-                        style={styles.clubStat}
-                      />
-                      <MiniStat
-                        label="Fairway"
-                        metric={club.fairwayPct}
-                        noun={DRIVE}
-                        style={styles.clubStat}
-                      />
-                      <MiniStat
-                        label="GIR opp"
-                        metric={club.girOpportunityPct}
-                        noun={DRIVE}
-                        style={styles.clubStat}
-                      />
-                      <MiniStat
-                        label="Penalty"
-                        metric={club.penaltyPct}
-                        noun={DRIVE}
-                        style={styles.clubStat}
-                      />
-                    </View>
-                  </Card>
-                ))
+              }
+              renderCard={(club) => (
+                <Card style={styles.clubCard}>
+                  <View style={styles.clubHeader}>
+                    <Text style={styles.clubName} numberOfLines={1}>
+                      {CLUB_LONG_LABELS[club.club]}
+                    </Text>
+                    <Text style={styles.clubAttempts}>{countText(club.attempts, DRIVE)}</Text>
+                  </View>
+                  <View style={styles.clubStats}>
+                    <MiniStat
+                      label="Playable"
+                      metric={club.playablePct}
+                      noun={DRIVE}
+                      style={styles.clubStat}
+                    />
+                    <MiniStat
+                      label="Good"
+                      metric={club.goodDrivePct}
+                      noun={DRIVE}
+                      style={styles.clubStat}
+                    />
+                    <MiniStat
+                      label="Fairway"
+                      metric={club.fairwayPct}
+                      noun={DRIVE}
+                      style={styles.clubStat}
+                    />
+                    <MiniStat
+                      label="GIR opp"
+                      metric={club.girOpportunityPct}
+                      noun={DRIVE}
+                      style={styles.clubStat}
+                    />
+                    <MiniStat
+                      label="Penalty"
+                      metric={club.penaltyPct}
+                      noun={DRIVE}
+                      style={styles.clubStat}
+                    />
+                  </View>
+                </Card>
               )}
-            </View>
+            />
           </>
         );
       }}

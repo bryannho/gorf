@@ -2,9 +2,11 @@ import { createContext, useCallback, useMemo, useState, type ReactNode } from 'r
 
 import type { StatsFilters } from '../types/stats';
 
-export type TimeWindow = 'LAST_5' | 'LAST_10' | 'LAST_20' | 'ALL' | 'CUSTOM';
+export type TimeWindow = 'LAST_1' | 'LAST_5' | 'LAST_10' | 'LAST_20' | 'ALL' | 'CUSTOM';
 
 export const TIME_WINDOW_LABELS: Record<TimeWindow, string> = {
+  // Singular on purpose: "Last 1" reads like a truncated "Last 10".
+  LAST_1: 'Last round',
   LAST_5: 'Last 5',
   LAST_10: 'Last 10',
   LAST_20: 'Last 20',
@@ -13,6 +15,7 @@ export const TIME_WINDOW_LABELS: Record<TimeWindow, string> = {
 };
 
 const LAST_N: Record<TimeWindow, number | null> = {
+  LAST_1: 1,
   LAST_5: 5,
   LAST_10: 10,
   LAST_20: 20,

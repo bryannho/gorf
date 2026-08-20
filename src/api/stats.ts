@@ -22,6 +22,7 @@ import type {
   MatrixCellShot,
   Metric,
   QualityBreakdown,
+  Rate18,
   ScoreBucket,
   ScoreTrend,
   ScoreTrendPoint,
@@ -48,6 +49,13 @@ type MetricRow = {
   denominator: number;
   observations: number;
   attempts: number;
+};
+
+/** `stat_per_18()` — a rate, not a metric, so it has its own two counts. */
+type Rate18Row = {
+  value: number | null;
+  count: number;
+  holes: number;
 };
 
 type QualityRow = {
@@ -97,6 +105,7 @@ type MatrixCellRow = {
 type OverviewRow = {
   rounds: number;
   holes_scored: number;
+  tracked_holes: number;
   scoring: {
     avg_score: MetricRow;
     avg_score_per_18: MetricRow;
@@ -111,6 +120,9 @@ type OverviewRow = {
     playable_pct: MetricRow;
     good_drive_pct: MetricRow;
     penalty_pct: MetricRow;
+    fairway_per_18: Rate18Row;
+    playable_per_18: Rate18Row;
+    good_drive_per_18: Rate18Row;
   };
   approach: {
     gir_pct: MetricRow;
@@ -118,6 +130,7 @@ type OverviewRow = {
     avg_proximity: MetricRow;
     decision_error_pct: MetricRow;
     execution_error_pct: MetricRow;
+    gir_per_18: Rate18Row;
   };
   short_game: { up_down_pct: MetricRow; avg_proximity: MetricRow };
   putting: {
@@ -125,6 +138,8 @@ type OverviewRow = {
     putts_per_round_18: MetricRow;
     one_putt_pct: MetricRow;
     three_putt_pct: MetricRow;
+    one_putt_per_18: Rate18Row;
+    three_putt_per_18: Rate18Row;
   };
 };
 
@@ -165,6 +180,7 @@ type ApproachRow = {
 type ScoringRow = {
   rounds: number;
   holes_scored: number;
+  tracked_holes: number;
   avg_score: MetricRow;
   avg_score_per_18: MetricRow;
   avg_to_par: MetricRow;
@@ -179,6 +195,13 @@ type ScoringRow = {
   three_putt_pct: MetricRow;
   putts_per_round: MetricRow;
   up_down_pct: MetricRow;
+  birdie_per_18: Rate18Row;
+  par_per_18: Rate18Row;
+  bogey_per_18: Rate18Row;
+  double_plus_per_18: Rate18Row;
+  three_putt_per_18: Rate18Row;
+  penalty_hole_per_18: Rate18Row;
+  driving_penalty_per_18: Rate18Row;
   make_pct_by_bucket: { bucket: PuttBucket; attempts: number; make_pct: MetricRow }[];
   double_plus_by_drive_quality: {
     quality: DriveQuality;
@@ -273,6 +296,15 @@ function toMetric(row: MetricRow): Metric {
     denominator: Number(row.denominator),
     observations: Number(row.observations),
     attempts: Number(row.attempts),
+  };
+}
+
+function toRate18(row: Rate18Row): Rate18 {
+  return {
+    // Same rule as toMetric: a null rate stays null, it never becomes 0.
+    value: row.value === null ? null : Number(row.value),
+    count: Number(row.count),
+    holes: Number(row.holes),
   };
 }
 
@@ -381,6 +413,7 @@ export async function fetchStatsOverview(filters: StatsFilters = {}): Promise<St
   return {
     rounds: row.rounds,
     holesScored: row.holes_scored,
+    trackedHoles: row.tracked_holes,
     scoring: {
       avgScore: toMetric(row.scoring.avg_score),
       avgScorePer18: toMetric(row.scoring.avg_score_per_18),
@@ -395,6 +428,9 @@ export async function fetchStatsOverview(filters: StatsFilters = {}): Promise<St
       playablePct: toMetric(row.driving.playable_pct),
       goodDrivePct: toMetric(row.driving.good_drive_pct),
       penaltyPct: toMetric(row.driving.penalty_pct),
+      fairwayPer18: toRate18(row.driving.fairway_per_18),
+      playablePer18: toRate18(row.driving.playable_per_18),
+      goodDrivePer18: toRate18(row.driving.good_drive_per_18),
     },
     approach: {
       girPct: toMetric(row.approach.gir_pct),
@@ -402,6 +438,7 @@ export async function fetchStatsOverview(filters: StatsFilters = {}): Promise<St
       avgProximity: toMetric(row.approach.avg_proximity),
       decisionErrorPct: toMetric(row.approach.decision_error_pct),
       executionErrorPct: toMetric(row.approach.execution_error_pct),
+      girPer18: toRate18(row.approach.gir_per_18),
     },
     shortGame: {
       upDownPct: toMetric(row.short_game.up_down_pct),
@@ -412,6 +449,8 @@ export async function fetchStatsOverview(filters: StatsFilters = {}): Promise<St
       puttsPerRound18: toMetric(row.putting.putts_per_round_18),
       onePuttPct: toMetric(row.putting.one_putt_pct),
       threePuttPct: toMetric(row.putting.three_putt_pct),
+      onePuttPer18: toRate18(row.putting.one_putt_per_18),
+      threePuttPer18: toRate18(row.putting.three_putt_per_18),
     },
   };
 }
@@ -479,6 +518,7 @@ export async function fetchStatsScoring(filters: StatsFilters = {}): Promise<Sta
   return {
     rounds: row.rounds,
     holesScored: row.holes_scored,
+    trackedHoles: row.tracked_holes,
     avgScore: toMetric(row.avg_score),
     avgScorePer18: toMetric(row.avg_score_per_18),
     avgToPar: toMetric(row.avg_to_par),
@@ -493,6 +533,13 @@ export async function fetchStatsScoring(filters: StatsFilters = {}): Promise<Sta
     threePuttPct: toMetric(row.three_putt_pct),
     puttsPerRound: toMetric(row.putts_per_round),
     upDownPct: toMetric(row.up_down_pct),
+    birdiePer18: toRate18(row.birdie_per_18),
+    parPer18: toRate18(row.par_per_18),
+    bogeyPer18: toRate18(row.bogey_per_18),
+    doublePlusPer18: toRate18(row.double_plus_per_18),
+    threePuttPer18: toRate18(row.three_putt_per_18),
+    penaltyHolePer18: toRate18(row.penalty_hole_per_18),
+    drivingPenaltyPer18: toRate18(row.driving_penalty_per_18),
     makePctByBucket: row.make_pct_by_bucket.map((b) => ({
       bucket: b.bucket,
       attempts: b.attempts,

@@ -41,6 +41,25 @@ export function hasNoData(metric: Metric): boolean {
   return metric.value === null;
 }
 
+/**
+ * An average count per 18 holes — the "how many?" that sits beside a rate's
+ * "how often?".
+ *
+ * Deliberately *not* a `Metric`: a metric's `value` is always
+ * `numerator / denominator`, and this one is `(count / holes) * 18`. Keeping it a
+ * separate shape means that invariant stays true rather than becoming a lie
+ * wherever a per-18 figure appears.
+ *
+ * `value` is `null` — never `0` — when no holes qualify (spec §13).
+ */
+export type Rate18 = {
+  value: number | null;
+  /** Events counted: birdies, GIRs, 3-putts, … */
+  count: number;
+  /** Holes those events had the chance to happen on — the base of the rate. */
+  holes: number;
+};
+
 // --- filters (§24) -----------------------------------------------------------
 
 /**
@@ -144,6 +163,8 @@ export type MatrixCell = {
 export type StatsOverview = {
   rounds: number;
   holesScored: number;
+  /** Holes carrying shots — the base for every shot-derived per-18 count. */
+  trackedHoles: number;
   scoring: {
     avgScore: Metric;
     /** Scores scaled to 18 holes, so 9-hole rounds are comparable (§10). */
@@ -159,6 +180,9 @@ export type StatsOverview = {
     playablePct: Metric;
     goodDrivePct: Metric;
     penaltyPct: Metric;
+    fairwayPer18: Rate18;
+    playablePer18: Rate18;
+    goodDrivePer18: Rate18;
   };
   approach: {
     girPct: Metric;
@@ -166,6 +190,11 @@ export type StatsOverview = {
     avgProximity: Metric;
     decisionErrorPct: Metric;
     executionErrorPct: Metric;
+    girPer18: Rate18;
+    /**
+     * No `girWhenPossiblePer18`: that rate converts the chances you had, so a count
+     * per 18 holes would just restate `girPer18`.
+     */
   };
   shortGame: {
     upDownPct: Metric;
@@ -176,6 +205,8 @@ export type StatsOverview = {
     puttsPerRound18: Metric;
     onePuttPct: Metric;
     threePuttPct: Metric;
+    onePuttPer18: Rate18;
+    threePuttPer18: Rate18;
   };
 };
 
@@ -228,6 +259,8 @@ export type StatsApproach = {
 export type StatsScoring = {
   rounds: number;
   holesScored: number;
+  /** Holes carrying shots — the base for the penalty per-18 counts. */
+  trackedHoles: number;
   avgScore: Metric;
   avgScorePer18: Metric;
   avgToPar: Metric;
@@ -243,6 +276,14 @@ export type StatsScoring = {
   threePuttPct: Metric;
   puttsPerRound: Metric;
   upDownPct: Metric;
+  birdiePer18: Rate18;
+  parPer18: Rate18;
+  bogeyPer18: Rate18;
+  doublePlusPer18: Rate18;
+  threePuttPer18: Rate18;
+  penaltyHolePer18: Rate18;
+  /** Penalty *drives* per 18 holes played — not per 18 drives. */
+  drivingPenaltyPer18: Rate18;
   makePctByBucket: { bucket: PuttBucket; attempts: number; makePct: Metric }[];
   doublePlusByDriveQuality: { quality: DriveQuality; holes: number; doublePlusPct: Metric }[];
 };

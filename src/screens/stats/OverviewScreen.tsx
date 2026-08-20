@@ -14,6 +14,7 @@ import { Screen } from '../../components/Screen';
 import { SectionHeader } from '../../components/SectionHeader';
 import { Sparkline, type SparkPoint } from '../../components/Sparkline';
 import { StatTile } from '../../components/StatTile';
+import { per18Text } from '../../components/stats/statsDisplay';
 import { useActiveRound } from '../../hooks/useActiveRound';
 import { useFilters } from '../../hooks/useFilters';
 import { useNetwork } from '../../hooks/useNetwork';
@@ -172,9 +173,22 @@ export function OverviewScreen() {
             <View style={styles.section}>
               <SectionHeader title="Driving" />
               <View style={styles.tiles}>
-                <StatTile label="Playable" metric={data?.driving.playablePct ?? null} emphasis />
-                <StatTile label="Good drive" metric={data?.driving.goodDrivePct ?? null} />
-                <StatTile label="Fairway" metric={data?.driving.fairwayPct ?? null} />
+                <StatTile
+                  label="Playable"
+                  metric={data?.driving.playablePct ?? null}
+                  detail={per18Text(data?.driving.playablePer18)}
+                  emphasis
+                />
+                <StatTile
+                  label="Good drive"
+                  metric={data?.driving.goodDrivePct ?? null}
+                  detail={per18Text(data?.driving.goodDrivePer18)}
+                />
+                <StatTile
+                  label="Fairway"
+                  metric={data?.driving.fairwayPct ?? null}
+                  detail={per18Text(data?.driving.fairwayPer18)}
+                />
                 <StatTile label="Penalty" metric={data?.driving.penaltyPct ?? null} />
               </View>
             </View>
@@ -182,7 +196,11 @@ export function OverviewScreen() {
             <View style={styles.section}>
               <SectionHeader title="Approach" />
               <View style={styles.tiles}>
-                <StatTile label="GIR" metric={data?.approach.girPct ?? null} />
+                <StatTile
+                  label="GIR"
+                  metric={data?.approach.girPct ?? null}
+                  detail={per18Text(data?.approach.girPer18)}
+                />
                 <StatTile
                   label="GIR when possible"
                   metric={data?.approach.girWhenPossiblePct ?? null}
@@ -208,8 +226,16 @@ export function OverviewScreen() {
               <SectionHeader title="Putting" />
               <View style={styles.tiles}>
                 <StatTile label="Putts / 18" metric={data?.putting.puttsPerRound18 ?? null} format="decimal1" emphasis />
-                <StatTile label="1-putt" metric={data?.putting.onePuttPct ?? null} />
-                <StatTile label="3-putt" metric={data?.putting.threePuttPct ?? null} />
+                <StatTile
+                  label="1-putt"
+                  metric={data?.putting.onePuttPct ?? null}
+                  detail={per18Text(data?.putting.onePuttPer18)}
+                />
+                <StatTile
+                  label="3-putt"
+                  metric={data?.putting.threePuttPct ?? null}
+                  detail={per18Text(data?.putting.threePuttPer18)}
+                />
               </View>
             </View>
           </>

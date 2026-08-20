@@ -43,7 +43,7 @@ type Props = NativeStackScreenProps<RoundStackParamList, 'HoleTracker'>;
  * AsyncStorage first, and the sync worker catches up whenever there's signal (§5).
  */
 export function HoleTrackerScreen({ navigation }: Props) {
-  const { round, dispatch, failedHoles, finish, retryFailedSyncs } = useActiveRound();
+  const { round, dispatch, failedHoles, finish, discard, retryFailedSyncs } = useActiveRound();
   const { isOnline } = useNetwork();
   const { clubs, loading: bagLoading } = useClubBag();
 
@@ -188,9 +188,51 @@ export function HoleTrackerScreen({ navigation }: Props) {
   }, [finish, navigation]);
 
   /** Back to the tabs without clearing local state — the Overview card resumes it (§5.4). */
-  const onLeave = useCallback(() => {
+  const exitToTabs = useCallback(() => {
     navigation.getParent()?.goBack();
   }, [navigation]);
+
+  /**
+   * Leaving and cancelling are different intentions, so this asks which one.
+   * "Keep for later" is the safe default and the first option; discarding is
+   * destructive, spelled out, and never the accidental outcome of tapping Leave.
+   */
+  const onLeave = useCallback(() => {
+    Alert.alert('Leave this round?', 'You can come back to it from the Overview tab.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Keep for later', style: 'default', onPress: exitToTabs },
+      {
+        text: 'Discard round',
+        style: 'destructive',
+        onPress: () => {
+          Alert.alert(
+            'Discard this round?',
+            'Every hole and shot you logged goes with it. This cannot be undone.',
+            [
+              { text: 'Keep it', style: 'cancel' },
+              {
+                text: 'Discard',
+                style: 'destructive',
+                onPress: () => {
+                  void discard().then((serverDeleted) => {
+                    exitToTabs();
+                    if (!serverDeleted) {
+                      // Truthful about what actually happened: the round is off this
+                      // phone, but the server still has it until it can be reached.
+                      Alert.alert(
+                        'Removed from this phone',
+                        "We couldn't reach the server, so the round is still listed under Rounds. Delete it there once you're back online.",
+                      );
+                    }
+                  });
+                },
+              },
+            ],
+          );
+        },
+      },
+    ]);
+  }, [discard, exitToTabs]);
 
   if (!round || !hole) {
     // `finish()` clears local state the moment the server acknowledges, a beat before
@@ -200,7 +242,7 @@ export function HoleTrackerScreen({ navigation }: Props) {
       <Screen>
         <View style={styles.centered}>
           <Text style={styles.emptyTitle}>No round in progress</Text>
-          <Button title="Back" onPress={onLeave} variant="secondary" />
+          <Button title="Back" onPress={exitToTabs} variant="secondary" />
         </View>
       </Screen>
     );

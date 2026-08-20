@@ -3,11 +3,17 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useLayoutEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { deleteRound, fetchRoundDetail, type RoundDetail } from '../../api/rounds';
+import {
+  deleteRound,
+  fetchRoundDetail,
+  type RoundDetail,
+  type RoundDetailHole,
+} from '../../api/rounds';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { ErrorText } from '../../components/ErrorText';
 import { LoadingView } from '../../components/LoadingView';
+import { ScoreMarker } from '../../components/ScoreMarker';
 import { Screen } from '../../components/Screen';
 import { useStatsInvalidation } from '../../hooks/useStatsInvalidation';
 import { describeError } from '../../lib/errors';
@@ -16,6 +22,44 @@ import { formatToPar } from '../../round/scoring';
 import { describeShot, shotClubLabel } from '../../round/shotDescription';
 import { colors, hitSize, radii, spacing, typography } from '../../theme';
 import { PURPOSE_LABELS, type Shot, type ShotPurpose } from '../../types/domain';
+
+/**
+ * The two shot-quality rates worth seeing on a single round, derived here rather
+ * than fetched: this screen already holds every shot, so a round's own numbers need
+ * no RPC and stay correct the instant a shot is edited.
+ *
+ * Returns `null` for a rate with nothing behind it — a round with no tracked tee
+ * shots has no playable-drive percentage, and 0% would be a lie (spec §13).
+ */
+function roundShotRates(holes: RoundDetailHole[]): { girPct: number | null; playablePct: number | null } {
+  let approaches = 0;
+  let girs = 0;
+  let tees = 0;
+  let playable = 0;
+
+  for (const hole of holes) {
+    if (hole.trackingMode !== 'FULL') continue;
+    for (const shot of hole.shots) {
+      if (shot.purpose === 'ATTACK_GREEN') {
+        approaches += 1;
+        if (shot.approachResult === 'GIR') girs += 1;
+      } else if (shot.purpose === 'TEE') {
+        tees += 1;
+        // `playable` is nullable — a drive logged without it is not a miss.
+        if (shot.playable === true) playable += 1;
+      }
+    }
+  }
+
+  return {
+    girPct: approaches > 0 ? girs / approaches : null,
+    playablePct: tees > 0 ? playable / tees : null,
+  };
+}
+
+function percentText(value: number | null): string {
+  return value === null ? '—' : `${Math.round(value * 100)}%`;
+}
 
 type Props = NativeStackScreenProps<RoundsStackParamList, 'RoundDetail'>;
 
@@ -88,6 +132,7 @@ export function RoundDetailScreen({ navigation, route }: Props) {
   }
 
   const { round, holes } = detail;
+  const rates = roundShotRates(holes);
 
   return (
     <Screen padded={false}>
@@ -115,6 +160,8 @@ export function RoundDetailScreen({ navigation, route }: Props) {
           <View style={styles.headerStats}>
             <Stat label="Holes" value={`${round.holesScored}`} />
             <Stat label="Putts" value={round.putts === null ? '—' : `${round.putts}`} />
+            <Stat label="GIR" value={percentText(rates.girPct)} />
+            <Stat label="Playable" value={percentText(rates.playablePct)} />
             <Stat label="Status" value={round.status === 'COMPLETED' ? 'Complete' : 'In progress'} />
           </View>
         </Card>
@@ -127,12 +174,12 @@ export function RoundDetailScreen({ navigation, route }: Props) {
               <Text style={styles.holeTitle}>
                 Hole {hole.holeNumber} · Par {hole.par}
               </Text>
-              <Text style={styles.holeScore}>
-                {hole.score ?? '—'}
+              <View style={styles.holeScoreBlock}>
                 {hole.score !== null ? (
-                  <Text style={styles.holeToPar}>  {formatToPar(hole.score - hole.par)}</Text>
+                  <Text style={styles.holeToPar}>{formatToPar(hole.score - hole.par)}</Text>
                 ) : null}
-              </Text>
+                <ScoreMarker score={hole.score} par={hole.par} />
+              </View>
             </View>
 
             {hole.trackingMode === 'QUICK' ? (
@@ -200,18 +247,19 @@ const styles = StyleSheet.create({
   scoreBlock: { alignItems: 'flex-end' },
   score: { ...typography.display, color: colors.text },
   toPar: { ...typography.caption, color: colors.textSecondary },
-  headerStats: { flexDirection: 'row', gap: spacing.xl },
+  headerStats: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.lg, rowGap: spacing.md },
   stat: { gap: spacing.xxs },
   statValue: { ...typography.subheading, color: colors.text },
   statLabel: { ...typography.label, color: colors.textMuted, textTransform: 'uppercase' },
   holeCard: { overflow: 'hidden' },
   holeHeader: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'center',
     justifyContent: 'space-between',
     padding: spacing.lg,
     paddingBottom: spacing.md,
   },
+  holeScoreBlock: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   holeTitle: { ...typography.subheading, color: colors.text },
   holeScore: { ...typography.subheading, color: colors.primary },
   holeToPar: { ...typography.caption, color: colors.textSecondary },

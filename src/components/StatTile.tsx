@@ -23,6 +23,12 @@ type StatTileProps = {
   label: string;
   metric: MetricLike | null | undefined;
   format?: StatFormat;
+  /**
+   * A second reading of the same fact, drawn between the value and the sample
+   * line — typically the per-18 count beside a percentage ("11.4 per 18").
+   * Omitted entirely when null, so a tile with nothing extra to say stays quiet.
+   */
+  detail?: string | null;
   /** Overrides the default "n = <denominator>" line. */
   sampleLabel?: string;
   onPress?: () => void;
@@ -55,6 +61,7 @@ export function StatTile({
   label,
   metric,
   format = 'percent',
+  detail = null,
   sampleLabel,
   onPress,
   emphasis = false,
@@ -86,6 +93,7 @@ export function StatTile({
       <Text style={[styles.value, !hasData && styles.valueEmpty, emphasis && styles.valueEmphasis]}>
         {display}
       </Text>
+      {detail ? <Text style={styles.detail}>{detail}</Text> : null}
       <Text style={styles.sample}>{sample}</Text>
     </View>
   );
@@ -96,7 +104,7 @@ export function StatTile({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${label}: ${display}, ${sample}`}
+      accessibilityLabel={`${label}: ${display}${detail ? `, ${detail}` : ''}, ${sample}`}
       style={({ pressed }) => [styles.pressWrap, style, pressed && styles.pressed]}
     >
       {body}
@@ -120,6 +128,7 @@ const styles = StyleSheet.create({
   value: { ...typography.title, color: colors.text },
   valueEmphasis: { color: colors.primary },
   valueEmpty: { color: colors.textMuted },
+  detail: { ...typography.captionStrong, color: colors.textSecondary },
   sample: { ...typography.caption, color: colors.textMuted },
   pressed: { opacity: 0.7 },
 });

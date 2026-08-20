@@ -10,7 +10,7 @@
 
 import { colors } from '../../theme';
 import type { DriveDirection, DriveQuality } from '../../types/domain';
-import type { Metric, ScoreBucket } from '../../types/stats';
+import type { Metric, Rate18, ScoreBucket } from '../../types/stats';
 
 /** The one place the no-data glyph is spelled, so it can never drift into a `0`. */
 export const NO_DATA = '—';
@@ -47,6 +47,21 @@ export function metricText(
     default:
       return `${Math.round(value * 100)}%`;
   }
+}
+
+/**
+ * The per-18 count that sits beside a rate — "2.4 per 18".
+ *
+ * Returns `null` rather than a string when there is nothing to say, so the caller
+ * omits the line entirely instead of printing a fabricated "0.0 per 18" for a
+ * golfer who simply has no tracked holes yet (spec §13).
+ *
+ * One decimal throughout: these are averages over a handful of rounds, and a
+ * second decimal would imply precision the sample does not have.
+ */
+export function per18Text(rate: Rate18 | null | undefined): string | null {
+  if (!rate || rate.holes === 0 || rate.value === null) return null;
+  return `${rate.value.toFixed(1)} per 18`;
 }
 
 /** Whole percentage points, for swing/spread sentences. Null when unobserved. */

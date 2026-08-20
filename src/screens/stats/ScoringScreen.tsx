@@ -14,6 +14,7 @@ import {
   DRIVE_QUALITY_COLORS,
   SCORE_BUCKET_COLORS,
   countText,
+  per18Text,
   sampleText,
 } from '../../components/stats/statsDisplay';
 import { useFilters } from '../../hooks/useFilters';
@@ -125,16 +126,19 @@ export function ScoringScreen() {
                 <StatTile
                   label="Birdie"
                   metric={data.birdiePct}
+                  detail={per18Text(data.birdiePer18)}
                   sampleLabel={sampleText(data.birdiePct, HOLE)}
                 />
                 <StatTile
                   label="Par"
                   metric={data.parPct}
+                  detail={per18Text(data.parPer18)}
                   sampleLabel={sampleText(data.parPct, HOLE)}
                 />
                 <StatTile
                   label="Bogey"
                   metric={data.bogeyPct}
+                  detail={per18Text(data.bogeyPer18)}
                   sampleLabel={sampleText(data.bogeyPct, HOLE)}
                 />
               </View>
@@ -142,11 +146,13 @@ export function ScoringScreen() {
                 <StatTile
                   label="Double+"
                   metric={data.doublePlusPct}
+                  detail={per18Text(data.doublePlusPer18)}
                   sampleLabel={sampleText(data.doublePlusPct, HOLE)}
                 />
                 <StatTile
                   label="3-putt"
                   metric={data.threePuttPct}
+                  detail={per18Text(data.threePuttPer18)}
                   sampleLabel={sampleText(data.threePuttPct, HOLE)}
                 />
               </View>
@@ -154,18 +160,21 @@ export function ScoringScreen() {
                 <StatTile
                   label="Holes with a penalty"
                   metric={data.penaltyHolePct}
+                  detail={per18Text(data.penaltyHolePer18)}
                   sampleLabel={sampleText(data.penaltyHolePct, HOLE)}
                 />
                 <StatTile
                   label="Drives with a penalty"
                   metric={data.drivingPenaltyPct}
+                  detail={per18Text(data.drivingPenaltyPer18)}
                   sampleLabel={sampleText(data.drivingPenaltyPct, 'drive')}
                 />
               </View>
               <Text style={styles.footnote}>
                 Two readings of penalty: the share of tracked holes that cost you a penalty
                 stroke, and the share of tee shots that did. Where a figure reads —, that
-                detail wasn&apos;t recorded.
+                detail wasn&apos;t recorded. Every &ldquo;per 18&rdquo; is an average count over
+                18 holes played, so 9-hole rounds are comparable.
               </Text>
             </View>
 

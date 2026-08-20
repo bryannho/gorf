@@ -811,6 +811,7 @@ export type Database = {
         }
         Returns: Json
       }
+      stat_per_18: { Args: { p_count: number; p_holes: number }; Returns: Json }
       stats_approach: {
         Args: {
           p_course_id?: string

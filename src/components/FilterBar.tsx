@@ -7,7 +7,7 @@ import { TIME_WINDOW_LABELS, type TimeWindow } from '../contexts/FilterContext';
 import { colors, hitSize, radii, spacing, typography } from '../theme';
 import { Button } from './Button';
 
-const WINDOWS: TimeWindow[] = ['LAST_5', 'LAST_10', 'LAST_20', 'ALL'];
+const WINDOWS: TimeWindow[] = ['LAST_1', 'LAST_5', 'LAST_10', 'LAST_20', 'ALL'];
 
 type CourseOption = { id: string; name: string };
 type TeeOption = { id: string; name: string };

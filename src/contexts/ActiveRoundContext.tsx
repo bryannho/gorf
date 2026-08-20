@@ -10,7 +10,7 @@ import {
 } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 
-import { completeRound as completeRoundApi, startRound } from '../api/rounds';
+import { completeRound as completeRoundApi, deleteRound, startRound } from '../api/rounds';
 import { fetchTeeSetHoles } from '../api/courses';
 import {
   activeRoundReducer,
@@ -50,7 +50,11 @@ type ActiveRoundContextValue = {
   syncing: boolean;
   begin: (input: StartRoundInput) => Promise<string>;
   finish: () => Promise<string | null>;
-  abandon: () => Promise<void>;
+  /**
+   * Cancels the round outright. Resolves `true` when the server copy was deleted
+   * too, `false` when only the local copy could be dropped.
+   */
+  discard: () => Promise<boolean>;
   retryFailedSyncs: () => void;
 };
 
@@ -261,10 +265,34 @@ export function ActiveRoundProvider({ children }: { children: ReactNode }) {
     return current.roundId;
   }, [dispatch]);
 
-  /** Drops the local round without touching the server copy. */
-  const abandon = useCallback(async () => {
+  /**
+   * Cancels the round: deletes the server row (cascading to its holes and shots,
+   * §15) and drops the local copy.
+   *
+   * The local copy is cleared even when the delete fails. Someone who has said
+   * "discard" twice over should not be held in a round they have abandoned because
+   * they happen to be out of signal — and nothing is lost either way, since the
+   * server round still appears in Rounds, where it can be deleted. The boolean says
+   * which of the two happened so the caller can be honest about it.
+   */
+  const discard = useCallback(async () => {
+    const current = roundRef.current;
+    let serverDeleted = false;
+
+    if (current) {
+      try {
+        await deleteRound(current.roundId);
+        serverDeleted = true;
+      } catch {
+        serverDeleted = false;
+      }
+    }
+
     dispatch({ type: 'CLEAR' });
     await clearActiveRound();
+    // A discarded round drops out of every stats denominator it was counted in.
+    if (serverDeleted) invalidateStats();
+    return serverDeleted;
   }, [dispatch]);
 
   const value = useMemo<ActiveRoundContextValue>(
@@ -277,10 +305,10 @@ export function ActiveRoundProvider({ children }: { children: ReactNode }) {
       syncing,
       begin,
       finish,
-      abandon,
+      discard,
       retryFailedSyncs,
     }),
-    [round, hydrating, dispatch, pendingHoles, failedHoles, syncing, begin, finish, abandon, retryFailedSyncs],
+    [round, hydrating, dispatch, pendingHoles, failedHoles, syncing, begin, finish, discard, retryFailedSyncs],
   );
 
   return <ActiveRoundContext.Provider value={value}>{children}</ActiveRoundContext.Provider>;

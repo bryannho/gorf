@@ -42,7 +42,8 @@ type VendorCourse = {
     latitude?: number;
     longitude?: number;
   };
-  tees?: Record<string, VendorTee[]>;
+  /** /search sends a count per gender; /courses/{id} sends the tee list. */
+  tees?: Record<string, VendorTee[] | number>;
 };
 
 type CourseResult = {
@@ -120,6 +121,30 @@ async function fetchVendor(apiKey: string, q: string): Promise<VendorCourse[]> {
   return body.courses ?? [];
 }
 
+/**
+ * The vendor's /search payload summarizes tees as counts (`{"male": 4}`) for most
+ * courses — only the full course record carries per-hole pars. Without this call a
+ * cached course lands with zero tee sets and dead-ends at "No tee sets on file".
+ */
+async function fetchVendorCourse(apiKey: string, externalId: string): Promise<VendorCourse | null> {
+  const res = await fetch(`${VENDOR_BASE}/courses/${encodeURIComponent(externalId)}`, {
+    headers: { Authorization: `Key ${apiKey}` },
+  });
+
+  if (!res.ok) {
+    throw new Error(`GolfCourseAPI responded ${res.status}`);
+  }
+  const body = (await res.json()) as { course?: VendorCourse } & VendorCourse;
+  return body.course ?? body ?? null;
+}
+
+/** True when the payload carries at least one tee set with usable per-hole pars. */
+function hasHoleData(vendor: VendorCourse): boolean {
+  return Object.values(vendor.tees ?? {}).some(
+    (tees) => Array.isArray(tees) && tees.some((t) => (t?.holes ?? []).length > 0),
+  );
+}
+
 /** Upserts one vendor course and its tee sets; returns the local course row. */
 async function upsertCourse(admin: SupabaseClient, vendor: VendorCourse): Promise<CourseResult | null> {
   const externalId = vendor.id === undefined || vendor.id === null ? null : String(vendor.id);
@@ -157,6 +182,9 @@ async function upsertTeeSets(admin: SupabaseClient, courseId: string, vendor: Ve
   const genders = vendor.tees ?? {};
 
   for (const [rawGender, tees] of Object.entries(genders)) {
+    // /search summarizes this as a count; only the full course record is a list.
+    if (!Array.isArray(tees)) continue;
+
     const gender = rawGender.toUpperCase() === 'FEMALE' ? 'FEMALE'
       : rawGender.toUpperCase() === 'MALE' ? 'MALE'
       : 'UNSPECIFIED';
@@ -209,6 +237,41 @@ async function upsertTeeSets(admin: SupabaseClient, courseId: string, vendor: Ve
   }
 }
 
+/**
+ * Fills in tee sets for an already-cached course. Returns the resulting count so
+ * the caller can tell "vendor has no hole data" from "we just fetched it".
+ */
+async function hydrateCourse(admin: SupabaseClient, apiKey: string, courseId: string): Promise<number> {
+  const { data: course, error } = await admin
+    .from('courses')
+    .select('id, source, external_id')
+    .eq('id', courseId)
+    .maybeSingle();
+
+  if (error) throw error;
+  if (!course) throw new Error('Unknown course.');
+
+  const { count: existing } = await admin
+    .from('tee_sets')
+    .select('id', { count: 'exact', head: true })
+    .eq('course_id', course.id);
+
+  if (existing && existing > 0) return existing;
+  if (course.source !== SOURCE || !course.external_id) return 0;
+
+  const vendor = await fetchVendorCourse(apiKey, course.external_id);
+  if (!vendor || !hasHoleData(vendor)) return 0;
+
+  await upsertTeeSets(admin, course.id, vendor);
+
+  const { count } = await admin
+    .from('tee_sets')
+    .select('id', { count: 'exact', head: true })
+    .eq('course_id', course.id);
+
+  return count ?? 0;
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
@@ -233,11 +296,25 @@ Deno.serve(async (req: Request) => {
   const userId = userData.user.id;
 
   let query = '';
+  let hydrateCourseId = '';
   try {
-    const body = (await req.json()) as { q?: unknown };
+    const body = (await req.json()) as { q?: unknown; courseId?: unknown };
     query = typeof body.q === 'string' ? body.q.trim() : '';
+    hydrateCourseId = typeof body.courseId === 'string' ? body.courseId.trim() : '';
   } catch {
     return json({ error: 'Expected a JSON body.' }, 400);
+  }
+
+  // Hydrate mode: fill in one course's tee sets on demand (one vendor call per
+  // course, ever). Search only learns how many tee sets exist, not their holes.
+  if (hydrateCourseId) {
+    if (!apiKey) return json({ error: 'Course data is unavailable right now.' }, 502);
+    try {
+      return json({ teeSets: await hydrateCourse(admin, apiKey, hydrateCourseId) });
+    } catch (e) {
+      console.error('hydrate failed', hydrateCourseId, e);
+      return json({ error: e instanceof Error ? e.message : 'Could not load tee sets.' }, 502);
+    }
   }
 
   if (query.length < 3) return json({ courses: [], source: 'none' });
