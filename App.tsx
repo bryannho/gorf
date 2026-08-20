@@ -1,26 +1,38 @@
+import {
+  Inter_400Regular,
+  Inter_500Medium,
+  Inter_600SemiBold,
+  Inter_700Bold,
+  useFonts,
+} from '@expo-google-fonts/inter';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { colors, spacing, typography } from './src/theme';
+import { LoadingView } from './src/components/LoadingView';
+import { AuthProvider } from './src/contexts/AuthContext';
+import { NetworkProvider } from './src/contexts/NetworkContext';
+import { RootNavigator } from './src/navigation/RootNavigator';
 
 export default function App() {
+  const [fontsLoaded] = useFonts({
+    Inter_400Regular,
+    Inter_500Medium,
+    Inter_600SemiBold,
+    Inter_700Bold,
+  });
+
   return (
-    <View style={styles.container}>
-      <StatusBar style="light" />
-      <Text style={styles.title}>gorf</Text>
-      <Text style={styles.subtitle}>Phase 0 — scaffolding</Text>
-    </View>
+    <SafeAreaProvider>
+      <StatusBar style="dark" />
+      {fontsLoaded ? (
+        <NetworkProvider>
+          <AuthProvider>
+            <RootNavigator />
+          </AuthProvider>
+        </NetworkProvider>
+      ) : (
+        <LoadingView />
+      )}
+    </SafeAreaProvider>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.primaryDark,
-    gap: spacing.sm,
-  },
-  title: { ...typography.display, color: colors.textInverse },
-  subtitle: { ...typography.body, color: colors.primaryBorder },
-});
