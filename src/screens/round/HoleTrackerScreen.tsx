@@ -1,11 +1,486 @@
-import { EmptyState } from '../../components/EmptyState';
-import { Screen } from '../../components/Screen';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useCallback, useMemo, useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-/** Placeholder — the real tracker is Phase 4 (shot entry). */
-export function HoleTrackerScreen() {
+import { Button } from '../../components/Button';
+import { ErrorText } from '../../components/ErrorText';
+import { LoadingView } from '../../components/LoadingView';
+import { NoConnectionBanner } from '../../components/NoConnectionBanner';
+import { Screen } from '../../components/Screen';
+import { EntryPanel } from '../../components/shot-entry/EntryPanel';
+import { PurposeSwitcher } from '../../components/shot-entry/PurposeSwitcher';
+import { QuickScorePanel } from '../../components/shot-entry/QuickScorePanel';
+import { ShotFlagsBar } from '../../components/shot-entry/ShotFlagsBar';
+import { ShotList } from '../../components/shot-entry/ShotList';
+import { commitFeedback, tapFeedback, warnFeedback } from '../../components/shot-entry/feedback';
+import { useActiveRound } from '../../hooks/useActiveRound';
+import { useClubBag } from '../../hooks/useClubBag';
+import { useNetwork } from '../../hooks/useNetwork';
+import { describeError } from '../../lib/errors';
+import type { RoundStackParamList } from '../../navigation/types';
+import { formatToPar, holePutts, holeScore, roundTotals } from '../../round/scoring';
+import {
+  createShot,
+  defaultGirOpportunity,
+  defaultPurposeForNextShot,
+  type ShotInput,
+} from '../../round/shotDefaults';
+import { colors, hitSize, radii, spacing, typography } from '../../theme';
+import { CLUBS, type Club, type Shot, type ShotPurpose } from '../../types/domain';
+
+type Props = NativeStackScreenProps<RoundStackParamList, 'HoleTracker'>;
+
+/**
+ * The core loop (§6.1). Everything above the footer is one hole:
+ *
+ *   ‹ 7 ›  Par 4 · 412y · HCP 3          +2
+ *   1  Dr   Right · Good · Playable
+ *   2  7i   Short-Right · 42ft
+ *   [ entry panel ]
+ *   ⟲ Undo                    Next hole →
+ *
+ * Local state is authoritative the whole time — every tap lands in the reducer and
+ * AsyncStorage first, and the sync worker catches up whenever there's signal (§5).
+ */
+export function HoleTrackerScreen({ navigation }: Props) {
+  const { round, dispatch, failedHoles, finish, retryFailedSyncs } = useActiveRound();
+  const { isOnline } = useNetwork();
+  const { clubs, loading: bagLoading } = useClubBag();
+
+  const [editingShotId, setEditingShotId] = useState<string | null>(null);
+  const [purposeOverride, setPurposeOverride] = useState<ShotPurpose | null>(null);
+  const [finishing, setFinishing] = useState(false);
+  const [finishError, setFinishError] = useState<string | null>(null);
+
+  // The bag comes from the server, and a round can outlast the signal (§5.3). If it
+  // never arrived, show every club rather than letting an empty picker block entry.
+  const bag = useMemo<Club[]>(
+    () => (clubs.length > 0 ? clubs.map((c) => c.club) : bagLoading ? [] : [...CLUBS]),
+    [clubs, bagLoading],
+  );
+  const holeNumbers = useMemo(
+    () => (round ? Object.keys(round.holes).map(Number).sort((a, b) => a - b) : []),
+    [round],
+  );
+
+  const hole = round ? round.holes[round.currentHole] : undefined;
+  const shots = useMemo(() => hole?.shots ?? [], [hole]);
+  const editingShot = useMemo(
+    () => shots.find((s) => s.id === editingShotId) ?? null,
+    [shots, editingShotId],
+  );
+
+  const suggestedPurpose = hole ? defaultPurposeForNextShot(hole.par, shots) : 'TEE';
+  const activePurpose: ShotPurpose =
+    purposeOverride ?? editingShot?.purpose ?? suggestedPurpose;
+
+  /** Which shot's inferred flags the bar shows: the one being edited, else the last one. */
+  const flagsShot: Shot | null = editingShot ?? shots[shots.length - 1] ?? null;
+
+  const goToHole = useCallback(
+    (holeNumber: number) => {
+      if (!round?.holes[holeNumber]) return;
+      commitFeedback();
+      setEditingShotId(null);
+      setPurposeOverride(null);
+      setFinishError(null);
+      dispatch({ type: 'SET_CURRENT_HOLE', holeNumber });
+    },
+    [dispatch, round],
+  );
+
+  const onCommit = useCallback(
+    (input: ShotInput) => {
+      if (!hole) return;
+
+      const shot = createShot(
+        input,
+        editingShot
+          ? { id: editingShot.id, shotNumber: editingShot.shotNumber }
+          : { shotNumber: shots.length + 1 },
+      );
+
+      if (editingShot) {
+        dispatch({ type: 'UPDATE_SHOT', holeNumber: hole.holeNumber, shotId: editingShot.id, shot });
+        return;
+      }
+
+      dispatch({ type: 'ADD_SHOT', holeNumber: hole.holeNumber, shot });
+      setPurposeOverride(null);
+
+      // A made putt ends the hole — take the golfer to the next tee rather than
+      // making them find the button (§6.2).
+      if (shot.purpose === 'PUTT' && shot.made) {
+        const index = holeNumbers.indexOf(hole.holeNumber);
+        const next = holeNumbers[index + 1];
+        if (next !== undefined) goToHole(next);
+      }
+    },
+    [dispatch, editingShot, hole, holeNumbers, shots.length, goToHole],
+  );
+
+  const onFlagsChange = useCallback(
+    (shot: Shot) => {
+      if (!hole) return;
+      dispatch({ type: 'UPDATE_SHOT', holeNumber: hole.holeNumber, shotId: shot.id, shot });
+    },
+    [dispatch, hole],
+  );
+
+  const onDelete = useCallback(
+    (shot: Shot) => {
+      if (!hole) return;
+      dispatch({ type: 'DELETE_SHOT', holeNumber: hole.holeNumber, shotId: shot.id });
+      if (shot.id === editingShotId) setEditingShotId(null);
+    },
+    [dispatch, editingShotId, hole],
+  );
+
+  const onUndo = useCallback(() => {
+    if (!hole || shots.length === 0) return;
+    warnFeedback();
+    setEditingShotId(null);
+    setPurposeOverride(null);
+    dispatch({ type: 'UNDO_SHOT', holeNumber: hole.holeNumber });
+  }, [dispatch, hole, shots.length]);
+
+  const onToggleQuick = useCallback(() => {
+    if (!hole) return;
+    tapFeedback();
+    setEditingShotId(null);
+    setPurposeOverride(null);
+    dispatch({
+      type: 'SET_TRACKING_MODE',
+      holeNumber: hole.holeNumber,
+      mode: hole.trackingMode === 'QUICK' ? 'FULL' : 'QUICK',
+    });
+  }, [dispatch, hole]);
+
+  const onFinish = useCallback(() => {
+    Alert.alert('Finish round?', 'Your scores are saved and the round is closed out.', [
+      { text: 'Keep playing', style: 'cancel' },
+      {
+        text: 'Finish',
+        style: 'default',
+        onPress: () => {
+          setFinishing(true);
+          setFinishError(null);
+          finish()
+            .then((roundId) => {
+              if (!roundId) {
+                // §5.4 — nothing is lost; the holes stay local and retryable.
+                setFinishError(
+                  'Some holes could not be saved yet. Your round is safe on this phone — reconnect and tap Finish again.',
+                );
+                setFinishing(false);
+                return;
+              }
+              commitFeedback();
+              navigation.replace('RoundSummary', { roundId });
+            })
+            .catch((e: unknown) => {
+              setFinishError(describeError(e));
+              setFinishing(false);
+            });
+        },
+      },
+    ]);
+  }, [finish, navigation]);
+
+  /** Back to the tabs without clearing local state — the Overview card resumes it (§5.4). */
+  const onLeave = useCallback(() => {
+    navigation.getParent()?.goBack();
+  }, [navigation]);
+
+  if (!round || !hole) {
+    // `finish()` clears local state the moment the server acknowledges, a beat before
+    // the navigation lands — don't flash "no round" at someone who just shot 78.
+    if (finishing) return <LoadingView label="Saving your round" />;
+    return (
+      <Screen>
+        <View style={styles.centered}>
+          <Text style={styles.emptyTitle}>No round in progress</Text>
+          <Button title="Back" onPress={onLeave} variant="secondary" />
+        </View>
+      </Screen>
+    );
+  }
+
+  const totals = roundTotals(round);
+  const index = holeNumbers.indexOf(hole.holeNumber);
+  const previousHole = holeNumbers[index - 1];
+  const nextHole = holeNumbers[index + 1];
+  const strokes = holeScore(hole);
+  const putts = holePutts(hole);
+  const quick = hole.trackingMode === 'QUICK';
+
+  // Remounting on any of these resets the panel's draft state, which is why no panel
+  // needs a reset effect.
+  const panelKey = `${hole.holeNumber}:${activePurpose}:${editingShotId ?? `new-${shots.length}`}`;
+
   return (
-    <Screen>
-      <EmptyState title="Hole tracker" message="Shot entry lands in Phase 4." />
+    <Screen padded={false}>
+      <View style={styles.topBar}>
+        <Pressable onPress={onLeave} accessibilityRole="button" hitSlop={spacing.sm} style={styles.topAction}>
+          <Text style={styles.topActionText}>‹ Leave</Text>
+        </Pressable>
+        <Text style={styles.course} numberOfLines={1}>
+          {round.meta.courseName}
+        </Text>
+        <Pressable onPress={onFinish} accessibilityRole="button" hitSlop={spacing.sm} style={styles.topAction}>
+          <Text style={[styles.topActionText, styles.topActionRight]}>
+            {finishing ? 'Saving…' : 'Finish'}
+          </Text>
+        </Pressable>
+      </View>
+
+      <View style={styles.header}>
+        <View style={styles.holeNav}>
+          <Pressable
+            onPress={() => previousHole !== undefined && goToHole(previousHole)}
+            disabled={previousHole === undefined}
+            accessibilityRole="button"
+            accessibilityLabel="Previous hole"
+            style={({ pressed }) => [
+              styles.navButton,
+              previousHole === undefined && styles.navDisabled,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={styles.navText}>‹</Text>
+          </Pressable>
+
+          <Text style={styles.holeNumber}>{hole.holeNumber}</Text>
+
+          <Pressable
+            onPress={() => nextHole !== undefined && goToHole(nextHole)}
+            disabled={nextHole === undefined}
+            accessibilityRole="button"
+            accessibilityLabel="Next hole"
+            style={({ pressed }) => [
+              styles.navButton,
+              nextHole === undefined && styles.navDisabled,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={styles.navText}>›</Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.holeMeta}>
+          <Text style={styles.holeMetaText}>
+            Par {hole.par}
+            {hole.yardage !== null ? ` · ${hole.yardage}y` : ''}
+            {hole.handicap !== null ? ` · HCP ${hole.handicap}` : ''}
+          </Text>
+          <Text style={styles.holeStrokes}>
+            {strokes === null
+              ? 'No score yet'
+              : `${strokes} strokes${putts !== null ? ` · ${putts} putts` : ''}`}
+          </Text>
+        </View>
+
+        <View style={styles.score}>
+          <Text style={styles.scoreValue}>{formatToPar(totals.toPar)}</Text>
+          <Text style={styles.scoreLabel}>
+            {totals.holesScored > 0 ? `${totals.holesScored} holes` : 'thru 0'}
+          </Text>
+        </View>
+      </View>
+
+      <View style={styles.bannerWrap}>
+        <NoConnectionBanner
+          isOnline={isOnline}
+          failedHoleCount={failedHoles.length}
+          onRetry={retryFailedSyncs}
+        />
+      </View>
+
+      <ScrollView
+        style={styles.body}
+        contentContainerStyle={styles.bodyContent}
+        keyboardShouldPersistTaps="handled"
+      >
+        {quick ? null : (
+          <ShotList
+            shots={shots}
+            editingShotId={editingShotId}
+            onEdit={(shot) => {
+              tapFeedback();
+              // Tapping the open row closes it — the shot list doubles as the toggle.
+              setPurposeOverride(null);
+              setEditingShotId((current) => (current === shot.id ? null : shot.id));
+            }}
+            onDelete={onDelete}
+          />
+        )}
+
+        {quick ? null : (
+          <ShotFlagsBar shot={flagsShot} onChange={onFlagsChange} editing={editingShot !== null} />
+        )}
+
+        {editingShot ? (
+          <View style={styles.editRow}>
+            <Text style={styles.editText}>Editing shot {editingShot.shotNumber}</Text>
+            <Button
+              title="Done"
+              onPress={() => {
+                setEditingShotId(null);
+                setPurposeOverride(null);
+              }}
+              variant="secondary"
+              size="sm"
+            />
+          </View>
+        ) : null}
+
+        <View style={styles.modeRow}>
+          <Pressable
+            onPress={onToggleQuick}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: quick }}
+            accessibilityLabel="Quick score mode"
+            style={({ pressed }) => [styles.modeChip, quick && styles.modeChipOn, pressed && styles.pressed]}
+          >
+            <Text style={[styles.modeText, quick && styles.modeTextOn]}>
+              {quick ? '✓ Quick score' : 'Quick score'}
+            </Text>
+          </Pressable>
+        </View>
+
+        {quick ? (
+          <QuickScorePanel
+            par={hole.par}
+            score={hole.quickScore}
+            putts={hole.quickPutts}
+            onChange={(score, putts_) =>
+              dispatch({
+                type: 'SET_QUICK_SCORE',
+                holeNumber: hole.holeNumber,
+                score,
+                putts: putts_,
+              })
+            }
+          />
+        ) : (
+          <>
+            <PurposeSwitcher
+              value={activePurpose}
+              suggested={editingShot ? null : suggestedPurpose}
+              onChange={setPurposeOverride}
+            />
+            <EntryPanel
+              key={panelKey}
+              purpose={activePurpose}
+              bag={bag}
+              par={hole.par}
+              shot={editingShot}
+              defaultGirOpportunity={defaultGirOpportunity(shots)}
+              onCommit={onCommit}
+            />
+          </>
+        )}
+
+        <ErrorText message={finishError} />
+      </ScrollView>
+
+      <View style={styles.footer}>
+        <Button
+          title="⟲ Undo"
+          onPress={onUndo}
+          variant="ghost"
+          disabled={quick || shots.length === 0}
+        />
+        {nextHole === undefined ? (
+          <Button title="Finish round" onPress={onFinish} loading={finishing} />
+        ) : (
+          <Button title="Next hole →" onPress={() => goToHole(nextHole)} />
+        )}
+      </View>
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  centered: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.lg },
+  emptyTitle: { ...typography.subheading, color: colors.text },
+
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xxl,
+    paddingBottom: spacing.xs,
+  },
+  topAction: { minWidth: hitSize.min, minHeight: hitSize.min, justifyContent: 'center' },
+  topActionText: { ...typography.captionStrong, color: colors.primary },
+  topActionRight: { textAlign: 'right' },
+  course: { ...typography.caption, color: colors.textSecondary, flex: 1, textAlign: 'center' },
+
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.md,
+  },
+  holeNav: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  navButton: {
+    width: hitSize.min,
+    height: hitSize.min,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radii.md,
+  },
+  navDisabled: { opacity: 0.25 },
+  navText: { ...typography.title, color: colors.primary },
+  holeNumber: { ...typography.display, color: colors.text, minWidth: hitSize.min, textAlign: 'center' },
+  holeMeta: { flex: 1, gap: spacing.xxs },
+  holeMetaText: { ...typography.captionStrong, color: colors.text },
+  holeStrokes: { ...typography.caption, color: colors.textMuted },
+  score: { alignItems: 'flex-end' },
+  scoreValue: { ...typography.title, color: colors.primary },
+  scoreLabel: { ...typography.caption, color: colors.textMuted },
+
+  bannerWrap: { paddingHorizontal: spacing.lg },
+
+  body: { flex: 1 },
+  bodyContent: { padding: spacing.lg, gap: spacing.lg },
+
+  editRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+  },
+  editText: { ...typography.captionStrong, color: colors.primary },
+
+  modeRow: { flexDirection: 'row' },
+  modeChip: {
+    minHeight: hitSize.min,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceAlt,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  modeChipOn: { backgroundColor: colors.infoSoft, borderColor: colors.info },
+  modeText: { ...typography.captionStrong, color: colors.textMuted },
+  modeTextOn: { color: colors.neutral },
+
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  pressed: { opacity: 0.6 },
+});

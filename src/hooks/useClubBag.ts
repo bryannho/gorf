@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
 
 import {
@@ -10,9 +11,15 @@ import {
 import { useAuth } from './useAuth';
 import type { Club, UserClub } from '../types/domain';
 
+const BAG_CACHE_KEY = 'gorf.clubBag.v1';
+
 /**
  * The user's bag, loaded once and mutated optimistically — the club picker is on
  * the hot path during a round and can't wait on a round trip.
+ *
+ * The bag is mirrored into AsyncStorage because §5.3 promises that *every tap* of
+ * an in-progress round works offline. Fetching it fresh would hand a golfer with no
+ * signal an empty club picker, which is the one thing that would stop entry dead.
  */
 export function useClubBag() {
   const { user } = useAuth();
@@ -27,11 +34,23 @@ export function useClubBag() {
       return;
     }
     setLoading(true);
+
+    // Show the cached bag first so the picker is usable immediately, offline or not.
+    const cached = await readCachedBag(user.id);
+    if (cached) {
+      setClubs(cached);
+      setLoading(false);
+    }
+
     try {
-      setClubs(await fetchClubBag(user.id));
+      const fresh = await fetchClubBag(user.id);
+      setClubs(fresh);
       setError(null);
+      await writeCachedBag(user.id, fresh);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not load your bag.');
+      // Offline with a cached bag is not an error state — it's the normal case
+      // on a course. Only surface a failure when we have nothing to show.
+      if (!cached) setError(e instanceof Error ? e.message : 'Could not load your bag.');
     } finally {
       setLoading(false);
     }
@@ -89,4 +108,29 @@ export function useClubBag() {
   }, [reload]);
 
   return { clubs, loading, error, reload, add, remove, move, reset };
+}
+
+// --- offline cache -----------------------------------------------------------
+
+type CachedBag = { userId: string; clubs: UserClub[] };
+
+async function readCachedBag(userId: string): Promise<UserClub[] | null> {
+  try {
+    const raw = await AsyncStorage.getItem(BAG_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedBag>;
+    // Guard against a bag left behind by a previous account on the same device.
+    if (parsed.userId !== userId || !Array.isArray(parsed.clubs)) return null;
+    return parsed.clubs.length > 0 ? parsed.clubs : null;
+  } catch {
+    return null;
+  }
+}
+
+async function writeCachedBag(userId: string, clubs: UserClub[]): Promise<void> {
+  try {
+    await AsyncStorage.setItem(BAG_CACHE_KEY, JSON.stringify({ userId, clubs } satisfies CachedBag));
+  } catch {
+    // A cache miss next time is survivable; a crash here is not.
+  }
 }

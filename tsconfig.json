@@ -6,7 +6,10 @@
     "noImplicitOverride": true,
     "noFallthroughCasesInSwitch": true,
     "forceConsistentCasingInFileNames": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    // TS is not auto-including node_modules/@types here, so name them.
+    // Without "jest", every __tests__ file errors on describe/it/expect.
+    "types": ["jest", "node", "react"]
   },
   "include": ["**/*.ts", "**/*.tsx"],
   "exclude": ["node_modules", "supabase/functions"]
