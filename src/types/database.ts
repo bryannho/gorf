@@ -157,6 +157,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "round_holes_round_id_fkey"
+            columns: ["round_id"]
+            isOneToOne: false
+            referencedRelation: "v_round_summary"
+            referencedColumns: ["round_id"]
+          },
+          {
             foreignKeyName: "round_holes_tee_set_hole_id_fkey"
             columns: ["tee_set_hole_id"]
             isOneToOne: false
@@ -325,6 +332,13 @@ export type Database = {
             referencedRelation: "round_holes"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "shots_round_hole_id_fkey"
+            columns: ["round_hole_id"]
+            isOneToOne: false
+            referencedRelation: "v_hole_outcomes"
+            referencedColumns: ["round_hole_id"]
+          },
         ]
       }
       tee_set_holes: {
@@ -476,9 +490,239 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      v_hole_outcomes: {
+        Row: {
+          course_id: string | null
+          has_penalty: boolean | null
+          hole_count: number | null
+          hole_number: number | null
+          is_birdie: boolean | null
+          is_bogey: boolean | null
+          is_double_plus: boolean | null
+          is_eagle_or_better: boolean | null
+          is_par: boolean | null
+          one_putt: boolean | null
+          par: number | null
+          penalties: number | null
+          played_at: string | null
+          putts: number | null
+          round_hole_id: string | null
+          round_id: string | null
+          score: number | null
+          shot_count: number | null
+          status: Database["public"]["Enums"]["round_status"] | null
+          tee_direction: Database["public"]["Enums"]["drive_direction"] | null
+          tee_quality: Database["public"]["Enums"]["drive_quality"] | null
+          tee_set_id: string | null
+          three_putt: boolean | null
+          to_par: number | null
+          tracking_mode: Database["public"]["Enums"]["hole_tracking"] | null
+          ud_opportunity: boolean | null
+          ud_success: boolean | null
+          user_id: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "round_holes_round_id_fkey"
+            columns: ["round_id"]
+            isOneToOne: false
+            referencedRelation: "rounds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "round_holes_round_id_fkey"
+            columns: ["round_id"]
+            isOneToOne: false
+            referencedRelation: "v_round_summary"
+            referencedColumns: ["round_id"]
+          },
+          {
+            foreignKeyName: "rounds_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rounds_tee_set_id_fkey"
+            columns: ["tee_set_id"]
+            isOneToOne: false
+            referencedRelation: "tee_sets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rounds_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      v_round_summary: {
+        Row: {
+          approaches: number | null
+          course_id: string | null
+          course_name: string | null
+          fairway_attempts: number | null
+          fairways_hit: number | null
+          greens_in_regulation: number | null
+          hole_count: number | null
+          holes_scored: number | null
+          played_at: string | null
+          putt_holes: number | null
+          putts_to_18: number | null
+          round_id: string | null
+          score_to_18: number | null
+          starting_nine: Database["public"]["Enums"]["nine"] | null
+          status: Database["public"]["Enums"]["round_status"] | null
+          tee_set_id: string | null
+          tee_set_name: string | null
+          tee_shots: number | null
+          to_par: number | null
+          to_par_to_18: number | null
+          total_par: number | null
+          total_putts: number | null
+          total_score: number | null
+          user_id: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rounds_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rounds_tee_set_id_fkey"
+            columns: ["tee_set_id"]
+            isOneToOne: false
+            referencedRelation: "tee_sets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rounds_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      v_shots_enriched: {
+        Row: {
+          approach_result: Database["public"]["Enums"]["approach_result"] | null
+          club: Database["public"]["Enums"]["club"] | null
+          course_id: string | null
+          course_name: string | null
+          decision_error: boolean | null
+          drive_direction: Database["public"]["Enums"]["drive_direction"] | null
+          drive_quality: Database["public"]["Enums"]["drive_quality"] | null
+          execution_error: boolean | null
+          fairway: boolean | null
+          gir_opportunity: boolean | null
+          hole_count: number | null
+          hole_number: number | null
+          is_gir: boolean | null
+          made: boolean | null
+          miss_left: boolean | null
+          miss_long: boolean | null
+          miss_right: boolean | null
+          miss_short: boolean | null
+          par: number | null
+          penalty_strokes: number | null
+          playable: boolean | null
+          played_at: string | null
+          proximity_feet: number | null
+          purpose: Database["public"]["Enums"]["shot_purpose"] | null
+          putt_bucket: Database["public"]["Enums"]["putt_bucket"] | null
+          putt_distance_feet: number | null
+          round_hole_id: string | null
+          round_id: string | null
+          short_game_type: Database["public"]["Enums"]["short_game_type"] | null
+          shot_id: string | null
+          shot_number: number | null
+          status: Database["public"]["Enums"]["round_status"] | null
+          tee_set_id: string | null
+          tee_set_name: string | null
+          tracking_mode: Database["public"]["Enums"]["hole_tracking"] | null
+          user_id: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "round_holes_round_id_fkey"
+            columns: ["round_id"]
+            isOneToOne: false
+            referencedRelation: "rounds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "round_holes_round_id_fkey"
+            columns: ["round_id"]
+            isOneToOne: false
+            referencedRelation: "v_round_summary"
+            referencedColumns: ["round_id"]
+          },
+          {
+            foreignKeyName: "rounds_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rounds_tee_set_id_fkey"
+            columns: ["tee_set_id"]
+            isOneToOne: false
+            referencedRelation: "tee_sets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rounds_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shots_round_hole_id_fkey"
+            columns: ["round_hole_id"]
+            isOneToOne: false
+            referencedRelation: "round_holes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shots_round_hole_id_fkey"
+            columns: ["round_hole_id"]
+            isOneToOne: false
+            referencedRelation: "v_hole_outcomes"
+            referencedColumns: ["round_hole_id"]
+          },
+        ]
+      }
     }
     Functions: {
+      approach_by_club: {
+        Args: {
+          p_course_id?: string
+          p_from?: string
+          p_last_n?: number
+          p_tee_set_id?: string
+          p_to?: string
+        }
+        Returns: Json
+      }
+      approach_matrix: {
+        Args: {
+          p_course_id?: string
+          p_from?: string
+          p_last_n?: number
+          p_tee_set_id?: string
+          p_to?: string
+        }
+        Returns: Json
+      }
       complete_round: { Args: { p_round_id: string }; Returns: undefined }
       create_manual_course: {
         Args: {
@@ -496,6 +740,18 @@ export type Database = {
           club: Database["public"]["Enums"]["club"]
           sort_order: number
         }[]
+      }
+      matrix_cell_shots: {
+        Args: {
+          p_cell: Database["public"]["Enums"]["approach_result"]
+          p_course_id?: string
+          p_from?: string
+          p_last_n?: number
+          p_limit?: number
+          p_tee_set_id?: string
+          p_to?: string
+        }
+        Returns: Json
       }
       owns_round: { Args: { p_round_id: string }; Returns: boolean }
       owns_round_hole: { Args: { p_round_hole_id: string }; Returns: boolean }
@@ -516,6 +772,26 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      score_trend: {
+        Args: {
+          p_course_id?: string
+          p_from?: string
+          p_last_n?: number
+          p_tee_set_id?: string
+          p_to?: string
+        }
+        Returns: Json
+      }
+      select_rounds: {
+        Args: {
+          p_course_id?: string
+          p_from?: string
+          p_last_n?: number
+          p_tee_set_id?: string
+          p_to?: string
+        }
+        Returns: string[]
+      }
       start_round: {
         Args: {
           p_course_id: string
@@ -525,6 +801,55 @@ export type Database = {
           p_tee_set_id: string
         }
         Returns: string
+      }
+      stat_metric: {
+        Args: {
+          p_attempts?: number
+          p_denominator: number
+          p_numerator: number
+          p_observations?: number
+        }
+        Returns: Json
+      }
+      stats_approach: {
+        Args: {
+          p_course_id?: string
+          p_from?: string
+          p_last_n?: number
+          p_tee_set_id?: string
+          p_to?: string
+        }
+        Returns: Json
+      }
+      stats_driving: {
+        Args: {
+          p_course_id?: string
+          p_from?: string
+          p_last_n?: number
+          p_tee_set_id?: string
+          p_to?: string
+        }
+        Returns: Json
+      }
+      stats_overview: {
+        Args: {
+          p_course_id?: string
+          p_from?: string
+          p_last_n?: number
+          p_tee_set_id?: string
+          p_to?: string
+        }
+        Returns: Json
+      }
+      stats_scoring: {
+        Args: {
+          p_course_id?: string
+          p_from?: string
+          p_last_n?: number
+          p_tee_set_id?: string
+          p_to?: string
+        }
+        Returns: Json
       }
       sync_round_hole: {
         Args: { p_hole: Json; p_round_id: string }

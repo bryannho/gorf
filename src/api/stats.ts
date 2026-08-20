@@ -1,0 +1,564 @@
+/**
+ * Typed wrappers over the Phase 6 analytics RPCs (implementation_plan §7.2).
+ *
+ * Screens never call `supabase.rpc` directly. Every function here takes the shared
+ * `StatsFilters` set (§24), sends it as the RPC's snake_case arguments, and maps the
+ * snake_case `jsonb` payload to the camelCase shapes in `src/types/stats.ts`.
+ *
+ * All of these need network. That is the accepted cost of computing analytics in
+ * Postgres (§5.3); the caller surfaces the error, it never blocks a round.
+ */
+
+import { supabase } from '../lib/supabase';
+import type {
+  ApproachByClub,
+  ApproachClubBreakdown,
+  ApproachMatrix,
+  DirectionBreakdown,
+  DrivingClubBreakdown,
+  ErrorClassification,
+  MatrixCell,
+  MatrixCellDetail,
+  MatrixCellShot,
+  Metric,
+  QualityBreakdown,
+  ScoreBucket,
+  ScoreTrend,
+  ScoreTrendPoint,
+  StatsApproach,
+  StatsDriving,
+  StatsFilters,
+  StatsOverview,
+  StatsScoring,
+} from '../types/stats';
+import type {
+  ApproachResult,
+  Club,
+  DriveDirection,
+  DriveQuality,
+  PuttBucket,
+} from '../types/domain';
+
+// --- wire shapes -------------------------------------------------------------
+// snake_case, exactly as the RPCs build them. Nothing outside this file sees these.
+
+type MetricRow = {
+  value: number | null;
+  numerator: number;
+  denominator: number;
+  observations: number;
+  attempts: number;
+};
+
+type QualityRow = {
+  quality: DriveQuality;
+  attempts: number;
+  metric: MetricRow;
+  gir_opportunity_pct: MetricRow;
+};
+
+type DirectionRow = {
+  direction: DriveDirection;
+  attempts: number;
+  metric: MetricRow;
+};
+
+type DrivingClubRow = {
+  club: Club;
+  attempts: number;
+  fairway_pct: MetricRow;
+  playable_pct: MetricRow;
+  good_drive_pct: MetricRow;
+  gir_opportunity_pct: MetricRow;
+  penalty_pct: MetricRow;
+};
+
+type ApproachClubRow = {
+  club: Club;
+  attempts: number;
+  gir_pct: MetricRow;
+  gir_when_possible_pct: MetricRow;
+  avg_proximity: MetricRow;
+  short_pct: MetricRow;
+  long_pct: MetricRow;
+  left_pct: MetricRow;
+  right_pct: MetricRow;
+  decision_error_pct: MetricRow;
+  execution_error_pct: MetricRow;
+};
+
+type MatrixCellRow = {
+  cell: ApproachResult;
+  attempts: number;
+  metric: MetricRow;
+  avg_proximity: MetricRow;
+};
+
+type OverviewRow = {
+  rounds: number;
+  holes_scored: number;
+  scoring: {
+    avg_score: MetricRow;
+    avg_score_per_18: MetricRow;
+    avg_to_par: MetricRow;
+    birdie_pct: MetricRow;
+    par_pct: MetricRow;
+    bogey_pct: MetricRow;
+    double_plus_pct: MetricRow;
+  };
+  driving: {
+    fairway_pct: MetricRow;
+    playable_pct: MetricRow;
+    good_drive_pct: MetricRow;
+    penalty_pct: MetricRow;
+  };
+  approach: {
+    gir_pct: MetricRow;
+    gir_when_possible_pct: MetricRow;
+    avg_proximity: MetricRow;
+    decision_error_pct: MetricRow;
+    execution_error_pct: MetricRow;
+  };
+  short_game: { up_down_pct: MetricRow; avg_proximity: MetricRow };
+  putting: {
+    putts_per_round: MetricRow;
+    putts_per_round_18: MetricRow;
+    one_putt_pct: MetricRow;
+    three_putt_pct: MetricRow;
+  };
+};
+
+type DrivingRow = {
+  tee_shots: number;
+  headline: {
+    fairway_pct: MetricRow;
+    playable_pct: MetricRow;
+    good_drive_pct: MetricRow;
+    gir_opportunity_pct: MetricRow;
+    penalty_pct: MetricRow;
+  };
+  quality_distribution: QualityRow[];
+  direction_distribution: DirectionRow[];
+  gir_opportunity_by_quality: QualityRow[];
+  by_club: DrivingClubRow[];
+};
+
+type ApproachRow = {
+  attempts: number;
+  headline: {
+    gir_pct: MetricRow;
+    gir_when_possible_pct: MetricRow;
+    avg_proximity: MetricRow;
+    decision_error_pct: MetricRow;
+    execution_error_pct: MetricRow;
+  };
+  approach_only: { decision_error_pct: MetricRow; execution_error_pct: MetricRow };
+  directionality: {
+    short_pct: MetricRow;
+    long_pct: MetricRow;
+    left_pct: MetricRow;
+    right_pct: MetricRow;
+  };
+  error_breakdown: { classification: ErrorClassification; metric: MetricRow }[];
+};
+
+type ScoringRow = {
+  rounds: number;
+  holes_scored: number;
+  avg_score: MetricRow;
+  avg_score_per_18: MetricRow;
+  avg_to_par: MetricRow;
+  distribution: { bucket: ScoreBucket; metric: MetricRow }[];
+  birdie_pct: MetricRow;
+  par_pct: MetricRow;
+  bogey_pct: MetricRow;
+  double_plus_pct: MetricRow;
+  driving_penalty_pct: MetricRow;
+  penalty_hole_pct: MetricRow;
+  one_putt_pct: MetricRow;
+  three_putt_pct: MetricRow;
+  putts_per_round: MetricRow;
+  up_down_pct: MetricRow;
+  make_pct_by_bucket: { bucket: PuttBucket; attempts: number; make_pct: MetricRow }[];
+  double_plus_by_drive_quality: {
+    quality: DriveQuality;
+    holes: number;
+    double_plus_pct: MetricRow;
+  }[];
+};
+
+type MatrixRow = { attempts: number; cells: MatrixCellRow[] };
+
+type ByClubRow = { attempts: number; clubs: ApproachClubRow[] };
+
+type CellShotRow = {
+  shot_id: string;
+  round_id: string;
+  played_at: string;
+  course_name: string;
+  tee_set_name: string;
+  hole_number: number;
+  par: number;
+  shot_number: number;
+  club: Club | null;
+  approach_result: ApproachResult;
+  proximity_feet: number | null;
+  gir_opportunity: boolean | null;
+  decision_error: boolean | null;
+  execution_error: boolean | null;
+  penalty_strokes: number;
+};
+
+type CellDetailRow = {
+  cell: ApproachResult;
+  attempts: number;
+  metric: MetricRow;
+  by_club: { club: Club; metric: MetricRow }[];
+  shots: CellShotRow[];
+};
+
+type TrendPointRow = {
+  round_id: string;
+  played_at: string;
+  course_name: string;
+  tee_set_name: string;
+  hole_count: number;
+  is_nine: boolean;
+  holes_scored: number;
+  total_score: number | null;
+  to_par: number | null;
+  score_to_18: number | null;
+  to_par_to_18: number | null;
+  putts: number | null;
+  putts_to_18: number | null;
+  fairway_pct: MetricRow;
+  gir_pct: MetricRow;
+};
+
+type TrendRow = { rounds: number; points: TrendPointRow[] };
+
+// --- plumbing ----------------------------------------------------------------
+
+/**
+ * The filter set as RPC arguments. `undefined` (not `null`) lets each function's
+ * own `default null` apply, matching how `startRound` passes `p_starting_nine`.
+ */
+function rpcArgs(filters: StatsFilters) {
+  return {
+    p_last_n: filters.lastN ?? undefined,
+    p_from: filters.from ?? undefined,
+    p_to: filters.to ?? undefined,
+    p_course_id: filters.courseId ?? undefined,
+    p_tee_set_id: filters.teeSetId ?? undefined,
+  };
+}
+
+/**
+ * The RPCs are declared `returns jsonb`, so the generated types flatten them to
+ * `Json`. The shape is fixed by the function body and asserted in
+ * `supabase/tests/database/stats.test.sql`, so this is the one narrowing point.
+ */
+function narrow<T>(data: unknown, rpc: string): T {
+  if (data === null || typeof data !== 'object') {
+    throw new Error(`${rpc} returned no data.`);
+  }
+  return data as T;
+}
+
+function toMetric(row: MetricRow): Metric {
+  return {
+    // Never coerce a null value to 0 — that is the whole point of §7.3.
+    value: row.value === null ? null : Number(row.value),
+    numerator: Number(row.numerator),
+    denominator: Number(row.denominator),
+    observations: Number(row.observations),
+    attempts: Number(row.attempts),
+  };
+}
+
+function toQuality(row: QualityRow): QualityBreakdown {
+  return {
+    quality: row.quality,
+    attempts: row.attempts,
+    share: toMetric(row.metric),
+    girOpportunityPct: toMetric(row.gir_opportunity_pct),
+  };
+}
+
+function toDirection(row: DirectionRow): DirectionBreakdown {
+  return {
+    direction: row.direction,
+    attempts: row.attempts,
+    share: toMetric(row.metric),
+  };
+}
+
+function toDrivingClub(row: DrivingClubRow): DrivingClubBreakdown {
+  return {
+    club: row.club,
+    attempts: row.attempts,
+    fairwayPct: toMetric(row.fairway_pct),
+    playablePct: toMetric(row.playable_pct),
+    goodDrivePct: toMetric(row.good_drive_pct),
+    girOpportunityPct: toMetric(row.gir_opportunity_pct),
+    penaltyPct: toMetric(row.penalty_pct),
+  };
+}
+
+function toApproachClub(row: ApproachClubRow): ApproachClubBreakdown {
+  return {
+    club: row.club,
+    attempts: row.attempts,
+    girPct: toMetric(row.gir_pct),
+    girWhenPossiblePct: toMetric(row.gir_when_possible_pct),
+    avgProximity: toMetric(row.avg_proximity),
+    shortPct: toMetric(row.short_pct),
+    longPct: toMetric(row.long_pct),
+    leftPct: toMetric(row.left_pct),
+    rightPct: toMetric(row.right_pct),
+    decisionErrorPct: toMetric(row.decision_error_pct),
+    executionErrorPct: toMetric(row.execution_error_pct),
+  };
+}
+
+function toMatrixCell(row: MatrixCellRow): MatrixCell {
+  return {
+    cell: row.cell,
+    attempts: row.attempts,
+    share: toMetric(row.metric),
+    avgProximity: toMetric(row.avg_proximity),
+  };
+}
+
+function toCellShot(row: CellShotRow): MatrixCellShot {
+  return {
+    shotId: row.shot_id,
+    roundId: row.round_id,
+    playedAt: row.played_at,
+    courseName: row.course_name,
+    teeSetName: row.tee_set_name,
+    holeNumber: row.hole_number,
+    par: row.par,
+    shotNumber: row.shot_number,
+    club: row.club,
+    approachResult: row.approach_result,
+    proximityFeet: row.proximity_feet,
+    girOpportunity: row.gir_opportunity,
+    decisionError: row.decision_error,
+    executionError: row.execution_error,
+    penaltyStrokes: row.penalty_strokes,
+  };
+}
+
+function toTrendPoint(row: TrendPointRow): ScoreTrendPoint {
+  return {
+    roundId: row.round_id,
+    playedAt: row.played_at,
+    courseName: row.course_name,
+    teeSetName: row.tee_set_name,
+    holeCount: row.hole_count,
+    isNine: row.is_nine,
+    holesScored: row.holes_scored,
+    totalScore: row.total_score,
+    toPar: row.to_par,
+    scoreTo18: row.score_to_18,
+    toParTo18: row.to_par_to_18,
+    putts: row.putts,
+    puttsTo18: row.putts_to_18,
+    fairwayPct: toMetric(row.fairway_pct),
+    girPct: toMetric(row.gir_pct),
+  };
+}
+
+// --- the eight RPCs ----------------------------------------------------------
+
+/** Overview tab (§18). */
+export async function fetchStatsOverview(filters: StatsFilters = {}): Promise<StatsOverview> {
+  const { data, error } = await supabase.rpc('stats_overview', rpcArgs(filters));
+  if (error) throw error;
+  const row = narrow<OverviewRow>(data, 'stats_overview');
+
+  return {
+    rounds: row.rounds,
+    holesScored: row.holes_scored,
+    scoring: {
+      avgScore: toMetric(row.scoring.avg_score),
+      avgScorePer18: toMetric(row.scoring.avg_score_per_18),
+      avgToPar: toMetric(row.scoring.avg_to_par),
+      birdiePct: toMetric(row.scoring.birdie_pct),
+      parPct: toMetric(row.scoring.par_pct),
+      bogeyPct: toMetric(row.scoring.bogey_pct),
+      doublePlusPct: toMetric(row.scoring.double_plus_pct),
+    },
+    driving: {
+      fairwayPct: toMetric(row.driving.fairway_pct),
+      playablePct: toMetric(row.driving.playable_pct),
+      goodDrivePct: toMetric(row.driving.good_drive_pct),
+      penaltyPct: toMetric(row.driving.penalty_pct),
+    },
+    approach: {
+      girPct: toMetric(row.approach.gir_pct),
+      girWhenPossiblePct: toMetric(row.approach.gir_when_possible_pct),
+      avgProximity: toMetric(row.approach.avg_proximity),
+      decisionErrorPct: toMetric(row.approach.decision_error_pct),
+      executionErrorPct: toMetric(row.approach.execution_error_pct),
+    },
+    shortGame: {
+      upDownPct: toMetric(row.short_game.up_down_pct),
+      avgProximity: toMetric(row.short_game.avg_proximity),
+    },
+    putting: {
+      puttsPerRound: toMetric(row.putting.putts_per_round),
+      puttsPerRound18: toMetric(row.putting.putts_per_round_18),
+      onePuttPct: toMetric(row.putting.one_putt_pct),
+      threePuttPct: toMetric(row.putting.three_putt_pct),
+    },
+  };
+}
+
+/** Driving tab (§19), including the drive-quality → GIR-opportunity cross-tab. */
+export async function fetchStatsDriving(filters: StatsFilters = {}): Promise<StatsDriving> {
+  const { data, error } = await supabase.rpc('stats_driving', rpcArgs(filters));
+  if (error) throw error;
+  const row = narrow<DrivingRow>(data, 'stats_driving');
+
+  return {
+    teeShots: row.tee_shots,
+    headline: {
+      fairwayPct: toMetric(row.headline.fairway_pct),
+      playablePct: toMetric(row.headline.playable_pct),
+      goodDrivePct: toMetric(row.headline.good_drive_pct),
+      girOpportunityPct: toMetric(row.headline.gir_opportunity_pct),
+      penaltyPct: toMetric(row.headline.penalty_pct),
+    },
+    qualityDistribution: row.quality_distribution.map(toQuality),
+    directionDistribution: row.direction_distribution.map(toDirection),
+    girOpportunityByQuality: row.gir_opportunity_by_quality.map(toQuality),
+    byClub: row.by_club.map(toDrivingClub),
+  };
+}
+
+/** Approach headline + decision/execution breakdown (§20). */
+export async function fetchStatsApproach(filters: StatsFilters = {}): Promise<StatsApproach> {
+  const { data, error } = await supabase.rpc('stats_approach', rpcArgs(filters));
+  if (error) throw error;
+  const row = narrow<ApproachRow>(data, 'stats_approach');
+
+  return {
+    attempts: row.attempts,
+    headline: {
+      girPct: toMetric(row.headline.gir_pct),
+      girWhenPossiblePct: toMetric(row.headline.gir_when_possible_pct),
+      avgProximity: toMetric(row.headline.avg_proximity),
+      decisionErrorPct: toMetric(row.headline.decision_error_pct),
+      executionErrorPct: toMetric(row.headline.execution_error_pct),
+    },
+    approachOnly: {
+      decisionErrorPct: toMetric(row.approach_only.decision_error_pct),
+      executionErrorPct: toMetric(row.approach_only.execution_error_pct),
+    },
+    directionality: {
+      shortPct: toMetric(row.directionality.short_pct),
+      longPct: toMetric(row.directionality.long_pct),
+      leftPct: toMetric(row.directionality.left_pct),
+      rightPct: toMetric(row.directionality.right_pct),
+    },
+    errorBreakdown: row.error_breakdown.map((e) => ({
+      classification: e.classification,
+      metric: toMetric(e.metric),
+    })),
+  };
+}
+
+/** Scoring tab (§21), including Double+ by drive quality. */
+export async function fetchStatsScoring(filters: StatsFilters = {}): Promise<StatsScoring> {
+  const { data, error } = await supabase.rpc('stats_scoring', rpcArgs(filters));
+  if (error) throw error;
+  const row = narrow<ScoringRow>(data, 'stats_scoring');
+
+  return {
+    rounds: row.rounds,
+    holesScored: row.holes_scored,
+    avgScore: toMetric(row.avg_score),
+    avgScorePer18: toMetric(row.avg_score_per_18),
+    avgToPar: toMetric(row.avg_to_par),
+    distribution: row.distribution.map((d) => ({ bucket: d.bucket, metric: toMetric(d.metric) })),
+    birdiePct: toMetric(row.birdie_pct),
+    parPct: toMetric(row.par_pct),
+    bogeyPct: toMetric(row.bogey_pct),
+    doublePlusPct: toMetric(row.double_plus_pct),
+    drivingPenaltyPct: toMetric(row.driving_penalty_pct),
+    penaltyHolePct: toMetric(row.penalty_hole_pct),
+    onePuttPct: toMetric(row.one_putt_pct),
+    threePuttPct: toMetric(row.three_putt_pct),
+    puttsPerRound: toMetric(row.putts_per_round),
+    upDownPct: toMetric(row.up_down_pct),
+    makePctByBucket: row.make_pct_by_bucket.map((b) => ({
+      bucket: b.bucket,
+      attempts: b.attempts,
+      makePct: toMetric(b.make_pct),
+    })),
+    doublePlusByDriveQuality: row.double_plus_by_drive_quality.map((q) => ({
+      quality: q.quality,
+      holes: q.holes,
+      doublePlusPct: toMetric(q.double_plus_pct),
+    })),
+  };
+}
+
+/** The nine matrix cells (§9). Always all nine, in enum order. */
+export async function fetchApproachMatrix(filters: StatsFilters = {}): Promise<ApproachMatrix> {
+  const { data, error } = await supabase.rpc('approach_matrix', rpcArgs(filters));
+  if (error) throw error;
+  const row = narrow<MatrixRow>(data, 'approach_matrix');
+  return { attempts: row.attempts, cells: row.cells.map(toMatrixCell) };
+}
+
+/** Approach performance per club (§20), busiest club first. */
+export async function fetchApproachByClub(filters: StatsFilters = {}): Promise<ApproachByClub> {
+  const { data, error } = await supabase.rpc('approach_by_club', rpcArgs(filters));
+  if (error) throw error;
+  const row = narrow<ByClubRow>(data, 'approach_by_club');
+  return { attempts: row.attempts, clubs: row.clubs.map(toApproachClub) };
+}
+
+/** Drill-down behind one matrix cell (§9): the shots, and the per-club rate. */
+export async function fetchMatrixCellShots(
+  cell: ApproachResult,
+  filters: StatsFilters = {},
+  limit?: number,
+): Promise<MatrixCellDetail> {
+  const { data, error } = await supabase.rpc('matrix_cell_shots', {
+    p_cell: cell,
+    ...rpcArgs(filters),
+    p_limit: limit ?? undefined,
+  });
+  if (error) throw error;
+  const row = narrow<CellDetailRow>(data, 'matrix_cell_shots');
+
+  return {
+    cell: row.cell,
+    attempts: row.attempts,
+    share: toMetric(row.metric),
+    byClub: row.by_club.map((c) => ({ club: c.club, metric: toMetric(c.metric) })),
+    shots: row.shots.map(toCellShot),
+  };
+}
+
+/** Sparkline series (§18), oldest round first. */
+export async function fetchScoreTrend(filters: StatsFilters = {}): Promise<ScoreTrend> {
+  const { data, error } = await supabase.rpc('score_trend', rpcArgs(filters));
+  if (error) throw error;
+  const row = narrow<TrendRow>(data, 'score_trend');
+  return { rounds: row.rounds, points: row.points.map(toTrendPoint) };
+}
+
+/**
+ * The round ids a filter set resolves to — COMPLETED rounds only (§7.2). Mostly
+ * useful for "n rounds" copy and for empty-state decisions before a full fetch.
+ */
+export async function fetchFilteredRoundIds(filters: StatsFilters = {}): Promise<string[]> {
+  const { data, error } = await supabase.rpc('select_rounds', rpcArgs(filters));
+  if (error) throw error;
+  return data ?? [];
+}

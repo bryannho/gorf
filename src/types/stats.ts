@@ -1,0 +1,315 @@
+/**
+ * Analytics shapes for the Phase 6 RPCs (implementation_plan §7.2, §7.3).
+ *
+ * These are the app-facing types: camelCase, like everything else the screens see.
+ * The snake_case wire shapes the RPCs actually return live next to the mappers in
+ * `src/api/stats.ts`, which is the only file that ever sees them.
+ */
+
+import type {
+  ApproachResult,
+  Club,
+  DriveDirection,
+  DriveQuality,
+  PuttBucket,
+} from './domain';
+
+// --- the metric object (§7.3) -----------------------------------------------
+
+/**
+ * Every metric is an object, never a bare number.
+ *
+ * - `value` is `null` — never `0` — when `denominator` is 0. A `<StatTile>` renders
+ *   `—` for that, because missing data is not zero (spec §13, CLAUDE.md principle 3).
+ * - `observations` is how many rows actually carried the data. For averages it drops
+ *   below `attempts` whenever the golfer skipped the optional field.
+ * - `attempts` is every relevant shot/hole/round before unobserved ones were dropped,
+ *   so "42 ft from 3 of 50 approaches" reads as the weak evidence it is.
+ *
+ * For a plain rate all three counts coincide: `denominator === observations === attempts`.
+ */
+export type Metric = {
+  value: number | null;
+  numerator: number;
+  denominator: number;
+  observations: number;
+  attempts: number;
+};
+
+/** True when there is nothing to show — the `—` case, as opposed to a real 0%. */
+export function hasNoData(metric: Metric): boolean {
+  return metric.value === null;
+}
+
+// --- filters (§24) -----------------------------------------------------------
+
+/**
+ * The analytics filter set, shared by all four stats tabs. Every field is optional;
+ * an empty object means "all time, every course".
+ *
+ * `lastN` and `from`/`to` are independent — the RPC applies whichever are present.
+ */
+export type StatsFilters = {
+  /** Last 5 / 10 / 20 rounds. Omit (or 0) for all time. A 9-hole round counts as one. */
+  lastN?: number | null;
+  /** Inclusive start date, `YYYY-MM-DD`. */
+  from?: string | null;
+  /** Inclusive end date, `YYYY-MM-DD`. */
+  to?: string | null;
+  courseId?: string | null;
+  teeSetId?: string | null;
+};
+
+/** Stable cache key for a filter set — used by `useStats`, and safe as a React key. */
+export function statsFilterKey(filters: StatsFilters): string {
+  return [
+    filters.lastN ?? '',
+    filters.from ?? '',
+    filters.to ?? '',
+    filters.courseId ?? '',
+    filters.teeSetId ?? '',
+  ].join('|');
+}
+
+// --- shared sub-shapes -------------------------------------------------------
+
+export const ERROR_CLASSIFICATIONS = ['NO_ERROR', 'DECISION', 'EXECUTION', 'BOTH'] as const;
+export type ErrorClassification = (typeof ERROR_CLASSIFICATIONS)[number];
+
+export const SCORE_BUCKETS = ['EAGLE_OR_BETTER', 'BIRDIE', 'PAR', 'BOGEY', 'DOUBLE_PLUS'] as const;
+export type ScoreBucket = (typeof SCORE_BUCKETS)[number];
+
+export const ERROR_CLASSIFICATION_LABELS: Record<ErrorClassification, string> = {
+  NO_ERROR: 'No error',
+  DECISION: 'Decision error',
+  EXECUTION: 'Execution error',
+  BOTH: 'Both',
+};
+
+export const SCORE_BUCKET_LABELS: Record<ScoreBucket, string> = {
+  EAGLE_OR_BETTER: 'Eagle+',
+  BIRDIE: 'Birdie',
+  PAR: 'Par',
+  BOGEY: 'Bogey',
+  DOUBLE_PLUS: 'Double+',
+};
+
+export type QualityBreakdown = {
+  quality: DriveQuality;
+  attempts: number;
+  /** This quality's share of all tee shots. */
+  share: Metric;
+  girOpportunityPct: Metric;
+};
+
+export type DirectionBreakdown = {
+  direction: DriveDirection;
+  attempts: number;
+  share: Metric;
+};
+
+export type DrivingClubBreakdown = {
+  club: Club;
+  attempts: number;
+  fairwayPct: Metric;
+  playablePct: Metric;
+  goodDrivePct: Metric;
+  girOpportunityPct: Metric;
+  penaltyPct: Metric;
+};
+
+export type ApproachClubBreakdown = {
+  club: Club;
+  attempts: number;
+  girPct: Metric;
+  girWhenPossiblePct: Metric;
+  avgProximity: Metric;
+  shortPct: Metric;
+  longPct: Metric;
+  leftPct: Metric;
+  rightPct: Metric;
+  decisionErrorPct: Metric;
+  executionErrorPct: Metric;
+};
+
+export type MatrixCell = {
+  cell: ApproachResult;
+  attempts: number;
+  share: Metric;
+  avgProximity: Metric;
+};
+
+// --- stats_overview (§18) ----------------------------------------------------
+
+export type StatsOverview = {
+  rounds: number;
+  holesScored: number;
+  scoring: {
+    avgScore: Metric;
+    /** Scores scaled to 18 holes, so 9-hole rounds are comparable (§10). */
+    avgScorePer18: Metric;
+    avgToPar: Metric;
+    birdiePct: Metric;
+    parPct: Metric;
+    bogeyPct: Metric;
+    doublePlusPct: Metric;
+  };
+  driving: {
+    fairwayPct: Metric;
+    playablePct: Metric;
+    goodDrivePct: Metric;
+    penaltyPct: Metric;
+  };
+  approach: {
+    girPct: Metric;
+    girWhenPossiblePct: Metric;
+    avgProximity: Metric;
+    decisionErrorPct: Metric;
+    executionErrorPct: Metric;
+  };
+  shortGame: {
+    upDownPct: Metric;
+    avgProximity: Metric;
+  };
+  putting: {
+    puttsPerRound: Metric;
+    puttsPerRound18: Metric;
+    onePuttPct: Metric;
+    threePuttPct: Metric;
+  };
+};
+
+// --- stats_driving (§19) -----------------------------------------------------
+
+export type StatsDriving = {
+  teeShots: number;
+  headline: {
+    fairwayPct: Metric;
+    playablePct: Metric;
+    goodDrivePct: Metric;
+    girOpportunityPct: Metric;
+    penaltyPct: Metric;
+  };
+  qualityDistribution: QualityBreakdown[];
+  directionDistribution: DirectionBreakdown[];
+  /** The §19 "Drive → Opportunity" cross-tab; same rows as `qualityDistribution`. */
+  girOpportunityByQuality: QualityBreakdown[];
+  byClub: DrivingClubBreakdown[];
+};
+
+// --- stats_approach (§20) ----------------------------------------------------
+
+export type StatsApproach = {
+  attempts: number;
+  headline: {
+    girPct: Metric;
+    girWhenPossiblePct: Metric;
+    avgProximity: Metric;
+    /** §10 denominator: approach **and** short-game shots that carry the field. */
+    decisionErrorPct: Metric;
+    executionErrorPct: Metric;
+  };
+  /** The same two rates restricted to approaches, for club and matrix context. */
+  approachOnly: {
+    decisionErrorPct: Metric;
+    executionErrorPct: Metric;
+  };
+  directionality: {
+    shortPct: Metric;
+    longPct: Metric;
+    leftPct: Metric;
+    rightPct: Metric;
+  };
+  errorBreakdown: { classification: ErrorClassification; metric: Metric }[];
+};
+
+// --- stats_scoring (§21) -----------------------------------------------------
+
+export type StatsScoring = {
+  rounds: number;
+  holesScored: number;
+  avgScore: Metric;
+  avgScorePer18: Metric;
+  avgToPar: Metric;
+  distribution: { bucket: ScoreBucket; metric: Metric }[];
+  birdiePct: Metric;
+  parPct: Metric;
+  bogeyPct: Metric;
+  doublePlusPct: Metric;
+  /** §21 says "Penalty %" without qualifying it, so both readings are returned. */
+  drivingPenaltyPct: Metric;
+  penaltyHolePct: Metric;
+  onePuttPct: Metric;
+  threePuttPct: Metric;
+  puttsPerRound: Metric;
+  upDownPct: Metric;
+  makePctByBucket: { bucket: PuttBucket; attempts: number; makePct: Metric }[];
+  doublePlusByDriveQuality: { quality: DriveQuality; holes: number; doublePlusPct: Metric }[];
+};
+
+// --- approach_matrix / approach_by_club / matrix_cell_shots (§9) -------------
+
+export type ApproachMatrix = {
+  attempts: number;
+  /** Always nine cells, in enum order, so an untouched cell renders as 0 of n. */
+  cells: MatrixCell[];
+};
+
+export type ApproachByClub = {
+  attempts: number;
+  clubs: ApproachClubBreakdown[];
+};
+
+export type MatrixCellShot = {
+  shotId: string;
+  roundId: string;
+  playedAt: string;
+  courseName: string;
+  teeSetName: string;
+  holeNumber: number;
+  par: number;
+  shotNumber: number;
+  club: Club | null;
+  approachResult: ApproachResult;
+  proximityFeet: number | null;
+  girOpportunity: boolean | null;
+  decisionError: boolean | null;
+  executionError: boolean | null;
+  penaltyStrokes: number;
+};
+
+export type MatrixCellDetail = {
+  cell: ApproachResult;
+  attempts: number;
+  share: Metric;
+  /** Per-club share of this cell — the "7i → 21%" list in §9. */
+  byClub: { club: Club; metric: Metric }[];
+  shots: MatrixCellShot[];
+};
+
+// --- score_trend (§18) -------------------------------------------------------
+
+export type ScoreTrendPoint = {
+  roundId: string;
+  playedAt: string;
+  courseName: string;
+  teeSetName: string;
+  holeCount: number;
+  /** True for 9-hole rounds, which the trend marks rather than hides (§10). */
+  isNine: boolean;
+  holesScored: number;
+  totalScore: number | null;
+  toPar: number | null;
+  scoreTo18: number | null;
+  toParTo18: number | null;
+  putts: number | null;
+  puttsTo18: number | null;
+  fairwayPct: Metric;
+  girPct: Metric;
+};
+
+/** Oldest first, so a sparkline can read the array straight through. */
+export type ScoreTrend = {
+  rounds: number;
+  points: ScoreTrendPoint[];
+};

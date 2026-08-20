@@ -1,0 +1,791 @@
+-- gorf — analytics metric assertions (implementation_plan §7.4, Phase 6).
+--
+-- "Metric bugs are the failure mode that silently destroys trust in this app"
+-- (§7.4). Everything below is checked against a hand-built fixture whose expected
+-- numerators and denominators were computed by hand from the scorecard in the
+-- comments — not by re-running the same SQL that is under test.
+--
+-- Run with: npx supabase test db
+
+begin;
+
+create extension if not exists pgtap with schema extensions;
+set local search_path to pg_temp, extensions, public;
+
+select * from no_plan();
+
+-- ============================================================================
+-- FIXTURE
+-- ============================================================================
+--
+-- Golfer A plays two COMPLETED rounds plus one IN_PROGRESS round; golfer B plays
+-- one COMPLETED round at the same course. Round 1 is the workhorse:
+--
+--   Hole  Par  Score  Notes
+--     1    4     4    fairway, GIR, 2 putts
+--     2    4     4    missed fairway, short-right approach, chip, 1 putt  → up&down
+--     3    3     4    approach with NULL proximity, pitch, 2 putts        → failed up&down
+--     4    5     4    lay-up (RECOVERY), GIR, 1 putt                      → birdie
+--     5    4     7    tee shot OB (+1 penalty), re-tee, pitch, 2 putts    → double+
+--     6    4     5    bad drive, recovery, flop, 1 putt                   → up&down
+--     7    4     4    chip to 8 ft, made                                  → up&down
+--     8    3     4    GIR then 3 putts                                    → 3-putt
+--     9    5     5    NULL proximity on approach and on the bunker shot
+--    10    4     4    fairway, GIR, 2 putts
+--    11    4     6    bad drive (+1 penalty), chip, 2 putts               → double+
+--    12    3     3    a TEE shot recorded on a par 3 (excluded from Fairway %)
+--    13    5     4    flop to 3 ft, made                                  → birdie, up&down
+--    14    4     4    chip to 5 ft, made                                  → up&down
+--    15    4     3    holed the chip                                      → birdie, up&down, 0 putts
+--    16    4     5    QUICK hole: score + putts only, no shots
+--    17    3     -    SKIPPED
+--    18    5     5    GIR then 3 putts                                    → 3-putt
+--
+--   Totals: 17 holes scored, score 75, par played 69, to par +6, 28 putts.
+--   15 TEE shots (14 on par 4/5), 15 approaches, 10 short-game shots, 26 putts.
+--
+-- Round 2 is nine clean holes (fairway → green → two putts, lay-up on the par 5s):
+--   score 36, level par, 18 putts, 7 tee shots, 9 approaches, no short game.
+--
+-- Round 3 is IN_PROGRESS with a birdie off a perfect drive, played *later* than
+-- either completed round: if analytics ever counted it, almost every number here
+-- would move.
+
+insert into auth.users (id, instance_id, aud, role, email, encrypted_password, created_at, updated_at)
+values
+  ('a0000000-0000-4000-8000-000000000001','00000000-0000-0000-0000-000000000000','authenticated','authenticated','golfer.a@gorf.test','x',now(),now()),
+  ('a0000000-0000-4000-8000-000000000002','00000000-0000-0000-0000-000000000000','authenticated','authenticated','golfer.b@gorf.test','x',now(),now());
+
+insert into public.courses (id, name, source, external_id) values
+  ('c0000000-0000-4000-8000-000000000001','Fixture Links','MANUAL','fixture-1'),
+  ('c0000000-0000-4000-8000-000000000002','Other Course','MANUAL','fixture-2');
+
+insert into public.tee_sets (id, course_id, name, par, hole_count) values
+  ('7ee00000-0000-4000-8000-000000000001','c0000000-0000-4000-8000-000000000001','Blue', 72, 18),
+  ('7ee00000-0000-4000-8000-000000000002','c0000000-0000-4000-8000-000000000002','White',72, 18);
+
+insert into public.rounds (id, user_id, course_id, tee_set_id, played_at, status,
+                           hole_count, starting_nine, course_name, tee_set_name) values
+  -- R1: the hand-computed 18-hole round. Newest COMPLETED round, so p_last_n => 1 picks it.
+  ('4d000000-0000-4000-8000-000000000001','a0000000-0000-4000-8000-000000000001',
+   'c0000000-0000-4000-8000-000000000001','7ee00000-0000-4000-8000-000000000001',
+   '2026-07-01T15:00:00Z','COMPLETED',18,null,'Fixture Links','Blue'),
+  -- R2: a clean 9-hole round, for normalization and multi-round aggregation.
+  ('4d000000-0000-4000-8000-000000000002','a0000000-0000-4000-8000-000000000001',
+   'c0000000-0000-4000-8000-000000000001','7ee00000-0000-4000-8000-000000000001',
+   '2026-06-01T15:00:00Z','COMPLETED',9,'FRONT','Fixture Links','Blue'),
+  -- R3: IN_PROGRESS and played latest — must never appear in analytics.
+  ('4d000000-0000-4000-8000-000000000003','a0000000-0000-4000-8000-000000000001',
+   'c0000000-0000-4000-8000-000000000001','7ee00000-0000-4000-8000-000000000001',
+   '2026-08-01T15:00:00Z','IN_PROGRESS',18,null,'Fixture Links','Blue'),
+  -- RB: a second golfer's round at the same course — the RLS canary.
+  ('4d000000-0000-4000-8000-00000000000b','a0000000-0000-4000-8000-000000000002',
+   'c0000000-0000-4000-8000-000000000001','7ee00000-0000-4000-8000-000000000001',
+   '2026-06-15T15:00:00Z','COMPLETED',18,null,'Fixture Links','Blue');
+
+-- Holes. Par 72: 4,4,3,5,4,4,4,3,5 | 4,4,3,5,4,4,4,3,5
+insert into public.round_holes (round_id, hole_number, par, tracking_mode)
+select r.rid, v.hole, v.par, v.mode::public.hole_tracking
+from (values
+  (1,4,'FULL'),(2,4,'FULL'),(3,3,'FULL'),(4,5,'FULL'),(5,4,'FULL'),(6,4,'FULL'),
+  (7,4,'FULL'),(8,3,'FULL'),(9,5,'FULL'),(10,4,'FULL'),(11,4,'FULL'),(12,3,'FULL'),
+  (13,5,'FULL'),(14,4,'FULL'),(15,4,'FULL'),
+  (16,4,'QUICK'),      -- score + putts only
+  (17,3,'SKIPPED'),    -- not played
+  (18,5,'FULL')
+) v(hole, par, mode)
+cross join (values ('4d000000-0000-4000-8000-000000000001'::uuid)) r(rid);
+
+insert into public.round_holes (round_id, hole_number, par, tracking_mode)
+select '4d000000-0000-4000-8000-000000000002'::uuid, v.hole, v.par, 'FULL'
+from (values (1,4),(2,4),(3,3),(4,5),(5,4),(6,4),(7,4),(8,3),(9,5)) v(hole, par);
+
+insert into public.round_holes (round_id, hole_number, par, tracking_mode)
+select r.rid, v.hole, v.par, 'FULL'
+from (values
+  (1,4),(2,4),(3,3),(4,5),(5,4),(6,4),(7,4),(8,3),(9,5),
+  (10,4),(11,4),(12,3),(13,5),(14,4),(15,4),(16,4),(17,3),(18,5)
+) v(hole, par)
+cross join (values ('4d000000-0000-4000-8000-000000000003'::uuid),
+                   ('4d000000-0000-4000-8000-00000000000b'::uuid)) r(rid);
+
+-- Shots. Every column is text so the VALUES list stays one readable grid;
+-- '' means NULL. Columns:
+--   hole, shot, purpose, club, dir, quality, fairway, playable, gir_opp, penalty,
+--   approach_result, proximity, decision_err, execution_err, short_game_type,
+--   putt_bucket, made
+create or replace function pg_temp.load_shots(p_round uuid, p_rows text[][])
+returns void language plpgsql as $fn$
+declare i int;
+begin
+  for i in 1 .. array_length(p_rows, 1) loop
+    insert into public.shots (
+      id, round_hole_id, shot_number, purpose, club,
+      drive_direction, drive_quality, fairway, playable, gir_opportunity, penalty_strokes,
+      approach_result, proximity_feet, decision_error, execution_error,
+      short_game_type, putt_bucket, made)
+    select
+      gen_random_uuid(), h.id, p_rows[i][2]::smallint,
+      p_rows[i][3]::public.shot_purpose,
+      nullif(p_rows[i][4],'')::public.club,
+      nullif(p_rows[i][5],'')::public.drive_direction,
+      nullif(p_rows[i][6],'')::public.drive_quality,
+      nullif(p_rows[i][7],'')::boolean,
+      nullif(p_rows[i][8],'')::boolean,
+      nullif(p_rows[i][9],'')::boolean,
+      coalesce(nullif(p_rows[i][10],'')::smallint, 0),
+      nullif(p_rows[i][11],'')::public.approach_result,
+      nullif(p_rows[i][12],'')::integer,
+      nullif(p_rows[i][13],'')::boolean,
+      nullif(p_rows[i][14],'')::boolean,
+      nullif(p_rows[i][15],'')::public.short_game_type,
+      nullif(p_rows[i][16],'')::public.putt_bucket,
+      nullif(p_rows[i][17],'')::boolean
+    from public.round_holes h
+    where h.round_id = p_round and h.hole_number = p_rows[i][1]::smallint;
+  end loop;
+end;
+$fn$;
+
+select pg_temp.load_shots('4d000000-0000-4000-8000-000000000001', array[
+--hole shot purpose         club        dir       qual       fw   play gir  pen appr           prox derr eerr sg        bucket      made
+ ['1','1','TEE'         ,'DRIVER'   ,'CENTER','GOOD'    ,'t','t','t','0',''           ,''  ,'' ,'' ,''      ,''         ,''  ],
+ ['1','2','ATTACK_GREEN','IRON_7'   ,''      ,''        ,'' ,'' ,'t','0','GIR'        ,'22','f','f',''      ,''         ,''  ],
+ ['1','3','PUTT'        ,'PUTTER'   ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'' ,'' ,''      ,'FT_11_20' ,'f' ],
+ ['1','4','PUTT'        ,'PUTTER'   ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'' ,'' ,''      ,'UNDER_3'  ,'t' ],
+
+ ['2','1','TEE'         ,'DRIVER'   ,'RIGHT' ,'NEUTRAL' ,'f','t','f','0',''           ,''  ,'' ,'' ,''      ,''         ,''  ],
+ ['2','2','ATTACK_GREEN','IRON_8'   ,''      ,''        ,'' ,'' ,'f','0','SHORT_RIGHT','45','f','t',''      ,''         ,''  ],
+ ['2','3','SHORT_GAME'  ,'WEDGE_56' ,''      ,''        ,'' ,'' ,'' ,'0',''           ,'6' ,'f','f','CHIP'  ,''         ,''  ],
+ ['2','4','PUTT'        ,'PUTTER'   ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'' ,'' ,''      ,'FT_6_10'  ,'t' ],
+
+ ['3','1','ATTACK_GREEN','IRON_6'   ,''      ,''        ,'' ,'' ,'t','0','LONG'       ,''  ,'t','f',''      ,''         ,''  ],
+ ['3','2','SHORT_GAME'  ,'WEDGE_60' ,''      ,''        ,'' ,'' ,'' ,'0',''           ,'12','f','f','PITCH' ,''         ,''  ],
+ ['3','3','PUTT'        ,'PUTTER'   ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'' ,'' ,''      ,'FT_11_20' ,'f' ],
+ ['3','4','PUTT'        ,'PUTTER'   ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'' ,'' ,''      ,'FT_3_5'   ,'t' ],
+
+ ['4','1','TEE'         ,'DRIVER'   ,'CENTER','GOOD'    ,'t','t','t','0',''           ,''  ,'' ,'' ,''      ,''         ,''  ],
+ ['4','2','RECOVERY'    ,'WOOD_3'   ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'' ,'' ,''      ,''         ,''  ],
+ ['4','3','ATTACK_GREEN','WEDGE_52' ,''      ,''        ,'' ,'' ,'t','0','GIR'        ,'8' ,'f','f',''      ,''         ,''  ],
+ ['4','4','PUTT'        ,'PUTTER'   ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'' ,'' ,''      ,'FT_6_10'  ,'t' ],
+
+ ['5','1','TEE'         ,'DRIVER'   ,'LEFT'  ,'DISASTER','f','f','f','1',''           ,''  ,'' ,'' ,''      ,''         ,''  ],
+ ['5','2','TEE'         ,'DRIVER'   ,'CENTER','NEUTRAL' ,'t','t','t','0',''           ,''  ,'' ,'' ,''      ,''         ,''  ],
+ ['5','3','ATTACK_GREEN','IRON_9'   ,''      ,''        ,'' ,'' ,'t','0','SHORT'      ,'30','f','t',''      ,''         ,''  ],
+ ['5','4','SHORT_GAME'  ,'WEDGE_56' ,''      ,''        ,'' ,'' ,'' ,'0',''           ,'15','f','t','PITCH' ,''         ,''  ],
+ ['5','5','PUTT'        ,'PUTTER'   ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'' ,'' ,''      ,'FT_11_20' ,'f' ],
+ ['5','6','PUTT'        ,'PUTTER'   ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'' ,'' ,''      ,'UNDER_3'  ,'t' ],
+
+ ['6','1','TEE'         ,'WOOD_3'   ,'LEFT'  ,'BAD'     ,'f','f','f','0',''           ,''  ,'' ,'' ,''      ,''         ,''  ],
+ ['6','2','RECOVERY'    ,'IRON_7'   ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'' ,'' ,''      ,''         ,''  ],
+ ['6','3','ATTACK_GREEN','WEDGE_54' ,''      ,''        ,'' ,'' ,'f','0','LONG_LEFT'  ,'35','t','t',''      ,''         ,''  ],
+ ['6','4','SHORT_GAME'  ,'WEDGE_60' ,''      ,''        ,'' ,'' ,'' ,'0',''           ,'4' ,'f','f','FLOP'  ,''         ,''  ],
+ ['6','5','PUTT'        ,'PUTTER'   ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'' ,'' ,''      ,'FT_3_5'   ,'t' ],
+
+ ['7','1','TEE'         ,'DRIVER'   ,'CENTER','GOOD'    ,'t','t','t','0',''           ,''  ,'' ,'' ,''      ,''         ,''  ],
+ ['7','2','ATTACK_GREEN','IRON_7'   ,''      ,''        ,'' ,'' ,'t','0','SHORT_RIGHT','42','f','t',''      ,''         ,''  ],
+ ['7','3','SHORT_GAME'  ,'WEDGE_54' ,''      ,''        ,'' ,'' ,'' ,'0',''           ,'8' ,'f','f','CHIP'  ,''         ,''  ],
+ ['7','4','PUTT'        ,'PUTTER'   ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'' ,'' ,''      ,'FT_6_10'  ,'t' ],
+
+ ['8','1','ATTACK_GREEN','IRON_8'   ,''      ,''        ,'' ,'' ,'t','0','GIR'        ,'18','f','f',''      ,''         ,''  ],
+ ['8','2','PUTT'        ,'PUTTER'   ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'' ,'' ,''      ,'FT_11_20' ,'f' ],
+ ['8','3','PUTT'        ,'PUTTER'   ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'' ,'' ,''      ,'FT_3_5'   ,'f' ],
+ ['8','4','PUTT'        ,'PUTTER'   ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'' ,'' ,''      ,'UNDER_3'  ,'t' ],
+
+ ['9','1','TEE'         ,'DRIVER'   ,'RIGHT' ,'GOOD'    ,'f','t','t','0',''           ,''  ,'' ,'' ,''      ,''         ,''  ],
+ ['9','2','ATTACK_GREEN','WOOD_3'   ,''      ,''        ,'' ,'' ,'t','0','LONG_RIGHT' ,''  ,'t','f',''      ,''         ,''  ],
+ ['9','3','SHORT_GAME'  ,'WEDGE_58' ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'f','t','BUNKER',''         ,''  ],
+ ['9','4','PUTT'        ,'PUTTER'   ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'' ,'' ,''      ,'FT_21_30' ,'f' ],
+ ['9','5','PUTT'        ,'PUTTER'   ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'' ,'' ,''      ,'FT_3_5'   ,'t' ],
+
+ ['10','1','TEE'         ,'DRIVER'  ,'CENTER','NEUTRAL' ,'t','t','t','0',''           ,''  ,'' ,'' ,''      ,''         ,''  ],
+ ['10','2','ATTACK_GREEN','IRON_6'  ,''      ,''        ,'' ,'' ,'t','0','GIR'        ,'28','f','f',''      ,''         ,''  ],
+ ['10','3','PUTT'        ,'PUTTER'  ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'' ,'' ,''      ,'FT_21_30' ,'f' ],
+ ['10','4','PUTT'        ,'PUTTER'  ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'' ,'' ,''      ,'UNDER_3'  ,'t' ],
+
+ ['11','1','TEE'         ,'DRIVER'  ,'RIGHT' ,'BAD'     ,'f','f','f','1',''           ,''  ,'' ,'' ,''      ,''         ,''  ],
+ ['11','2','ATTACK_GREEN','IRON_5'  ,''      ,''        ,'' ,'' ,'f','0','LEFT'       ,'40','f','t',''      ,''         ,''  ],
+ ['11','3','SHORT_GAME'  ,'WEDGE_56',''      ,''        ,'' ,'' ,'' ,'0',''           ,'10','f','f','CHIP'  ,''         ,''  ],
+ ['11','4','PUTT'        ,'PUTTER'  ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'' ,'' ,''      ,'FT_6_10'  ,'f' ],
+ ['11','5','PUTT'        ,'PUTTER'  ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'' ,'' ,''      ,'UNDER_3'  ,'t' ],
+
+ ['12','1','TEE'         ,'IRON_7'  ,'CENTER','GOOD'    ,'f','t','t','0',''           ,''  ,'' ,'' ,''      ,''         ,''  ],
+ ['12','2','PUTT'        ,'PUTTER'  ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'' ,'' ,''      ,'FT_21_30' ,'f' ],
+ ['12','3','PUTT'        ,'PUTTER'  ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'' ,'' ,''      ,'FT_3_5'   ,'t' ],
+
+ ['13','1','TEE'         ,'DRIVER'  ,'CENTER','GOOD'    ,'t','t','t','0',''           ,''  ,'' ,'' ,''      ,''         ,''  ],
+ ['13','2','ATTACK_GREEN','WOOD_3'  ,''      ,''        ,'' ,'' ,'t','0','SHORT_LEFT' ,'60','t','t',''      ,''         ,''  ],
+ ['13','3','SHORT_GAME'  ,'WEDGE_60',''      ,''        ,'' ,'' ,'' ,'0',''           ,'3' ,'f','f','FLOP'  ,''         ,''  ],
+ ['13','4','PUTT'        ,'PUTTER'  ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'' ,'' ,''      ,'UNDER_3'  ,'t' ],
+
+ ['14','1','TEE'         ,'DRIVER'  ,'LEFT'  ,'NEUTRAL' ,'f','t','f','0',''           ,''  ,'' ,'' ,''      ,''         ,''  ],
+ ['14','2','ATTACK_GREEN','IRON_8'  ,''      ,''        ,'' ,'' ,'f','0','RIGHT'      ,'33','f','t',''      ,''         ,''  ],
+ ['14','3','SHORT_GAME'  ,'WEDGE_54',''      ,''        ,'' ,'' ,'' ,'0',''           ,'5' ,'f','f','CHIP'  ,''         ,''  ],
+ ['14','4','PUTT'        ,'PUTTER'  ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'' ,'' ,''      ,'FT_3_5'   ,'t' ],
+
+ ['15','1','TEE'         ,'DRIVER'  ,'CENTER','NEUTRAL' ,'t','t','t','0',''           ,''  ,'' ,'' ,''      ,''         ,''  ],
+ ['15','2','ATTACK_GREEN','IRON_9'  ,''      ,''        ,'' ,'' ,'t','0','SHORT'      ,'25','f','t',''      ,''         ,''  ],
+ ['15','3','SHORT_GAME'  ,'WEDGE_56',''      ,''        ,'' ,'' ,'' ,'0',''           ,'0' ,'f','f','CHIP'  ,''         ,''  ],
+
+ ['18','1','TEE'         ,'DRIVER'  ,'CENTER','GOOD'    ,'t','t','t','0',''           ,''  ,'' ,'' ,''      ,''         ,''  ],
+ ['18','2','ATTACK_GREEN','WOOD_3'  ,''      ,''        ,'' ,'' ,'t','0','GIR'        ,'50','f','f',''      ,''         ,''  ],
+ ['18','3','PUTT'        ,'PUTTER'  ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'' ,'' ,''      ,'FT_21_30' ,'f' ],
+ ['18','4','PUTT'        ,'PUTTER'  ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'' ,'' ,''      ,'FT_6_10'  ,'f' ],
+ ['18','5','PUTT'        ,'PUTTER'  ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'' ,'' ,''      ,'UNDER_3'  ,'t' ]
+]);
+
+-- Hole 16 is QUICK: the golfer entered a score and putt count, nothing else.
+update public.round_holes set score = 5, putts = 2
+where round_id = '4d000000-0000-4000-8000-000000000001' and hole_number = 16;
+
+-- R2 — nine clean holes: fairway, green, two putts. Par 5s add a lay-up.
+select pg_temp.load_shots('4d000000-0000-4000-8000-000000000002', array[
+ ['1','1','TEE'         ,'DRIVER','CENTER','GOOD','t','t','t','0',''   ,''  ,'' ,'' ,'','',''],
+ ['1','2','ATTACK_GREEN','IRON_7',''      ,''    ,'' ,'' ,'t','0','GIR','20','f','f','','',''],
+ ['1','3','PUTT'        ,'PUTTER',''      ,''    ,'' ,'' ,'' ,'0',''   ,''  ,'' ,'' ,'','FT_11_20','f'],
+ ['1','4','PUTT'        ,'PUTTER',''      ,''    ,'' ,'' ,'' ,'0',''   ,''  ,'' ,'' ,'','UNDER_3' ,'t'],
+ ['2','1','TEE'         ,'DRIVER','CENTER','GOOD','t','t','t','0',''   ,''  ,'' ,'' ,'','',''],
+ ['2','2','ATTACK_GREEN','IRON_7',''      ,''    ,'' ,'' ,'t','0','GIR','20','f','f','','',''],
+ ['2','3','PUTT'        ,'PUTTER',''      ,''    ,'' ,'' ,'' ,'0',''   ,''  ,'' ,'' ,'','FT_11_20','f'],
+ ['2','4','PUTT'        ,'PUTTER',''      ,''    ,'' ,'' ,'' ,'0',''   ,''  ,'' ,'' ,'','UNDER_3' ,'t'],
+ ['3','1','ATTACK_GREEN','IRON_7',''      ,''    ,'' ,'' ,'t','0','GIR','20','f','f','','',''],
+ ['3','2','PUTT'        ,'PUTTER',''      ,''    ,'' ,'' ,'' ,'0',''   ,''  ,'' ,'' ,'','FT_11_20','f'],
+ ['3','3','PUTT'        ,'PUTTER',''      ,''    ,'' ,'' ,'' ,'0',''   ,''  ,'' ,'' ,'','UNDER_3' ,'t'],
+ ['4','1','TEE'         ,'DRIVER','CENTER','GOOD','t','t','t','0',''   ,''  ,'' ,'' ,'','',''],
+ ['4','2','RECOVERY'    ,'WOOD_3',''      ,''    ,'' ,'' ,'' ,'0',''   ,''  ,'' ,'' ,'','',''],
+ ['4','3','ATTACK_GREEN','IRON_7',''      ,''    ,'' ,'' ,'t','0','GIR','20','f','f','','',''],
+ ['4','4','PUTT'        ,'PUTTER',''      ,''    ,'' ,'' ,'' ,'0',''   ,''  ,'' ,'' ,'','FT_11_20','f'],
+ ['4','5','PUTT'        ,'PUTTER',''      ,''    ,'' ,'' ,'' ,'0',''   ,''  ,'' ,'' ,'','UNDER_3' ,'t'],
+ ['5','1','TEE'         ,'DRIVER','CENTER','GOOD','t','t','t','0',''   ,''  ,'' ,'' ,'','',''],
+ ['5','2','ATTACK_GREEN','IRON_7',''      ,''    ,'' ,'' ,'t','0','GIR','20','f','f','','',''],
+ ['5','3','PUTT'        ,'PUTTER',''      ,''    ,'' ,'' ,'' ,'0',''   ,''  ,'' ,'' ,'','FT_11_20','f'],
+ ['5','4','PUTT'        ,'PUTTER',''      ,''    ,'' ,'' ,'' ,'0',''   ,''  ,'' ,'' ,'','UNDER_3' ,'t'],
+ ['6','1','TEE'         ,'DRIVER','CENTER','GOOD','t','t','t','0',''   ,''  ,'' ,'' ,'','',''],
+ ['6','2','ATTACK_GREEN','IRON_7',''      ,''    ,'' ,'' ,'t','0','GIR','20','f','f','','',''],
+ ['6','3','PUTT'        ,'PUTTER',''      ,''    ,'' ,'' ,'' ,'0',''   ,''  ,'' ,'' ,'','FT_11_20','f'],
+ ['6','4','PUTT'        ,'PUTTER',''      ,''    ,'' ,'' ,'' ,'0',''   ,''  ,'' ,'' ,'','UNDER_3' ,'t'],
+ ['7','1','TEE'         ,'DRIVER','CENTER','GOOD','t','t','t','0',''   ,''  ,'' ,'' ,'','',''],
+ ['7','2','ATTACK_GREEN','IRON_7',''      ,''    ,'' ,'' ,'t','0','GIR','20','f','f','','',''],
+ ['7','3','PUTT'        ,'PUTTER',''      ,''    ,'' ,'' ,'' ,'0',''   ,''  ,'' ,'' ,'','FT_11_20','f'],
+ ['7','4','PUTT'        ,'PUTTER',''      ,''    ,'' ,'' ,'' ,'0',''   ,''  ,'' ,'' ,'','UNDER_3' ,'t'],
+ ['8','1','ATTACK_GREEN','IRON_7',''      ,''    ,'' ,'' ,'t','0','GIR','20','f','f','','',''],
+ ['8','2','PUTT'        ,'PUTTER',''      ,''    ,'' ,'' ,'' ,'0',''   ,''  ,'' ,'' ,'','FT_11_20','f'],
+ ['8','3','PUTT'        ,'PUTTER',''      ,''    ,'' ,'' ,'' ,'0',''   ,''  ,'' ,'' ,'','UNDER_3' ,'t'],
+ ['9','1','TEE'         ,'DRIVER','CENTER','GOOD','t','t','t','0',''   ,''  ,'' ,'' ,'','',''],
+ ['9','2','RECOVERY'    ,'WOOD_3',''      ,''    ,'' ,'' ,'' ,'0',''   ,''  ,'' ,'' ,'','',''],
+ ['9','3','ATTACK_GREEN','IRON_7',''      ,''    ,'' ,'' ,'t','0','GIR','20','f','f','','',''],
+ ['9','4','PUTT'        ,'PUTTER',''      ,''    ,'' ,'' ,'' ,'0',''   ,''  ,'' ,'' ,'','FT_11_20','f'],
+ ['9','5','PUTT'        ,'PUTTER',''      ,''    ,'' ,'' ,'' ,'0',''   ,''  ,'' ,'' ,'','UNDER_3' ,'t']
+]);
+
+-- R3 — IN_PROGRESS. A birdie with a perfect drive: if analytics ever counted it,
+-- fairway %, GIR % and average score would all shift visibly.
+select pg_temp.load_shots('4d000000-0000-4000-8000-000000000003', array[
+ ['1','1','TEE'         ,'DRIVER','CENTER','GOOD','t','t','t','0',''   ,''  ,'' ,'' ,'','',''],
+ ['1','2','ATTACK_GREEN','IRON_9',''      ,''    ,'' ,'' ,'t','0','GIR','1' ,'f','f','','',''],
+ ['1','3','PUTT'        ,'PUTTER',''      ,''    ,'' ,'' ,'' ,'0',''   ,''  ,'' ,'' ,'','UNDER_3','t']
+]);
+
+-- Golfer B — deliberately the opposite of golfer A on every axis.
+select pg_temp.load_shots('4d000000-0000-4000-8000-00000000000b', array[
+ ['1','1','TEE'         ,'DRIVER','LEFT','DISASTER','f','f','f','2',''         ,''  ,'' ,'' ,'','',''],
+ ['1','2','ATTACK_GREEN','IRON_5',''    ,''        ,'' ,'' ,'f','0','LONG_LEFT','99','t','t','','',''],
+ ['1','3','PUTT'        ,'PUTTER',''    ,''        ,'' ,'' ,'' ,'0',''         ,''  ,'' ,'' ,'','FT_21_30','f'],
+ ['1','4','PUTT'        ,'PUTTER',''    ,''        ,'' ,'' ,'' ,'0',''         ,''  ,'' ,'' ,'','FT_11_20','f'],
+ ['1','5','PUTT'        ,'PUTTER',''    ,''        ,'' ,'' ,'' ,'0',''         ,''  ,'' ,'' ,'','UNDER_3' ,'t']
+]);
+
+-- ============================================================================
+-- CAPTURE — every RPC is called as the golfer, through RLS, exactly once.
+-- ============================================================================
+
+-- A real table rather than a temp one: the RPCs below are called under the
+-- `authenticated` role so RLS genuinely applies, and that role cannot reach this
+-- session's temp schema. The whole file runs in a transaction that rolls back.
+create table public._stats_test_results (key text primary key, j jsonb);
+grant insert on public._stats_test_results to authenticated;
+
+set local request.jwt.claims to
+  '{"sub":"a0000000-0000-4000-8000-000000000001","role":"authenticated"}';
+set local role authenticated;
+
+insert into public._stats_test_results values
+  -- p_last_n => 1 selects round 1 alone (the newest COMPLETED round).
+  ('overview_r1', public.stats_overview(p_last_n => 1)),
+  ('driving_r1',  public.stats_driving(p_last_n => 1)),
+  ('approach_r1', public.stats_approach(p_last_n => 1)),
+  ('scoring_r1',  public.stats_scoring(p_last_n => 1)),
+  ('matrix_r1',   public.approach_matrix(p_last_n => 1)),
+  ('byclub_r1',   public.approach_by_club(p_last_n => 1)),
+  ('cell_r1',     public.matrix_cell_shots('SHORT_RIGHT', p_last_n => 1)),
+  ('trend_r1',    public.score_trend(p_last_n => 1)),
+  -- no filter: both COMPLETED rounds
+  ('overview_all', public.stats_overview()),
+  ('driving_all',  public.stats_driving()),
+  ('trend_all',    public.score_trend()),
+  -- filters
+  ('overview_course2', public.stats_overview(p_course_id => 'c0000000-0000-4000-8000-000000000002')),
+  ('overview_tee2',    public.stats_overview(p_tee_set_id => '7ee00000-0000-4000-8000-000000000002')),
+  ('overview_from',    public.stats_overview(p_from => '2026-06-15')),
+  ('overview_to',      public.stats_overview(p_to   => '2026-06-30')),
+  ('overview_day',     public.stats_overview(p_from => '2026-07-01', p_to => '2026-07-01')),
+  -- what golfer A can see at all
+  ('visibility_a', jsonb_build_object(
+      'select_rounds', (select count(*) from public.select_rounds()),
+      'enriched',      (select count(*) from public.v_shots_enriched),
+      'hole_outcomes', (select count(*) from public.v_hole_outcomes),
+      'round_summary', (select count(*) from public.v_round_summary)));
+
+reset role;
+set local request.jwt.claims to
+  '{"sub":"a0000000-0000-4000-8000-000000000002","role":"authenticated"}';
+set local role authenticated;
+
+insert into public._stats_test_results values
+  ('overview_b', public.stats_overview()),
+  ('visibility_b', jsonb_build_object(
+      'select_rounds', (select count(*) from public.select_rounds()),
+      'enriched',      (select count(*) from public.v_shots_enriched),
+      'hole_outcomes', (select count(*) from public.v_hole_outcomes),
+      'round_summary', (select count(*) from public.v_round_summary),
+      'a_rounds_visible', (select count(*) from public.v_round_summary
+                           where user_id = 'a0000000-0000-4000-8000-000000000001')));
+
+reset role;
+
+-- ============================================================================
+-- HELPERS
+-- ============================================================================
+
+create function pg_temp.g(p_key text, p_path text[]) returns jsonb
+language sql stable as $$
+  select j #> p_path from public._stats_test_results where key = p_key;
+$$;
+
+-- Assert a metric object equals a hand-computed numerator/denominator.
+create function pg_temp.mis(p_key text, p_path text[],
+                            p_num numeric, p_den numeric, p_name text)
+returns text language sql as $$
+  select extensions.is(pg_temp.g(p_key, p_path),
+                       public.stat_metric(p_num, p_den), p_name);
+$$;
+
+-- …and the four-part form, for averages where observations < attempts.
+create function pg_temp.mis4(p_key text, p_path text[], p_num numeric, p_den numeric,
+                             p_obs numeric, p_attempts numeric, p_name text)
+returns text language sql as $$
+  select extensions.is(pg_temp.g(p_key, p_path),
+                       public.stat_metric(p_num, p_den, p_obs, p_attempts), p_name);
+$$;
+
+-- Find an element of a jsonb array by one of its keys (bucket, club, cell, …).
+create function pg_temp.pick(p_key text, p_path text[], p_field text, p_value text)
+returns jsonb language sql stable as $$
+  select e from jsonb_array_elements(pg_temp.g(p_key, p_path)) e
+  where e ->> p_field = p_value;
+$$;
+
+-- ============================================================================
+-- select_rounds — the filter helper (§7.2)
+-- ============================================================================
+
+select is(pg_temp.g('visibility_a', '{select_rounds}'), to_jsonb(2),
+          'select_rounds returns both COMPLETED rounds and drops the IN_PROGRESS one');
+select is(pg_temp.g('overview_all', '{rounds}'), to_jsonb(2),
+          'stats_overview counts 2 rounds, not the 3 that exist');
+select is(pg_temp.g('overview_r1', '{rounds}'), to_jsonb(1),
+          'p_last_n => 1 picks exactly one round');
+select is(pg_temp.g('overview_r1', '{holes_scored}'), to_jsonb(17),
+          'p_last_n => 1 picks round 1 (17 scored holes), not the later IN_PROGRESS round');
+select is(pg_temp.g('overview_from', '{rounds}'), to_jsonb(1),
+          'p_from => 2026-06-15 keeps only the July round');
+select is(pg_temp.g('overview_from', '{holes_scored}'), to_jsonb(17),
+          'p_from selected round 1');
+select is(pg_temp.g('overview_to', '{rounds}'), to_jsonb(1),
+          'p_to => 2026-06-30 keeps only the June round');
+select is(pg_temp.g('overview_to', '{holes_scored}'), to_jsonb(9),
+          'p_to selected round 2 (9 holes)');
+select is(pg_temp.g('overview_day', '{rounds}'), to_jsonb(1),
+          'p_from = p_to = the day played is inclusive of that whole day');
+select is(pg_temp.g('overview_course2', '{rounds}'), to_jsonb(0),
+          'p_course_id filters to a course with no rounds');
+select is(pg_temp.g('overview_tee2', '{rounds}'), to_jsonb(0),
+          'p_tee_set_id filters to a tee set with no rounds');
+
+-- ============================================================================
+-- §10 — DRIVING
+-- Decision A: par-3 tee shots are ATTACK_GREEN, so no par filter is needed —
+-- except Fairway %, whose denominator is par 4/5 tee shots only. Round 1 has a
+-- deliberate TEE shot on par-3 hole 12, so the two denominators differ (14 vs 15).
+-- ============================================================================
+
+select is(pg_temp.g('driving_r1', '{tee_shots}'), to_jsonb(15),
+          '15 tee shots in round 1 (hole 5 was re-teed, hole 12 is the par-3 outlier)');
+
+select pg_temp.mis4('driving_r1', '{headline,fairway_pct}',   8, 14, 14, 14,
+                    'Fairway % = 8/14 — par 4/5 tee shots only (§10)');
+select pg_temp.mis4('driving_r1', '{headline,playable_pct}', 12, 15, 15, 15,
+                    'Playable Drive % = 12/15 — all tee shots');
+select pg_temp.mis( 'driving_r1', '{headline,good_drive_pct}', 7, 15,
+                    'Good Drive % = 7/15');
+select pg_temp.mis4('driving_r1', '{headline,gir_opportunity_pct}', 10, 15, 15, 15,
+                    'GIR Opportunity % = 10/15');
+select pg_temp.mis( 'driving_r1', '{headline,penalty_pct}', 2, 15,
+                    'Penalty % (driving) = 2/15');
+
+-- Fairway % must not silently use the all-tee-shots denominator.
+select isnt(pg_temp.g('driving_r1', '{headline,fairway_pct,denominator}'), to_jsonb(15),
+            'Fairway % denominator excludes the par-3 tee shot');
+
+-- Drive quality distribution (§19)
+select is(pg_temp.pick('driving_r1','{quality_distribution}','quality','GOOD')     -> 'metric',
+          public.stat_metric(7, 15), 'Drive quality GOOD = 7/15');
+select is(pg_temp.pick('driving_r1','{quality_distribution}','quality','NEUTRAL')  -> 'metric',
+          public.stat_metric(5, 15), 'Drive quality NEUTRAL = 5/15');
+select is(pg_temp.pick('driving_r1','{quality_distribution}','quality','BAD')      -> 'metric',
+          public.stat_metric(2, 15), 'Drive quality BAD = 2/15');
+select is(pg_temp.pick('driving_r1','{quality_distribution}','quality','DISASTER') -> 'metric',
+          public.stat_metric(1, 15), 'Drive quality DISASTER = 1/15');
+
+-- Directionality (§19)
+select is(pg_temp.pick('driving_r1','{direction_distribution}','direction','CENTER') -> 'metric',
+          public.stat_metric(9, 15), 'Drive direction CENTER = 9/15');
+select is(pg_temp.pick('driving_r1','{direction_distribution}','direction','LEFT') -> 'metric',
+          public.stat_metric(3, 15), 'Drive direction LEFT = 3/15');
+select is(pg_temp.pick('driving_r1','{direction_distribution}','direction','RIGHT') -> 'metric',
+          public.stat_metric(3, 15), 'Drive direction RIGHT = 3/15');
+
+-- Drive → Opportunity cross-tab (§19)
+select is(pg_temp.pick('driving_r1','{gir_opportunity_by_quality}','quality','GOOD') -> 'gir_opportunity_pct',
+          public.stat_metric(7, 7, 7, 7), 'GIR opportunity after a GOOD drive = 7/7');
+select is(pg_temp.pick('driving_r1','{gir_opportunity_by_quality}','quality','NEUTRAL') -> 'gir_opportunity_pct',
+          public.stat_metric(3, 5, 5, 5), 'GIR opportunity after a NEUTRAL drive = 3/5');
+select is(pg_temp.pick('driving_r1','{gir_opportunity_by_quality}','quality','BAD') -> 'gir_opportunity_pct',
+          public.stat_metric(0, 2, 2, 2), 'GIR opportunity after a BAD drive = 0/2');
+select is(pg_temp.pick('driving_r1','{gir_opportunity_by_quality}','quality','DISASTER') -> 'gir_opportunity_pct',
+          public.stat_metric(0, 1, 1, 1), 'GIR opportunity after a DISASTER drive = 0/1');
+
+-- Club breakdown (§19)
+select is(pg_temp.pick('driving_r1','{by_club}','club','DRIVER') -> 'attempts', to_jsonb(13),
+          '13 of the 15 tee shots were hit with the driver');
+select is(pg_temp.pick('driving_r1','{by_club}','club','IRON_7') -> 'fairway_pct',
+          public.stat_metric(0, 0, 0, 0),
+          'the 7-iron tee shot was on a par 3, so it has no fairway denominator at all');
+
+-- ============================================================================
+-- §10 — APPROACH
+-- ============================================================================
+
+select is(pg_temp.g('approach_r1', '{attempts}'), to_jsonb(15), '15 approaches in round 1');
+
+select pg_temp.mis( 'approach_r1', '{headline,gir_pct}', 5, 15, 'GIR % = 5/15');
+select pg_temp.mis( 'approach_r1', '{headline,gir_when_possible_pct}', 5, 11,
+                    'GIR When Possible % = 5/11 — denominator is approaches with gir_opportunity');
+select pg_temp.mis4('approach_r1', '{headline,avg_proximity}', 436, 13, 13, 15,
+                    'Avg proximity = 436 ft over 13 observations from 15 attempts');
+select pg_temp.mis4('approach_r1', '{headline,decision_error_pct}', 4, 25, 25, 25,
+                    'Decision Error % = 4/25 — approach + short game (§10)');
+select pg_temp.mis4('approach_r1', '{headline,execution_error_pct}', 10, 25, 25, 25,
+                    'Execution Error % = 10/25 — approach + short game (§10)');
+select pg_temp.mis4('approach_r1', '{approach_only,decision_error_pct}', 4, 15, 15, 15,
+                    'Decision Error % over approaches only = 4/15');
+select pg_temp.mis4('approach_r1', '{approach_only,execution_error_pct}', 8, 15, 15, 15,
+                    'Execution Error % over approaches only = 8/15');
+
+-- The two approaches with a NULL proximity must lower `observations`, not `numerator`.
+select is(pg_temp.g('approach_r1', '{headline,avg_proximity,attempts}'), to_jsonb(15),
+          'avg proximity reports 15 attempts …');
+select is(pg_temp.g('approach_r1', '{headline,avg_proximity,observations}'), to_jsonb(13),
+          '… against only 13 observations (two approaches had no proximity recorded)');
+
+-- Directionality (§10 "Short / Long / Left / Right %")
+select pg_temp.mis('approach_r1', '{directionality,short_pct}', 5, 15, 'Short % = 5/15');
+select pg_temp.mis('approach_r1', '{directionality,long_pct}',  3, 15, 'Long % = 3/15');
+select pg_temp.mis('approach_r1', '{directionality,left_pct}',  3, 15, 'Left % = 3/15');
+select pg_temp.mis('approach_r1', '{directionality,right_pct}', 4, 15, 'Right % = 4/15');
+
+-- Decision vs execution 2×2 (§10 of the spec, §20 of the plan)
+select is(pg_temp.pick('approach_r1','{error_breakdown}','classification','NO_ERROR')  -> 'metric',
+          public.stat_metric(13, 25, 25, 25), 'No Error = 13/25');
+select is(pg_temp.pick('approach_r1','{error_breakdown}','classification','DECISION')  -> 'metric',
+          public.stat_metric(2, 25, 25, 25),  'Decision Error only = 2/25');
+select is(pg_temp.pick('approach_r1','{error_breakdown}','classification','EXECUTION') -> 'metric',
+          public.stat_metric(8, 25, 25, 25),  'Execution Error only = 8/25');
+select is(pg_temp.pick('approach_r1','{error_breakdown}','classification','BOTH')      -> 'metric',
+          public.stat_metric(2, 25, 25, 25),  'Both errors = 2/25');
+
+-- ============================================================================
+-- approach_matrix — all nine cells (§9)
+-- ============================================================================
+
+select is(pg_temp.g('matrix_r1', '{attempts}'), to_jsonb(15), 'matrix covers 15 approaches');
+select is(jsonb_array_length(pg_temp.g('matrix_r1', '{cells}')), 9,
+          'all nine matrix cells are present even when unused');
+
+select is(pg_temp.pick('matrix_r1','{cells}','cell','LONG_LEFT')   -> 'metric', public.stat_metric(1, 15), 'matrix LONG_LEFT = 1/15');
+select is(pg_temp.pick('matrix_r1','{cells}','cell','LONG')        -> 'metric', public.stat_metric(1, 15), 'matrix LONG = 1/15');
+select is(pg_temp.pick('matrix_r1','{cells}','cell','LONG_RIGHT')  -> 'metric', public.stat_metric(1, 15), 'matrix LONG_RIGHT = 1/15');
+select is(pg_temp.pick('matrix_r1','{cells}','cell','LEFT')        -> 'metric', public.stat_metric(1, 15), 'matrix LEFT = 1/15');
+select is(pg_temp.pick('matrix_r1','{cells}','cell','GIR')         -> 'metric', public.stat_metric(5, 15), 'matrix GIR = 5/15');
+select is(pg_temp.pick('matrix_r1','{cells}','cell','RIGHT')       -> 'metric', public.stat_metric(1, 15), 'matrix RIGHT = 1/15');
+select is(pg_temp.pick('matrix_r1','{cells}','cell','SHORT_LEFT')  -> 'metric', public.stat_metric(1, 15), 'matrix SHORT_LEFT = 1/15');
+select is(pg_temp.pick('matrix_r1','{cells}','cell','SHORT')       -> 'metric', public.stat_metric(2, 15), 'matrix SHORT = 2/15');
+select is(pg_temp.pick('matrix_r1','{cells}','cell','SHORT_RIGHT') -> 'metric', public.stat_metric(2, 15), 'matrix SHORT_RIGHT = 2/15');
+
+select is(pg_temp.pick('matrix_r1','{cells}','cell','GIR') -> 'avg_proximity',
+          public.stat_metric(126, 5, 5, 5), 'GIR cell average proximity = 126 ft / 5');
+
+-- ============================================================================
+-- approach_by_club (§20)
+-- ============================================================================
+
+select is(pg_temp.pick('byclub_r1','{clubs}','club','IRON_8') -> 'attempts', to_jsonb(3),
+          '8-iron hit 3 approaches');
+select is(pg_temp.pick('byclub_r1','{clubs}','club','IRON_8') -> 'gir_pct',
+          public.stat_metric(1, 3), '8-iron GIR % = 1/3');
+select is(pg_temp.pick('byclub_r1','{clubs}','club','IRON_8') -> 'gir_when_possible_pct',
+          public.stat_metric(1, 1), '8-iron GIR When Possible % = 1/1 (two of the three had no opportunity)');
+select is(pg_temp.pick('byclub_r1','{clubs}','club','IRON_6') -> 'avg_proximity',
+          public.stat_metric(28, 1, 1, 2),
+          '6-iron proximity averages one observation out of two attempts');
+select is(pg_temp.pick('byclub_r1','{clubs}','club','WOOD_3') -> 'avg_proximity',
+          public.stat_metric(110, 2, 2, 3), '3-wood proximity = 110 ft over 2 of 3 attempts');
+
+-- ============================================================================
+-- ZERO DENOMINATOR — the whole point of §7.3 / CLAUDE.md principle 3.
+-- ============================================================================
+
+select is(pg_temp.pick('byclub_r1','{clubs}','club','WEDGE_54') -> 'gir_when_possible_pct' -> 'value',
+          'null'::jsonb,
+          'a club with no GIR opportunities returns value = null …');
+select isnt(pg_temp.pick('byclub_r1','{clubs}','club','WEDGE_54') -> 'gir_when_possible_pct' -> 'value',
+            to_jsonb(0::numeric),
+            '… and specifically NOT 0 (missing data is never zero)');
+select is(pg_temp.pick('byclub_r1','{clubs}','club','WEDGE_54') -> 'gir_when_possible_pct' -> 'denominator',
+          to_jsonb(0::numeric), 'that metric still reports its zero denominator');
+
+select is(pg_temp.pick('scoring_r1','{make_pct_by_bucket}','bucket','OVER_30') -> 'make_pct' -> 'value',
+          'null'::jsonb, 'a putt bucket never attempted has a null make % …');
+select isnt(pg_temp.pick('scoring_r1','{make_pct_by_bucket}','bucket','OVER_30') -> 'make_pct' -> 'value',
+            to_jsonb(0::numeric), '… not 0%');
+
+select is(pg_temp.pick('matrix_r1','{cells}','cell','LONG') -> 'avg_proximity' -> 'value',
+          'null'::jsonb,
+          'a matrix cell whose only shot had no proximity averages to null, not 0 ft');
+select is(pg_temp.pick('matrix_r1','{cells}','cell','LONG') -> 'avg_proximity' -> 'attempts',
+          to_jsonb(1::numeric), 'that cell still reports the attempt');
+
+select is(pg_temp.g('overview_course2', '{driving,fairway_pct,value}'), 'null'::jsonb,
+          'a filter that matches no rounds yields null metrics …');
+select is(pg_temp.g('overview_course2', '{scoring,avg_score,value}'), 'null'::jsonb,
+          '… including average score …');
+select isnt(pg_temp.g('overview_course2', '{scoring,avg_score,value}'), to_jsonb(0::numeric),
+            '… which is emphatically not a round of 0');
+
+-- ============================================================================
+-- §10 — SCORING (every hole with a score, QUICK holes included)
+-- ============================================================================
+
+select is(pg_temp.g('scoring_r1', '{holes_scored}'), to_jsonb(17),
+          '17 holes scored: 16 FULL + 1 QUICK, the SKIPPED hole excluded');
+
+select pg_temp.mis('scoring_r1', '{birdie_pct}',      3, 17, 'Birdie % = 3/17');
+select pg_temp.mis('scoring_r1', '{par_pct}',         8, 17, 'Par % = 8/17');
+select pg_temp.mis('scoring_r1', '{bogey_pct}',       4, 17, 'Bogey % = 4/17');
+select pg_temp.mis('scoring_r1', '{double_plus_pct}', 2, 17, 'Double+ % = 2/17');
+select pg_temp.mis('scoring_r1', '{avg_score}',      75,  1, 'Average score = 75 over 1 round');
+select pg_temp.mis('scoring_r1', '{avg_to_par}',      6,  1, 'Average to par = +6');
+
+select is(pg_temp.pick('scoring_r1','{distribution}','bucket','EAGLE_OR_BETTER') -> 'metric',
+          public.stat_metric(0, 17), 'no eagles: 0/17, an observed zero rather than a missing one');
+
+-- 18-hole normalization (§10). Round 1 scored 17 holes, so 75 × 18/17.
+select is(pg_temp.g('scoring_r1', '{avg_score_per_18,numerator}'),
+          to_jsonb(round(75::numeric * 18 / 17, 4)),
+          'Average score normalized to 18 holes = 75 × 18/17');
+
+-- Double+ by drive quality (§21)
+select is(pg_temp.pick('scoring_r1','{double_plus_by_drive_quality}','quality','GOOD')     -> 'double_plus_pct',
+          public.stat_metric(0, 7), 'Double+ after a GOOD drive = 0/7');
+select is(pg_temp.pick('scoring_r1','{double_plus_by_drive_quality}','quality','NEUTRAL')  -> 'double_plus_pct',
+          public.stat_metric(0, 4), 'Double+ after a NEUTRAL drive = 0/4');
+select is(pg_temp.pick('scoring_r1','{double_plus_by_drive_quality}','quality','BAD')      -> 'double_plus_pct',
+          public.stat_metric(1, 2), 'Double+ after a BAD drive = 1/2');
+select is(pg_temp.pick('scoring_r1','{double_plus_by_drive_quality}','quality','DISASTER') -> 'double_plus_pct',
+          public.stat_metric(1, 1), 'Double+ after a DISASTER drive = 1/1');
+
+select pg_temp.mis('scoring_r1', '{driving_penalty_pct}', 2, 15, 'Scoring tab penalty % (driving) = 2/15');
+select pg_temp.mis('scoring_r1', '{penalty_hole_pct}',    2, 16, 'Holes with a penalty = 2/16 FULL holes');
+
+-- ============================================================================
+-- §10 — PUTTING
+-- ============================================================================
+
+select pg_temp.mis('overview_r1', '{putting,putts_per_round}', 28, 1, 'Putts/round = 28');
+select pg_temp.mis('overview_r1', '{putting,one_putt_pct}',     6, 16, '1-putt % = 6/16 FULL holes');
+select pg_temp.mis('overview_r1', '{putting,three_putt_pct}',   2, 16, '3-putt % = 2/16 FULL holes');
+select is(pg_temp.g('overview_r1', '{putting,putts_per_round_18,numerator}'),
+          to_jsonb(round(28::numeric * 18 / 17, 4)),
+          'Putts/round normalized to 18 holes = 28 × 18/17');
+
+-- Hole 15 was holed with a chip: 0 putts is neither a 1-putt nor a 3-putt.
+select is(pg_temp.pick('scoring_r1','{make_pct_by_bucket}','bucket','UNDER_3')  -> 'make_pct',
+          public.stat_metric(7, 7, 7, 7),  'Make % under 3 ft = 7/7');
+select is(pg_temp.pick('scoring_r1','{make_pct_by_bucket}','bucket','FT_3_5')   -> 'make_pct',
+          public.stat_metric(5, 6, 6, 6),  'Make % 3-5 ft = 5/6');
+select is(pg_temp.pick('scoring_r1','{make_pct_by_bucket}','bucket','FT_6_10')  -> 'make_pct',
+          public.stat_metric(3, 5, 5, 5),  'Make % 6-10 ft = 3/5');
+select is(pg_temp.pick('scoring_r1','{make_pct_by_bucket}','bucket','FT_11_20') -> 'make_pct',
+          public.stat_metric(0, 4, 4, 4),  'Make % 11-20 ft = 0/4');
+select is(pg_temp.pick('scoring_r1','{make_pct_by_bucket}','bucket','FT_21_30') -> 'make_pct',
+          public.stat_metric(0, 4, 4, 4),  'Make % 21-30 ft = 0/4');
+
+-- ============================================================================
+-- §10 — SHORT GAME
+-- ============================================================================
+
+select pg_temp.mis('overview_r1', '{short_game,up_down_pct}', 6, 10,
+                   'Up & Down % = 6/10 — including the holed chip on 15, excluding chip-then-two-putt');
+select pg_temp.mis4('overview_r1', '{short_game,avg_proximity}', 63, 9, 9, 10,
+                    'Short-game proximity = 63 ft over 9 of 10 attempts');
+
+-- The up-and-down rule itself, hole by hole, straight off the view.
+select set_eq(
+  $q$ select hole_number::int from public.v_hole_outcomes
+      where round_id = '4d000000-0000-4000-8000-000000000001' and ud_opportunity $q$,
+  array[2, 3, 5, 6, 7, 9, 11, 13, 14, 15],
+  'up & down opportunity = every hole with at least one short-game shot');
+
+select set_eq(
+  $q$ select hole_number::int from public.v_hole_outcomes
+      where round_id = '4d000000-0000-4000-8000-000000000001' and ud_success $q$,
+  array[2, 6, 7, 13, 14, 15],
+  'up & down success = one putt after the short-game shot, or the chip holed (hole 15)');
+
+-- ============================================================================
+-- v_hole_outcomes / v_shots_enriched — the derivations under the RPCs (§7.1)
+-- ============================================================================
+
+select results_eq(
+  $q$ select score, putts, penalties, tee_quality::text, three_putt
+      from public.v_hole_outcomes
+      where round_id = '4d000000-0000-4000-8000-000000000001' and hole_number = 5 $q$,
+  $q$ values (7::smallint, 2::smallint, 1, 'DISASTER'::text, false) $q$,
+  'hole 5: six physical shots + one penalty = 7, and the drive quality is the first tee shot''s');
+
+select is(
+  (select score from public.v_hole_outcomes
+   where round_id = '4d000000-0000-4000-8000-000000000001' and hole_number = 16),
+  5::smallint, 'a QUICK hole keeps the score the golfer typed');
+select is(
+  (select score from public.v_hole_outcomes
+   where round_id = '4d000000-0000-4000-8000-000000000001' and hole_number = 17),
+  null::smallint, 'a SKIPPED hole has no score');
+select is(
+  (select putts from public.v_hole_outcomes
+   where round_id = '4d000000-0000-4000-8000-000000000001' and hole_number = 15),
+  0::smallint, 'holing the chip leaves the hole with zero putts');
+select is(
+  (select one_putt from public.v_hole_outcomes
+   where round_id = '4d000000-0000-4000-8000-000000000001' and hole_number = 15),
+  false, 'zero putts is not a one-putt');
+
+select results_eq(
+  $q$ select is_gir, miss_long, miss_short, miss_left, miss_right
+      from public.v_shots_enriched
+      where round_id = '4d000000-0000-4000-8000-000000000001'
+        and hole_number = 6 and shot_number = 3 $q$,
+  $q$ values (false, true, false, true, false) $q$,
+  'a LONG_LEFT approach is flagged long and left, and neither short nor right');
+
+select results_eq(
+  $q$ select is_gir, miss_long, miss_short, miss_left, miss_right
+      from public.v_shots_enriched
+      where round_id = '4d000000-0000-4000-8000-000000000001'
+        and hole_number = 1 and shot_number = 3 $q$,
+  $q$ values (false, false, false, false, false) $q$,
+  'a putt carries no approach flags rather than NULLs');
+
+select is(
+  (select round(score_to_18, 4) from public.v_round_summary
+   where round_id = '4d000000-0000-4000-8000-000000000002'),
+  72.0000::numeric, 'a nine-hole 36 normalizes to 72 over 18');
+select is(
+  (select hole_count from public.v_round_summary
+   where round_id = '4d000000-0000-4000-8000-000000000002'),
+  9::smallint, 'the nine-hole round is still one round');
+
+-- ============================================================================
+-- Multiple rounds — aggregation, and a 9-hole round counting as one round (§10)
+-- ============================================================================
+
+select pg_temp.mis4('overview_all', '{driving,fairway_pct}', 15, 21, 21, 21,
+                    'Fairway % across both rounds = (8 + 7) / (14 + 7)');
+select pg_temp.mis4('overview_all', '{driving,playable_pct}', 19, 22, 22, 22,
+                    'Playable Drive % across both rounds = (12 + 7) / (15 + 7)');
+select pg_temp.mis( 'overview_all', '{approach,gir_pct}', 14, 24,
+                    'GIR % across both rounds = (5 + 9) / (15 + 9)');
+select pg_temp.mis4('overview_all', '{approach,avg_proximity}', 616, 22, 22, 24,
+                    'Avg proximity across both rounds = 616 ft / 22 observations = 28 ft');
+select pg_temp.mis( 'overview_all', '{putting,putts_per_round}', 46, 2,
+                    'Putts/round across both rounds = 46 / 2 rounds — the 9-hole round counts as one');
+select pg_temp.mis( 'overview_all', '{scoring,avg_score}', 111, 2,
+                    'Average score across both rounds = (75 + 36) / 2, raw and unnormalized');
+select pg_temp.mis( 'overview_all', '{putting,one_putt_pct}', 6, 25,
+                    '1-putt % across both rounds = 6 / (16 + 9) FULL holes');
+select pg_temp.mis( 'overview_all', '{short_game,up_down_pct}', 6, 10,
+                    'Up & Down % is unchanged: round 2 had no short-game shots at all');
+
+select is(pg_temp.g('trend_all', '{rounds}'), to_jsonb(2), 'score_trend returns both rounds');
+select is(pg_temp.g('trend_all', '{points,0,round_id}'),
+          to_jsonb('4d000000-0000-4000-8000-000000000002'::text),
+          'score_trend is ordered oldest first, for a sparkline');
+select is(pg_temp.g('trend_all', '{points,0,is_nine}'), to_jsonb(true),
+          'nine-hole rounds are flagged so the trend can mark them');
+select is(pg_temp.g('trend_all', '{points,1,total_score}'), to_jsonb(75),
+          'score_trend carries the raw round score');
+select is(pg_temp.g('trend_all', '{points,1,score_to_18}'),
+          to_jsonb(round(75::numeric * 18 / 17, 4)),
+          'score_trend carries the 18-hole-normalized score alongside it');
+
+-- ============================================================================
+-- matrix_cell_shots — the §9 drill-down
+-- ============================================================================
+
+select is(pg_temp.g('cell_r1', '{metric}'), public.stat_metric(2, 15),
+          'SHORT_RIGHT holds 2 of 15 approaches');
+select is(jsonb_array_length(pg_temp.g('cell_r1', '{shots}')), 2,
+          'the drill-down returns both underlying shots');
+select is(pg_temp.pick('cell_r1','{by_club}','club','IRON_7') -> 'metric',
+          public.stat_metric(1, 2), '1 of 2 seven-iron approaches finished short-right');
+select is(pg_temp.pick('cell_r1','{by_club}','club','IRON_8') -> 'metric',
+          public.stat_metric(1, 3), '1 of 3 eight-iron approaches finished short-right');
+
+-- ============================================================================
+-- RLS — a second golfer must see none of the first's data (§3.4, §7.2)
+-- ============================================================================
+
+select is(pg_temp.g('visibility_a', '{enriched}'),      to_jsonb(107), 'golfer A sees their own 107 shots');
+select is(pg_temp.g('visibility_a', '{hole_outcomes}'), to_jsonb(45),  'golfer A sees their own 45 holes');
+select is(pg_temp.g('visibility_a', '{round_summary}'), to_jsonb(3),   'golfer A sees their own 3 rounds');
+
+select is(pg_temp.g('visibility_b', '{select_rounds}'), to_jsonb(1),
+          'golfer B''s select_rounds returns only golfer B''s round');
+select is(pg_temp.g('visibility_b', '{enriched}'), to_jsonb(5),
+          'v_shots_enriched shows golfer B only their own 5 shots');
+select is(pg_temp.g('visibility_b', '{hole_outcomes}'), to_jsonb(18),
+          'v_hole_outcomes shows golfer B only their own 18 holes');
+select is(pg_temp.g('visibility_b', '{round_summary}'), to_jsonb(1),
+          'v_round_summary shows golfer B only their own round');
+select is(pg_temp.g('visibility_b', '{a_rounds_visible}'), to_jsonb(0),
+          'not one row of golfer A''s leaks through the security_invoker views');
+
+select is(pg_temp.g('overview_b', '{rounds}'), to_jsonb(1),
+          'stats_overview for golfer B counts only their round');
+select is(pg_temp.g('overview_b', '{scoring,avg_score}'), public.stat_metric(7, 1),
+          'golfer B''s average score is their own 7, not golfer A''s 75');
+select is(pg_temp.g('overview_b', '{driving,fairway_pct}'), public.stat_metric(0, 1),
+          'golfer B''s fairway % is their own 0/1');
+
+select * from finish();
+rollback;
