@@ -3,6 +3,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StyleSheet, Text } from 'react-native';
 
 import { ApproachScreen } from '../screens/stats/ApproachScreen';
+import { MatrixCellShotsScreen } from '../screens/stats/MatrixCellShotsScreen';
 import { DrivingScreen } from '../screens/stats/DrivingScreen';
 import { OverviewScreen } from '../screens/stats/OverviewScreen';
 import { ScoringScreen } from '../screens/stats/ScoringScreen';
@@ -47,6 +48,11 @@ function ApproachStack() {
   return (
     <ApproachNav.Navigator screenOptions={stackScreenOptions}>
       <ApproachNav.Screen name="Approach" component={ApproachScreen} options={{ title: 'Approach' }} />
+      <ApproachNav.Screen
+        name="MatrixCellShots"
+        component={MatrixCellShotsScreen}
+        options={{ title: 'Miss detail' }}
+      />
     </ApproachNav.Navigator>
   );
 }

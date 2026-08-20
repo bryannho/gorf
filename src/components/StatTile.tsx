@@ -11,7 +11,10 @@ export type MetricLike = {
   value: number | null;
   numerator: number;
   denominator: number;
+  /** Rows that actually carried the data — below `attempts` when a field was skipped. */
   observations: number;
+  /** The full relevant population before unobserved rows were dropped. */
+  attempts?: number;
 };
 
 export type StatFormat = 'percent' | 'number' | 'decimal1' | 'feet' | 'toPar';
@@ -60,15 +63,20 @@ export function StatTile({
   const hasData = !!metric && metric.denominator > 0 && metric.value !== null;
   const display = hasData ? formatValue(metric.value as number, format) : '—';
 
+  // The honest sample line compares what was *observed* against the full relevant
+  // population. For an average, `denominator === observations` by construction, so
+  // comparing those two would always read "n = 13" and quietly lose the 15 attempts
+  // it was drawn from — which is exactly the weak-evidence signal §7.3 asks for.
+  const population = metric?.attempts ?? metric?.denominator ?? 0;
   const sample = sampleLabel
     ? sampleLabel
     : !metric
       ? 'no data'
-      : metric.denominator === 0
+      : population === 0
         ? 'not enough data'
-        : metric.observations < metric.denominator
-          ? `n = ${metric.observations} of ${metric.denominator}`
-          : `n = ${metric.denominator}`;
+        : metric.observations < population
+          ? `n = ${metric.observations} of ${population}`
+          : `n = ${population}`;
 
   const body = (
     <View style={[styles.tile, emphasis && styles.emphasis, style]}>

@@ -9,6 +9,7 @@ import { Card } from '../../components/Card';
 import { ErrorText } from '../../components/ErrorText';
 import { LoadingView } from '../../components/LoadingView';
 import { Screen } from '../../components/Screen';
+import { useStatsInvalidation } from '../../hooks/useStatsInvalidation';
 import { describeError } from '../../lib/errors';
 import type { RoundsStackParamList } from '../../navigation/types';
 import { formatToPar } from '../../round/scoring';
@@ -34,6 +35,7 @@ export function RoundDetailScreen({ navigation, route }: Props) {
   const [detail, setDetail] = useState<RoundDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const invalidate = useStatsInvalidation();
 
   const load = useCallback(async () => {
     try {
@@ -65,7 +67,10 @@ export function RoundDetailScreen({ navigation, route }: Props) {
         style: 'destructive',
         onPress: () => {
           deleteRound(roundId)
-            .then(() => navigation.goBack())
+            .then(() => {
+              invalidate();
+              navigation.goBack();
+            })
             .catch((e: unknown) => setError(describeError(e)));
         },
       },

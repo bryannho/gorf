@@ -1,99 +1,235 @@
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback } from 'react';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
+import { EmptyState } from '../../components/EmptyState';
+import { ErrorText } from '../../components/ErrorText';
+import { FilterBar } from '../../components/FilterBar';
 import { NoConnectionBanner } from '../../components/NoConnectionBanner';
 import { Screen } from '../../components/Screen';
 import { SectionHeader } from '../../components/SectionHeader';
+import { Sparkline, type SparkPoint } from '../../components/Sparkline';
+import { StatTile } from '../../components/StatTile';
 import { useActiveRound } from '../../hooks/useActiveRound';
+import { useFilters } from '../../hooks/useFilters';
 import { useNetwork } from '../../hooks/useNetwork';
+import { useScoreTrend, useStatsOverview } from '../../hooks/useStats';
 import type { OverviewStackParamList, RootStackParamList } from '../../navigation/types';
 import { formatToPar, roundTotals } from '../../round/scoring';
-import { colors, radii, spacing, typography } from '../../theme';
+import { colors, spacing, typography } from '../../theme';
 
 type OverviewNav = NativeStackNavigationProp<OverviewStackParamList, 'Overview'>;
 type RootNav = NativeStackNavigationProp<RootStackParamList>;
 
+/** "How am I playing?" (§18) — plus the round CTA, which is the app's primary action. */
 export function OverviewScreen() {
   const navigation = useNavigation<OverviewNav>();
   const rootNavigation = useNavigation<RootNav>();
   const { round, hydrating, failedHoles, retryFailedSyncs } = useActiveRound();
   const { isOnline } = useNetwork();
+  const { filters } = useFilters();
+
+  const stats = useStatsOverview(filters);
+  const trend = useScoreTrend(filters);
+
+  // Numbers change whenever a round syncs or is edited elsewhere in the app.
+  useFocusEffect(
+    useCallback(() => {
+      void stats.refetch();
+      void trend.refetch();
+      // Refetching is keyed on the filter set; the hooks are stable per filter.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [filters]),
+  );
 
   const totals = round ? roundTotals(round) : null;
+  const data = stats.data;
 
-  function startRound() {
-    rootNavigation.navigate('Round', { screen: 'CourseSearch' });
-  }
+  const trendPoints: SparkPoint[] = (trend.data?.points ?? [])
+    .filter((p) => p.scoreTo18 !== null)
+    .map((p) => ({ value: p.scoreTo18 as number, partial: p.isNine }));
 
-  function resumeRound() {
-    rootNavigation.navigate('Round', { screen: 'HoleTracker' });
-  }
+  const hasRounds = (data?.rounds ?? 0) > 0;
 
   return (
-    <Screen scroll>
-      <View style={styles.header}>
-        <Text style={styles.wordmark}>gorf</Text>
-        <Pressable
-          onPress={() => navigation.navigate('Settings')}
-          accessibilityRole="button"
-          accessibilityLabel="Settings"
-          hitSlop={spacing.md}
-        >
-          <Text style={styles.gear}>⚙</Text>
-        </Pressable>
-      </View>
+    <Screen padded={false}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl
+            refreshing={stats.loading && data !== null}
+            onRefresh={() => {
+              void stats.refetch();
+              void trend.refetch();
+            }}
+            tintColor={colors.primary}
+          />
+        }
+      >
+        <View style={styles.header}>
+          <Text style={styles.wordmark}>gorf</Text>
+          <Pressable
+            onPress={() => navigation.navigate('Settings')}
+            accessibilityRole="button"
+            accessibilityLabel="Settings"
+            hitSlop={spacing.md}
+          >
+            <Text style={styles.gear}>⚙</Text>
+          </Pressable>
+        </View>
 
-      <NoConnectionBanner
-        isOnline={isOnline}
-        failedHoleCount={failedHoles.length}
-        onRetry={retryFailedSyncs}
-      />
+        <NoConnectionBanner
+          isOnline={isOnline}
+          failedHoleCount={failedHoles.length}
+          onRetry={retryFailedSyncs}
+        />
 
-      {!hydrating && round ? (
-        <Card onPress={resumeRound} style={styles.resumeCard}>
-          <View style={styles.resumeHeader}>
-            <Text style={styles.resumeLabel}>Round in progress</Text>
-            <Text style={styles.resumeScore}>{formatToPar(totals?.toPar ?? null)}</Text>
+        {!hydrating && round ? (
+          <Card
+            onPress={() => rootNavigation.navigate('Round', { screen: 'HoleTracker' })}
+            style={styles.resumeCard}
+          >
+            <View style={styles.resumeHeader}>
+              <Text style={styles.resumeLabel}>Round in progress</Text>
+              <Text style={styles.resumeScore}>{formatToPar(totals?.toPar ?? null)}</Text>
+            </View>
+            <Text style={styles.resumeCourse}>{round.meta.courseName}</Text>
+            <Text style={styles.resumeMeta}>
+              {round.meta.teeSetName} tees · hole {round.currentHole}
+              {totals && totals.holesScored > 0 ? ` · ${totals.holesScored} scored` : ''}
+            </Text>
+            <Text style={styles.resumeCta}>Tap to resume →</Text>
+          </Card>
+        ) : (
+          <Button
+            title="Start a round"
+            onPress={() => rootNavigation.navigate('Round', { screen: 'CourseSearch' })}
+            size="lg"
+            fullWidth
+            style={styles.startButton}
+          />
+        )}
+
+        <View style={styles.filterWrap}>
+          <FilterBar />
+        </View>
+
+        {stats.error && !data ? (
+          <View style={styles.section}>
+            <ErrorText message={stats.error} />
+            <View style={styles.gap} />
+            <Button title="Try again" onPress={() => void stats.refetch()} variant="secondary" fullWidth />
           </View>
-          <Text style={styles.resumeCourse}>{round.meta.courseName}</Text>
-          <Text style={styles.resumeMeta}>
-            {round.meta.teeSetName} tees · hole {round.currentHole} of{' '}
-            {round.meta.holeCount === 9 && round.meta.startingNine === 'BACK' ? 18 : round.meta.holeCount}
-            {totals && totals.holesScored > 0 ? ` · ${totals.holesScored} scored` : ''}
-          </Text>
-          <Text style={styles.resumeCta}>Tap to resume →</Text>
-        </Card>
-      ) : (
-        <Button title="Start a round" onPress={startRound} size="lg" fullWidth style={styles.startButton} />
-      )}
+        ) : !data && stats.loading ? (
+          <View style={styles.section}>
+            <Text style={styles.loading}>Loading your numbers…</Text>
+          </View>
+        ) : !hasRounds ? (
+          <EmptyState
+            title="No completed rounds yet"
+            message="Track a round start to finish and your scoring, driving, approach, and putting numbers appear here."
+          />
+        ) : (
+          <>
+            <View style={styles.section}>
+              <SectionHeader
+                title="Scoring"
+                subtitle={`${data?.rounds} ${data?.rounds === 1 ? 'round' : 'rounds'} · ${data?.holesScored} holes`}
+              />
+              <View style={styles.tiles}>
+                <StatTile label="Avg score (18)" metric={data?.scoring.avgScorePer18 ?? null} format="decimal1" emphasis />
+                <StatTile label="Avg to par" metric={data?.scoring.avgToPar ?? null} format="toPar" />
+              </View>
+              <View style={styles.tiles}>
+                <StatTile label="Birdie" metric={data?.scoring.birdiePct ?? null} />
+                <StatTile label="Par" metric={data?.scoring.parPct ?? null} />
+                <StatTile label="Bogey" metric={data?.scoring.bogeyPct ?? null} />
+                <StatTile label="Double+" metric={data?.scoring.doublePlusPct ?? null} />
+              </View>
+            </View>
 
-      <View style={styles.spacer} />
-      <SectionHeader title="How you're playing" subtitle="Across your recent rounds" />
-      <Card>
-        <Text style={styles.placeholder}>
-          Your scoring, driving, approach, short game, and putting numbers appear here once
-          you've tracked a round.
-        </Text>
-      </Card>
+            <View style={styles.section}>
+              <SectionHeader
+                title="Score trend"
+                subtitle="Scaled to 18 holes · hollow markers are 9-hole rounds"
+              />
+              <Card>
+                <Sparkline
+                  points={trendPoints}
+                  lowerIsBetter
+                  emptyLabel="Two rounds needed before a trend means anything"
+                />
+              </Card>
+            </View>
+
+            <View style={styles.section}>
+              <SectionHeader title="Driving" />
+              <View style={styles.tiles}>
+                <StatTile label="Playable" metric={data?.driving.playablePct ?? null} emphasis />
+                <StatTile label="Good drive" metric={data?.driving.goodDrivePct ?? null} />
+                <StatTile label="Fairway" metric={data?.driving.fairwayPct ?? null} />
+                <StatTile label="Penalty" metric={data?.driving.penaltyPct ?? null} />
+              </View>
+            </View>
+
+            <View style={styles.section}>
+              <SectionHeader title="Approach" />
+              <View style={styles.tiles}>
+                <StatTile label="GIR" metric={data?.approach.girPct ?? null} />
+                <StatTile
+                  label="GIR when possible"
+                  metric={data?.approach.girWhenPossiblePct ?? null}
+                  emphasis
+                />
+              </View>
+              <View style={styles.tiles}>
+                <StatTile label="Proximity" metric={data?.approach.avgProximity ?? null} format="feet" />
+                <StatTile label="Decision err" metric={data?.approach.decisionErrorPct ?? null} />
+                <StatTile label="Execution err" metric={data?.approach.executionErrorPct ?? null} />
+              </View>
+            </View>
+
+            <View style={styles.section}>
+              <SectionHeader title="Short game" />
+              <View style={styles.tiles}>
+                <StatTile label="Up & down" metric={data?.shortGame.upDownPct ?? null} emphasis />
+                <StatTile label="Proximity" metric={data?.shortGame.avgProximity ?? null} format="feet" />
+              </View>
+            </View>
+
+            <View style={styles.section}>
+              <SectionHeader title="Putting" />
+              <View style={styles.tiles}>
+                <StatTile label="Putts / 18" metric={data?.putting.puttsPerRound18 ?? null} format="decimal1" emphasis />
+                <StatTile label="1-putt" metric={data?.putting.onePuttPct ?? null} />
+                <StatTile label="3-putt" metric={data?.putting.threePuttPct ?? null} />
+              </View>
+            </View>
+          </>
+        )}
+      </ScrollView>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  content: { paddingBottom: spacing.xxl },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
     marginBottom: spacing.lg,
   },
   wordmark: { ...typography.display, color: colors.primary },
   gear: { fontSize: 24, color: colors.textSecondary },
-  startButton: { marginTop: spacing.md },
+  startButton: { marginHorizontal: spacing.lg },
   resumeCard: {
-    marginTop: spacing.md,
+    marginHorizontal: spacing.lg,
     backgroundColor: colors.primaryLight,
     borderColor: colors.primaryBorder,
     gap: spacing.xxs,
@@ -104,7 +240,9 @@ const styles = StyleSheet.create({
   resumeCourse: { ...typography.subheading, color: colors.text },
   resumeMeta: { ...typography.caption, color: colors.textSecondary },
   resumeCta: { ...typography.captionStrong, color: colors.primary, marginTop: spacing.sm },
-  spacer: { height: spacing.xl },
-  placeholder: { ...typography.body, color: colors.textSecondary },
-  card: { borderRadius: radii.lg },
+  filterWrap: { marginTop: spacing.lg },
+  section: { paddingHorizontal: spacing.lg, paddingTop: spacing.xl },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.sm },
+  loading: { ...typography.body, color: colors.textSecondary, textAlign: 'center' },
+  gap: { height: spacing.sm },
 });

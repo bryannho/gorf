@@ -1,6 +1,6 @@
 import type { NavigatorScreenParams } from '@react-navigation/native';
 
-import type { HoleCount, Nine } from '../types/domain';
+import type { ApproachResult, HoleCount, Nine } from '../types/domain';
 
 export type AuthStackParamList = {
   Login: undefined;
@@ -21,7 +21,7 @@ export type DrivingStackParamList = {
 
 export type ApproachStackParamList = {
   Approach: undefined;
-  MatrixCellShots: { cell: string };
+  MatrixCellShots: { cell: ApproachResult };
 };
 
 export type ScoringStackParamList = {

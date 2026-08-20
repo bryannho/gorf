@@ -26,6 +26,7 @@ import {
 } from '../round/storage';
 import type { ActiveRound, LocalHole } from '../round/types';
 import { backoffDelay, flushPendingHoles, MAX_SYNC_ATTEMPTS } from '../sync/roundSync';
+import { invalidateStats } from '../hooks/useStats';
 import type { HoleCount, Nine } from '../types/domain';
 import { useAuth } from '../hooks/useAuth';
 import { useNetwork } from '../hooks/useNetwork';
@@ -253,6 +254,8 @@ export function ActiveRoundProvider({ children }: { children: ReactNode }) {
     }
 
     await completeRoundApi(current.roundId);
+    // A newly completed round changes every figure on the stats tabs.
+    invalidateStats();
     dispatch({ type: 'CLEAR' });
     await clearActiveRound();
     return current.roundId;

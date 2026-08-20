@@ -280,7 +280,13 @@ export type MatrixCellShot = {
 
 export type MatrixCellDetail = {
   cell: ApproachResult;
-  attempts: number;
+  /**
+   * Every approach in the filter set — the denominator this cell's share is out of.
+   * Named apart from `MatrixCell.attempts`, which is that cell's own count, because
+   * one name meaning two things across adjacent types is a bug waiting to happen.
+   * This cell's own count is `share.numerator`.
+   */
+  totalApproaches: number;
   share: Metric;
   /** Per-club share of this cell — the "7i → 21%" list in §9. */
   byClub: { club: Club; metric: Metric }[];

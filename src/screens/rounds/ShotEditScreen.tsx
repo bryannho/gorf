@@ -10,6 +10,7 @@ import { LoadingView } from '../../components/LoadingView';
 import { Screen } from '../../components/Screen';
 import { EntryPanel, PurposeSwitcher, ShotFlagsBar, commitFeedback } from '../../components/shot-entry';
 import { useClubBag } from '../../hooks/useClubBag';
+import { useStatsInvalidation } from '../../hooks/useStatsInvalidation';
 import { describeError } from '../../lib/errors';
 import type { RoundsStackParamList } from '../../navigation/types';
 import { createShot, defaultGirOpportunity, type ShotInput } from '../../round/shotDefaults';
@@ -37,6 +38,7 @@ export function ShotEditScreen({ navigation, route }: Props) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
+  const invalidate = useStatsInvalidation();
 
   // Fall back to the full club list if the bag hasn't loaded — never block an edit.
   const bag = useMemo(() => (clubs.length > 0 ? clubs.map((c) => c.club) : [...CLUBS]), [clubs]);
@@ -90,6 +92,7 @@ export function ShotEditScreen({ navigation, route }: Props) {
         trackingMode: hole.trackingMode,
         shots: hole.shots.map((s) => (s.id === shot.id ? shot : s)),
       });
+      invalidate();
       navigation.goBack();
     } catch (e) {
       setError(describeError(e));
@@ -115,7 +118,10 @@ export function ShotEditScreen({ navigation, route }: Props) {
             trackingMode: hole.trackingMode,
             shots: remaining,
           })
-            .then(() => navigation.goBack())
+            .then(() => {
+              invalidate();
+              navigation.goBack();
+            })
             .catch((e: unknown) => {
               setError(describeError(e));
               setSaving(false);

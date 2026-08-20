@@ -538,7 +538,7 @@ export async function fetchMatrixCellShots(
 
   return {
     cell: row.cell,
-    attempts: row.attempts,
+    totalApproaches: row.attempts,
     share: toMetric(row.metric),
     byClub: row.by_club.map((c) => ({ club: c.club, metric: toMetric(c.metric) })),
     shots: row.shots.map(toCellShot),

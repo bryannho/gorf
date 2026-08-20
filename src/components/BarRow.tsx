@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-import { colors, radii, spacing, typography } from '../theme';
+import { colors, radii, sizes, spacing, typography } from '../theme';
 
 type BarRowProps = {
   label: string;
@@ -43,7 +43,7 @@ const styles = StyleSheet.create({
   value: { ...typography.bodyStrong, color: colors.text },
   valueEmpty: { color: colors.textMuted },
   track: {
-    height: 8,
+    height: sizes.barTrack,
     borderRadius: radii.pill,
     backgroundColor: colors.surfaceAlt,
     overflow: 'hidden',

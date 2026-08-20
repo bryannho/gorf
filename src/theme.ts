@@ -168,6 +168,12 @@ export const shadows = {
   },
 } as const;
 
+/** Non-touch element sizes that recur across the stats views. */
+export const sizes = {
+  barTrack: 8,
+  barTrackTall: 12,
+} as const;
+
 /** Minimum touch target for in-round entry controls (CLAUDE.md "Styling"). */
 export const hitSize = {
   min: 44,
@@ -179,6 +185,7 @@ export const hitSize = {
 export const theme = {
   colors,
   spacing,
+  sizes,
   radii,
   fonts,
   fontSizes,

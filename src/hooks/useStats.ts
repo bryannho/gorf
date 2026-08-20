@@ -202,11 +202,12 @@ export function useScoreTrend(filters: StatsFilters): StatsQuery<ScoreTrend> {
 export function useMatrixCellShots(
   cell: ApproachResult | null,
   filters: StatsFilters,
+  limit?: number,
 ): StatsQuery<MatrixCellDetail> {
-  const key = `${cell ?? 'none'}|${statsFilterKey(filters)}`;
+  const key = `${cell ?? 'none'}|${limit ?? 'default'}|${statsFilterKey(filters)}`;
   const fetcher = useCallback(async () => {
     if (cell === null) throw new Error('No matrix cell selected.');
-    return fetchMatrixCellShots(cell, filters);
+    return fetchMatrixCellShots(cell, filters, limit);
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   return useStatsQuery('matrix_cell_shots', key, fetcher, cell !== null);
 }
