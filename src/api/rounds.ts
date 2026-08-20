@@ -1,6 +1,18 @@
 import { supabase } from '../lib/supabase';
 import type { LocalHole } from '../round/types';
-import type { Course, HoleCount, Nine, RoundSummary, Shot } from '../types/domain';
+import type {
+  ApproachShot,
+  Course,
+  HoleCount,
+  HoleTracking,
+  Nine,
+  PuttShot,
+  RecoveryShot,
+  RoundSummary,
+  Shot,
+  ShortGameShot,
+  TeeShot,
+} from '../types/domain';
 
 /** The wire shape `sync_round_hole()` expects (snake_case, NULL where inapplicable). */
 type ShotPayload = {
@@ -250,4 +262,166 @@ export async function fetchRecentCourses(limit = 8): Promise<Course[]> {
     if (out.length >= limit) break;
   }
   return out;
+}
+
+// --- round detail (Phase 5) ---------------------------------------------------
+
+type ShotRow = {
+  id: string;
+  shot_number: number;
+  purpose: string;
+  club: string | null;
+  drive_direction: string | null;
+  drive_quality: string | null;
+  fairway: boolean | null;
+  playable: boolean | null;
+  gir_opportunity: boolean | null;
+  penalty_strokes: number;
+  approach_result: string | null;
+  proximity_feet: number | null;
+  decision_error: boolean | null;
+  execution_error: boolean | null;
+  short_game_type: string | null;
+  putt_bucket: string | null;
+  putt_distance_feet: number | null;
+  made: boolean | null;
+};
+
+/**
+ * Rebuilds the `Shot` discriminated union from a flat row.
+ *
+ * The DB's per-purpose CHECK constraints guarantee the required fields are present,
+ * so the non-null assertions here are backed by the schema rather than by hope —
+ * but a row that somehow violates them yields null and is skipped, not crashed on.
+ */
+function rowToShot(row: ShotRow): Shot | null {
+  const base = { id: row.id, shotNumber: row.shot_number, penaltyStrokes: row.penalty_strokes };
+
+  switch (row.purpose) {
+    case 'TEE':
+      if (!row.club || !row.drive_direction || !row.drive_quality) return null;
+      return {
+        ...base,
+        purpose: 'TEE',
+        club: row.club as TeeShot['club'],
+        driveDirection: row.drive_direction as TeeShot['driveDirection'],
+        driveQuality: row.drive_quality as TeeShot['driveQuality'],
+        fairway: row.fairway ?? false,
+        playable: row.playable ?? false,
+        girOpportunity: row.gir_opportunity ?? false,
+      };
+    case 'ATTACK_GREEN':
+      if (!row.club || !row.approach_result) return null;
+      return {
+        ...base,
+        purpose: 'ATTACK_GREEN',
+        club: row.club as ApproachShot['club'],
+        approachResult: row.approach_result as ApproachShot['approachResult'],
+        girOpportunity: row.gir_opportunity ?? true,
+        proximityFeet: row.proximity_feet,
+        decisionError: row.decision_error ?? false,
+        executionError: row.execution_error ?? false,
+      };
+    case 'RECOVERY':
+      if (!row.club) return null;
+      return { ...base, purpose: 'RECOVERY', club: row.club as RecoveryShot['club'] };
+    case 'SHORT_GAME':
+      if (!row.club || !row.short_game_type) return null;
+      return {
+        ...base,
+        purpose: 'SHORT_GAME',
+        club: row.club as ShortGameShot['club'],
+        shortGameType: row.short_game_type as ShortGameShot['shortGameType'],
+        proximityFeet: row.proximity_feet,
+        decisionError: row.decision_error ?? false,
+        executionError: row.execution_error ?? false,
+      };
+    case 'PUTT':
+      if (!row.club || !row.putt_bucket || row.made === null) return null;
+      return {
+        ...base,
+        purpose: 'PUTT',
+        club: row.club as PuttShot['club'],
+        puttBucket: row.putt_bucket as PuttShot['puttBucket'],
+        puttDistanceFeet: row.putt_distance_feet,
+        made: row.made,
+      };
+    default:
+      return null;
+  }
+}
+
+export type RoundDetailHole = {
+  id: string;
+  holeNumber: number;
+  par: number;
+  yardage: number | null;
+  handicap: number | null;
+  score: number | null;
+  putts: number | null;
+  trackingMode: HoleTracking;
+  shots: Shot[];
+};
+
+export type RoundDetail = {
+  round: RoundSummary;
+  holes: RoundDetailHole[];
+};
+
+export async function fetchRoundDetail(roundId: string): Promise<RoundDetail | null> {
+  const round = await fetchRound(roundId);
+  if (!round) return null;
+
+  const { data, error } = await supabase
+    .from('round_holes')
+    // One string literal, not a concatenation — PostgREST's generated types are
+    // inferred from the literal, and splitting it collapses them to `unknown`.
+    .select(
+      'id, hole_number, par, yardage, handicap, score, putts, tracking_mode, shots (id, shot_number, purpose, club, drive_direction, drive_quality, fairway, playable, gir_opportunity, penalty_strokes, approach_result, proximity_feet, decision_error, execution_error, short_game_type, putt_bucket, putt_distance_feet, made)',
+    )
+    .eq('round_id', roundId)
+    .order('hole_number', { ascending: true });
+
+  if (error) throw error;
+
+  const holes: RoundDetailHole[] = (data ?? []).map((row) => ({
+    id: row.id,
+    holeNumber: row.hole_number,
+    par: row.par,
+    yardage: row.yardage,
+    handicap: row.handicap,
+    score: row.score,
+    putts: row.putts,
+    trackingMode: row.tracking_mode as HoleTracking,
+    shots: (row.shots ?? [])
+      .map((s) => rowToShot(s as ShotRow))
+      .filter((s): s is Shot => s !== null)
+      .sort((a, b) => a.shotNumber - b.shotNumber),
+  }));
+
+  return { round, holes };
+}
+
+/**
+ * Edits to a finished round go through the same atomic per-hole path as a live
+ * round (§3.3 G), so the score trigger stays the single owner of `score`/`putts`.
+ */
+export async function saveRoundHoleShots(
+  roundId: string,
+  hole: Pick<RoundDetailHole, 'holeNumber' | 'trackingMode' | 'shots'> & {
+    quickScore?: number | null;
+    quickPutts?: number | null;
+  },
+): Promise<void> {
+  const { error } = await supabase.rpc('sync_round_hole', {
+    p_round_id: roundId,
+    p_hole: {
+      hole_number: hole.holeNumber,
+      tracking_mode: hole.trackingMode,
+      quick_score: hole.quickScore ?? null,
+      quick_putts: hole.quickPutts ?? null,
+      shots: hole.trackingMode === 'FULL' ? hole.shots.map(shotToPayload) : [],
+    },
+  });
+  if (error) throw error;
 }

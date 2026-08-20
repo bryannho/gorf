@@ -6,6 +6,7 @@ import { ApproachScreen } from '../screens/stats/ApproachScreen';
 import { DrivingScreen } from '../screens/stats/DrivingScreen';
 import { OverviewScreen } from '../screens/stats/OverviewScreen';
 import { ScoringScreen } from '../screens/stats/ScoringScreen';
+import { RoundDetailScreen } from '../screens/rounds/RoundDetailScreen';
 import { RoundsListScreen } from '../screens/rounds/RoundsListScreen';
 import { ClubBagScreen } from '../screens/settings/ClubBagScreen';
 import { SettingsScreen } from '../screens/settings/SettingsScreen';
@@ -63,6 +64,7 @@ function RoundsStack() {
   return (
     <RoundsNav.Navigator screenOptions={stackScreenOptions}>
       <RoundsNav.Screen name="RoundsList" component={RoundsListScreen} options={{ title: 'Rounds' }} />
+      <RoundsNav.Screen name="RoundDetail" component={RoundDetailScreen} options={{ title: 'Round' }} />
     </RoundsNav.Navigator>
   );
 }
