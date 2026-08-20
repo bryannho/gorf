@@ -59,7 +59,12 @@ const QUALITY_OPTIONS: Option<DriveQuality>[] = DRIVE_QUALITIES.map((value) => (
  * no reset effect to get wrong.
  */
 export function TeePanel({ bag, par, shot, onCommit }: TeePanelProps) {
-  const [club, setClub] = useState<Club | null>(shot?.club ?? defaultClubForPurpose('TEE', bag, par));
+  // Derived, not frozen in a useState initializer: the bag arrives asynchronously
+  // (server, or the AsyncStorage cache), so at first mount it is usually still empty
+  // and the Driver default would resolve to null and stay null forever. A club the
+  // golfer actually picked wins; otherwise the default re-resolves as the bag loads.
+  const [pickedClub, setPickedClub] = useState<Club | null>(shot?.club ?? null);
+  const club = pickedClub ?? defaultClubForPurpose('TEE', bag, par);
   const [direction, setDirection] = useState<DriveDirection | null>(shot?.driveDirection ?? null);
   const [quality, setQuality] = useState<DriveQuality | null>(shot?.driveQuality ?? null);
   const [draftPenalty, setDraftPenalty] = useState(shot?.penaltyStrokes ?? 0);
@@ -106,7 +111,7 @@ export function TeePanel({ bag, par, shot, onCommit }: TeePanelProps) {
         clubs={bag}
         value={club}
         onChange={(next) => {
-          setClub(next);
+          setPickedClub(next);
           commit({ club: next, direction, quality, penaltyStrokes }, false);
         }}
       />

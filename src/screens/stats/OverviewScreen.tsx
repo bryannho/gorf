@@ -8,6 +8,7 @@ import { Card } from '../../components/Card';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorText } from '../../components/ErrorText';
 import { FilterBar } from '../../components/FilterBar';
+import { Icon } from '../../components/Icon';
 import { NoConnectionBanner } from '../../components/NoConnectionBanner';
 import { Screen } from '../../components/Screen';
 import { SectionHeader } from '../../components/SectionHeader';
@@ -77,7 +78,7 @@ export function OverviewScreen() {
             accessibilityLabel="Settings"
             hitSlop={spacing.md}
           >
-            <Text style={styles.gear}>⚙</Text>
+            <Icon name="gear" size={24} />
           </Pressable>
         </View>
 
@@ -226,7 +227,6 @@ const styles = StyleSheet.create({
     marginBottom: spacing.lg,
   },
   wordmark: { ...typography.display, color: colors.primary },
-  gear: { fontSize: 24, color: colors.textSecondary },
   startButton: { marginHorizontal: spacing.lg },
   resumeCard: {
     marginHorizontal: spacing.lg,

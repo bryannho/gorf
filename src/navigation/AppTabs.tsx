@@ -27,7 +27,13 @@ const OverviewNav = createNativeStackNavigator<OverviewStackParamList>();
 function OverviewStack() {
   return (
     <OverviewNav.Navigator screenOptions={stackScreenOptions}>
-      <OverviewNav.Screen name="Overview" component={OverviewScreen} options={{ title: 'Overview' }} />
+      {/* The screen leads with the gorf wordmark and its own gear button, so a stack
+          header saying "Overview" above it is the same word twice. */}
+      <OverviewNav.Screen
+        name="Overview"
+        component={OverviewScreen}
+        options={{ headerShown: false }}
+      />
       <OverviewNav.Screen name="Settings" component={SettingsScreen} options={{ title: 'Settings' }} />
       <OverviewNav.Screen name="ClubBag" component={ClubBagScreen} options={{ title: 'Club Bag' }} />
     </OverviewNav.Navigator>
