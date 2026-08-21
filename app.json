@@ -15,7 +15,10 @@
     },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.gorf.app"
+      "bundleIdentifier": "com.gorf.app",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.gorf.app",
@@ -27,7 +30,9 @@
       },
       "predictiveBackGestureEnabled": false
     },
-    "plugins": ["expo-font"],
+    "plugins": [
+      "expo-font"
+    ],
     "extra": {
       "eas": {}
     }
