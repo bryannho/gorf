@@ -135,11 +135,6 @@ export function ApproachMatrixGrid({
           ))}
         </View>
       </View>
-
-      <Text style={styles.note}>
-        Centre cell is every approach that finished on the green — reaching it outside
-        regulation lands there too, so it can read higher than GIR.
-      </Text>
     </View>
   );
 }

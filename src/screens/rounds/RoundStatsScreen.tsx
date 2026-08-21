@@ -202,10 +202,6 @@ export function RoundStatsScreen({ navigation, route }: Props) {
                   emphasis
                 />
               </View>
-              <Text style={styles.footnote}>
-                The second counts only the approaches you had a fair chance at — the par 3s,
-                plus the holes whose drive left you playable.
-              </Text>
               <View style={styles.gap} />
               <ApproachMatrixGrid matrix={approach.matrix} />
             </>
@@ -338,6 +334,5 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   note: { ...typography.body, color: colors.textSecondary },
-  footnote: { ...typography.caption, color: colors.textMuted },
   gap: { height: spacing.sm },
 });

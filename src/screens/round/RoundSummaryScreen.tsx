@@ -113,9 +113,6 @@ export function RoundSummaryScreen({ navigation, route }: Props) {
       <View style={styles.spacer} />
       {error && round ? <ErrorText message={error} /> : null}
       <Button title="Done" onPress={done} size="lg" fullWidth />
-      <Text style={styles.footnote}>
-        Your stats update on the tabs. Shot-by-shot review lives under Rounds.
-      </Text>
     </Screen>
   );
 }
@@ -182,10 +179,4 @@ const styles = StyleSheet.create({
   scoreTextBogey: { color: colors.bad },
   scoreTextDouble: { color: colors.disaster },
 
-  footnote: {
-    ...typography.caption,
-    color: colors.textMuted,
-    textAlign: 'center',
-    marginTop: spacing.md,
-  },
 });
