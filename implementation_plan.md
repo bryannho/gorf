@@ -303,7 +303,12 @@ Inference is a pure function in `src/round/shotDefaults.ts` and unit-tested. Eve
 
 **ATTACK_GREEN** — club chips · 3×3 matrix. Two taps. Proximity, decision error, and execution error live behind "Add detail" (progressive disclosure, spec §5).
 
-**SHORT_GAME** — type chips (Chip/Pitch/Bunker/Flop/Other) · club · optional proximity bucket.
+**SHORT_GAME** — type chips (Chip/Pitch/Bunker/Flop/Other) · club · optional proximity
+bucket. The club row runs in **reverse bag order** here, and only here: the canonical
+order is longest-first, which buries the wedges and the putter at the far end of a
+horizontally scrolling row — a scroll before a tap, on the most common shot the panel
+sees. Reversing rather than hoisting a hard-coded wedge list keeps the golfer's own
+Settings → Club Bag ordering meaningful.
 
 **PUTT** — distance bucket · Made/Missed. Made on the final putt auto-advances to the next hole.
 
@@ -412,6 +417,28 @@ The round modal is presented full-screen over the tabs, so the tab bar can't be 
 
 Filters (spec §24) are a shared `<FilterBar>` + `FilterContext` used by all four stats tabs, so a filter set on Driving persists to Approach.
 
+**Window comparison.** The bar carries a second, optional window — "Last 5 **vs** last
+20" — and every `<StatTile>` then prints the change between the two beneath its value.
+It needs no SQL of its own: a tab calls its `stats_*` hook twice with the same filter
+set and a different `lastN`, and diffs the two `Metric` objects on the client. Three
+rules keep it honest:
+
+- **The baseline shares everything but its reach.** Course, tee, and any custom date
+  range are copied from the primary set, so a delta can never be an artefact of
+  comparing two different courses.
+- **The windows overlap, and that is the intended reading.** "Last 5 vs last 20" is
+  recent form against the longer record that contains it, not two disjoint stretches;
+  a non-overlapping "previous 5" would need an offset on `select_rounds`, which cannot
+  be added without a second overload of every `stats_*` RPC (§7.2).
+- **A delta against `—` is not zero.** Nothing is drawn unless *both* windows observed
+  the metric, and a change that rounds away at the displayed precision reads "no
+  change" rather than an arrow beside a 0 (§7.3). Percentages move in *points*, never
+  as a percent of a percent.
+
+The arrow reports which way the number moved; the colour reports whether that was
+progress. They are separate jobs — GIR % wants to rise and 3-putt % wants to fall —
+and each tile declares its own direction.
+
 ---
 
 ## 9. Build phases
@@ -498,9 +525,19 @@ Reference for Phase 6. All denominators exclude `QUICK`/`SKIPPED` holes except t
 | Execution Error % | `execution_error = true` | same |
 | Up & Down % | holes with `ud_success` | holes with `ud_opportunity` |
 | Putts/round | `SUM(putts)` | rounds (normalized to 18 for 9-hole rounds) |
+| Putts/hole | `SUM(putts)` | holes with a recorded putt count (`QUICK` included) |
 | 1-putt / 3-putt % | holes with 1 / ≥3 putts | `FULL` holes |
 | Make % by bucket | putts made in bucket | putts attempted in bucket |
 | Birdie/Par/Bogey/Double+ % | holes at that `to_par` | holes with a score |
+
+**Putts/hole and putts/round share a base; the putt *rates* do not.** Both counting
+metrics run over every hole carrying a putt count, quick-scored holes included — a
+`QUICK` hole records putts by hand, so it answers "how many putts" honestly even
+though it has no shots behind it. The 1-putt and 3-putt percentages stay on `FULL`
+holes, because they are claims about *how a hole was putted* and a quick-scored hole
+has no shot sequence to make that claim from. Keeping putts/hole on the counting base
+is what makes `putts/hole × holes` and `putts/round × rounds` agree; pgTAP pins both
+bases so they cannot be quietly swapped.
 
 ## 10.1 Per-round breakdown (`round_stats`)
 
