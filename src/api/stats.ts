@@ -31,6 +31,7 @@ import type {
   StatsFilters,
   StatsOverview,
   StatsScoring,
+  RoundStats,
 } from '../types/stats';
 import type {
   ApproachResult,
@@ -38,6 +39,7 @@ import type {
   DriveDirection,
   DriveQuality,
   PuttBucket,
+  ShortGameType,
 } from '../types/domain';
 
 // --- wire shapes -------------------------------------------------------------
@@ -211,6 +213,53 @@ type ScoringRow = {
 };
 
 type MatrixRow = { attempts: number; cells: MatrixCellRow[] };
+
+type CountedShareRow<K extends string, V extends string> = {
+  count: number;
+  metric: MetricRow;
+} & Record<K, V>;
+
+type RoundStatsRow = {
+  round: {
+    round_id: string;
+    course_name: string | null;
+    tee_set_name: string | null;
+    played_at: string | null;
+    hole_count: number | null;
+    holes_scored: number;
+    tracked_holes: number;
+    total_score: number | null;
+    to_par: number | null;
+    score_to_18: number | null;
+  };
+  scoring: { distribution: CountedShareRow<'bucket', ScoreBucket>[] };
+  driving: {
+    tee_shots: number;
+    playable: { count: number; metric: MetricRow };
+    quality: CountedShareRow<'quality', DriveQuality>[];
+    direction: CountedShareRow<'direction', DriveDirection>[];
+  };
+  approach: {
+    attempts: number;
+    gir_pct: MetricRow;
+    gir_when_playable_pct: MetricRow;
+    /** Identical shape to approach_matrix(), so `toMatrixCell` reads both. */
+    matrix: MatrixRow;
+  };
+  short_game: {
+    attempts: number;
+    by_type: CountedShareRow<'type', ShortGameType>[];
+    up_down_pct: MetricRow;
+    multi_shot_holes: { count: number; metric: MetricRow };
+  };
+  putting: {
+    total_putts: number;
+    three_putts: number;
+    three_putt_pct: MetricRow;
+    short_putts: { attempts: number; missed: number; miss_pct: MetricRow };
+  };
+  penalties: { strokes: number; holes: number; metric: MetricRow };
+};
 
 type ByClubRow = { attempts: number; clubs: ApproachClubRow[] };
 
@@ -550,6 +599,94 @@ export async function fetchStatsScoring(filters: StatsFilters = {}): Promise<Sta
       holes: q.holes,
       doublePlusPct: toMetric(q.double_plus_pct),
     })),
+  };
+}
+
+/**
+ * One round's own breakdown (spec §22).
+ *
+ * Takes a round id rather than the shared filter set — this is the one analytics
+ * call that is about a named round, not a window over many.
+ */
+export async function fetchRoundStats(roundId: string): Promise<RoundStats> {
+  const { data, error } = await supabase.rpc('round_stats', { p_round_id: roundId });
+  if (error) throw error;
+  const row = narrow<RoundStatsRow>(data, 'round_stats');
+
+  return {
+    round: {
+      roundId: row.round.round_id,
+      courseName: row.round.course_name,
+      teeSetName: row.round.tee_set_name,
+      playedAt: row.round.played_at,
+      holeCount: row.round.hole_count,
+      holesScored: Number(row.round.holes_scored),
+      trackedHoles: Number(row.round.tracked_holes),
+      totalScore: row.round.total_score === null ? null : Number(row.round.total_score),
+      toPar: row.round.to_par === null ? null : Number(row.round.to_par),
+      scoreTo18: row.round.score_to_18 === null ? null : Number(row.round.score_to_18),
+    },
+    scoring: {
+      distribution: row.scoring.distribution.map((d) => ({
+        bucket: d.bucket,
+        count: Number(d.count),
+        metric: toMetric(d.metric),
+      })),
+    },
+    driving: {
+      teeShots: Number(row.driving.tee_shots),
+      playable: {
+        count: Number(row.driving.playable.count),
+        metric: toMetric(row.driving.playable.metric),
+      },
+      quality: row.driving.quality.map((q) => ({
+        quality: q.quality,
+        count: Number(q.count),
+        metric: toMetric(q.metric),
+      })),
+      direction: row.driving.direction.map((d) => ({
+        direction: d.direction,
+        count: Number(d.count),
+        metric: toMetric(d.metric),
+      })),
+    },
+    approach: {
+      attempts: Number(row.approach.attempts),
+      girPct: toMetric(row.approach.gir_pct),
+      girWhenPlayablePct: toMetric(row.approach.gir_when_playable_pct),
+      matrix: {
+        attempts: Number(row.approach.matrix.attempts),
+        cells: row.approach.matrix.cells.map(toMatrixCell),
+      },
+    },
+    shortGame: {
+      attempts: Number(row.short_game.attempts),
+      byType: row.short_game.by_type.map((t) => ({
+        type: t.type,
+        count: Number(t.count),
+        metric: toMetric(t.metric),
+      })),
+      upDownPct: toMetric(row.short_game.up_down_pct),
+      multiShotHoles: {
+        count: Number(row.short_game.multi_shot_holes.count),
+        metric: toMetric(row.short_game.multi_shot_holes.metric),
+      },
+    },
+    putting: {
+      totalPutts: Number(row.putting.total_putts),
+      threePutts: Number(row.putting.three_putts),
+      threePuttPct: toMetric(row.putting.three_putt_pct),
+      shortPutts: {
+        attempts: Number(row.putting.short_putts.attempts),
+        missed: Number(row.putting.short_putts.missed),
+        missPct: toMetric(row.putting.short_putts.miss_pct),
+      },
+    },
+    penalties: {
+      strokes: Number(row.penalties.strokes),
+      holes: Number(row.penalties.holes),
+      metric: toMetric(row.penalties.metric),
+    },
   };
 }
 

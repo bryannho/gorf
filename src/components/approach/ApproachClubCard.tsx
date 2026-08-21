@@ -11,7 +11,6 @@ import {
   formatShare,
   isEmpty,
   proximitySampleLabel,
-  sampleLabel,
 } from './format';
 
 type ApproachClubCardProps = {
@@ -45,13 +44,11 @@ export function ApproachClubCard({ breakdown }: ApproachClubCardProps) {
         <MiniStat
           label="GIR"
           value={formatShare(breakdown.girPct)}
-          sample={sampleLabel(breakdown.girPct)}
           empty={isEmpty(breakdown.girPct)}
         />
         <MiniStat
           label="When possible"
           value={formatShare(breakdown.girWhenPossiblePct)}
-          sample={sampleLabel(breakdown.girWhenPossiblePct)}
           empty={isEmpty(breakdown.girWhenPossiblePct)}
           highlight
         />
@@ -80,27 +77,33 @@ export function ApproachClubCard({ breakdown }: ApproachClubCardProps) {
 function MiniStat({
   label,
   value,
-  sample,
+  sample = null,
   empty,
   highlight = false,
 }: {
   label: string;
   value: string;
-  sample: string;
+  sample?: string | null;
   empty: boolean;
   highlight?: boolean;
 }) {
   return (
-    <View style={styles.stat} accessible accessibilityLabel={`${label}: ${value}, ${sample}`}>
+    <View
+      style={styles.stat}
+      accessible
+      accessibilityLabel={sample ? `${label}: ${value}, ${sample}` : `${label}: ${value}`}
+    >
       <Text style={styles.statLabel} numberOfLines={2}>
         {label}
       </Text>
       <Text style={[styles.statValue, highlight && styles.statValueHighlight, empty && styles.statValueEmpty]}>
         {value}
       </Text>
-      <Text style={styles.statSample} numberOfLines={2}>
-        {sample}
-      </Text>
+      {sample ? (
+        <Text style={styles.statSample} numberOfLines={2}>
+          {sample}
+        </Text>
+      ) : null}
     </View>
   );
 }

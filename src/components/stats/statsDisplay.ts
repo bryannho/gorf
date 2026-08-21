@@ -83,35 +83,6 @@ export function countText(count: number, noun: string, pluralNoun?: string): str
   return `${count} ${plural(count, noun, pluralNoun)}`;
 }
 
-/**
- * The sample line under a rate.
- *
- * Distinguishes the three cases the user must never see collapsed together:
- * - nothing attempted        → "no drives yet"
- * - attempted, never recorded → "not recorded on 42 drives"  (the field was skipped)
- * - partially recorded        → "n = 38 of 42 drives"        (§7.3 attempts vs. observations)
- *
- * Note this deliberately compares `denominator` against `attempts`, not against
- * `observations`: for these RPCs the two coincide, and `attempts` is the wider
- * population the golfer actually hit.
- */
-export function sampleText(
-  metric: Metric | null | undefined,
-  noun: string,
-  pluralNoun?: string,
-): string {
-  if (!metric) return 'no data';
-  const { denominator, attempts } = metric;
-  if (denominator === 0) {
-    return attempts > 0
-      ? `not recorded on ${countText(attempts, noun, pluralNoun)}`
-      : `no ${pluralNoun ?? `${noun}s`} yet`;
-  }
-  if (attempts > denominator) {
-    return `n = ${denominator} of ${countText(attempts, noun, pluralNoun)}`;
-  }
-  return `n = ${countText(denominator, noun, pluralNoun)}`;
-}
 
 /**
  * The sample line under a share of a distribution, where the count *is* the point:

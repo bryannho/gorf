@@ -15,7 +15,8 @@
  *    approaches, one miss would glow. Instead the ramp is pinned to a fixed share of
  *    all approaches (`HEAT_FULL_SHARE`), so a flat miss distribution renders flat and
  *    a real bias renders hot, at 30 approaches or 3,000. Below
- *    `MIN_HEAT_ATTEMPTS` the shading is switched off entirely and the grid says so.
+ *    heat is anchored to a fixed share, never to the largest cell, so a flat
+ *    distribution renders flat.
  */
 
 import { APPROACH_RESULT_LABELS } from '../../types/domain';
@@ -30,12 +31,6 @@ export const MATRIX_ROWS: readonly (readonly ApproachResult[])[] = [
   ['SHORT_LEFT', 'SHORT', 'SHORT_RIGHT'],
 ] as const;
 
-/**
- * Below this many approaches the shading is off. Eight miss cells need a few dozen
- * shots before their relative sizes mean anything; until then the numbers and the
- * sample counts carry the screen on their own.
- */
-export const MIN_HEAT_ATTEMPTS = 20;
 
 /**
  * The share of *all* approaches at which a miss cell is fully saturated. One direction
@@ -62,13 +57,16 @@ export function cellStatus(cell: MatrixCell): CellStatus {
   return cell.attempts === 0 ? 'NONE' : 'MEASURED';
 }
 
-export function heatEnabled(totalAttempts: number): boolean {
-  return totalAttempts >= MIN_HEAT_ATTEMPTS;
-}
-
 /** 0 (no shading) … 3 (fully saturated). Never shades a cell that has nothing in it. */
-export function heatLevel(cell: MatrixCell, totalAttempts: number): HeatLevel {
-  if (!heatEnabled(totalAttempts)) return 0;
+/**
+ * Shading follows a cell's share of all approaches, full stop.
+ *
+ * It used to be gated on a 20-approach minimum, which meant a single round — never
+ * more than 18 approaches — could never show a pattern at all, on the one screen
+ * where the matrix is most worth reading. The scale is absolute rather than relative
+ * to the largest cell, so a thin sample renders pale instead of misleadingly hot.
+ */
+export function heatLevel(cell: MatrixCell): HeatLevel {
   if (cellStatus(cell) !== 'MEASURED') return 0;
 
   const share = cell.share.value ?? 0;
@@ -108,7 +106,9 @@ export function cellSampleLabel(cell: MatrixCell): string {
  */
 export function cellAccessibilityLabel(cell: MatrixCell): string {
   const name = APPROACH_RESULT_LABELS[cell.cell];
-  const qualifier = cell.cell === 'GIR' ? 'greens in regulation' : 'approaches finishing there';
+  // Deliberately not "greens in regulation": the centre cell counts every approach
+  // that finished on the green, including ones that took too many strokes to be a GIR.
+  const qualifier = cell.cell === 'GIR' ? 'approaches finishing on the green' : 'approaches finishing there';
 
   switch (cellStatus(cell)) {
     case 'NO_DATA':

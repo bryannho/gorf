@@ -8,11 +8,9 @@ import {
   cellAccessibilityLabel,
   cellSampleLabel,
   cellStatus,
-  heatEnabled,
   heatLevel,
   HEAT_LEGEND,
   MATRIX_ROWS,
-  MIN_HEAT_ATTEMPTS,
   type HeatLevel,
 } from './matrixHeat';
 
@@ -55,7 +53,6 @@ export function ApproachMatrixGrid({
   selectedCell = null,
 }: ApproachMatrixGridProps) {
   const lookup = new Map(matrix.cells.map((cell) => [cell.cell, cell]));
-  const shaded = heatEnabled(matrix.attempts);
 
   return (
     <View style={styles.wrap}>
@@ -65,7 +62,7 @@ export function ApproachMatrixGrid({
             {row.map((result) => {
               const cell = lookup.get(result) ?? fallbackCell(result);
               const status = cellStatus(cell);
-              const level = heatLevel(cell, matrix.attempts);
+              const level = heatLevel(cell);
               const isCentre = result === 'GIR';
               const tappable = status === 'MEASURED' && onSelectCell !== undefined;
               const selected = selectedCell === result;
@@ -127,25 +124,22 @@ export function ApproachMatrixGrid({
         ))}
       </View>
 
-      {shaded ? (
-        <View style={styles.legend} accessible accessibilityLabel={legendAccessibilityLabel()}>
-          <Text style={styles.legendTitle}>Share of approaches</Text>
-          <View style={styles.legendRow}>
-            {HEAT_LEGEND.map((entry) => (
-              <View key={entry.level} style={styles.legendItem}>
-                <View style={[styles.swatch, HEAT_STYLES[entry.level]]} />
-                <Text style={styles.legendLabel}>{entry.label}</Text>
-              </View>
-            ))}
-          </View>
+      <View style={styles.legend} accessible accessibilityLabel={legendAccessibilityLabel()}>
+        <Text style={styles.legendTitle}>Share of approaches</Text>
+        <View style={styles.legendRow}>
+          {HEAT_LEGEND.map((entry) => (
+            <View key={entry.level} style={styles.legendItem}>
+              <View style={[styles.swatch, HEAT_STYLES[entry.level]]} />
+              <Text style={styles.legendLabel}>{entry.label}</Text>
+            </View>
+          ))}
         </View>
-      ) : (
-        <Text style={styles.note}>
-          {`Shading starts at ${MIN_HEAT_ATTEMPTS} approaches — ${matrix.attempts} so far is a sample, not a pattern.`}
-        </Text>
-      )}
+      </View>
 
-      <Text style={styles.note}>Centre cell is a green in regulation.</Text>
+      <Text style={styles.note}>
+        Centre cell is every approach that finished on the green — reaching it outside
+        regulation lands there too, so it can read higher than GIR.
+      </Text>
     </View>
   );
 }

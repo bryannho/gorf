@@ -349,7 +349,17 @@ public.select_rounds(p_last_n int, p_from date, p_to date,
 | `approach_matrix(...)` | The 3×3 matrix cells (§9) |
 | `approach_by_club(...)` | Club breakdown |
 | `matrix_cell_shots(cell, ...)` | Drill-down shot list |
+| `round_stats(round_id)` | One round's own breakdown (§22) |
 | `score_trend(...)` | Sparkline series |
+
+`round_stats` is the one RPC that does not take the shared filter set: it names a
+round instead of describing a window. That is also why it is a separate function
+rather than a `p_round_id` on `select_rounds` — Postgres cannot add a parameter to
+an existing function via `CREATE OR REPLACE`, so every `stats_*` RPC would grow a
+second overload and PostgREST would have to guess between them. It reads the same
+three views as everything else, so a round's GIR % and up-and-down can never
+disagree with the all-time figures. Unlike the aggregate RPCs it accepts a round of
+any status, since an in-progress card can reasonably show its own numbers.
 
 ### 7.3 Attempts vs. observations
 
@@ -359,7 +369,23 @@ Spec §13 is emphatic that missing data must never read as zero. Every metric is
 { "value": 0.42, "numerator": 21, "denominator": 50, "observations": 50 }
 ```
 
-A `<StatTile>` renders `—` when `denominator = 0` and shows `n` beneath every figure. Proximity averages count only rows where `proximity_feet IS NOT NULL`, and that `observations` count is displayed — so a 42 ft average from 3 of 50 approaches is visibly weak evidence.
+A `<StatTile>` renders `—` when `denominator = 0`, which is the load-bearing half of
+this: a metric with nothing behind it never reads as `0%`.
+
+Tiles do **not** print an `n` line. They used to, under every figure, and on a screen
+carrying a dozen tiles it was noise that got skipped rather than read. Sample size now
+surfaces where it changes the reading:
+
+- **Distribution and cross-tab bars** carry their count — "6 of 26 approaches" — since
+  the count is the point of a breakdown row.
+- **Proximity** says so only when the average is partial: "from 9 of 26 approaches".
+  When every shot carried a distance there is nothing to warn about and the line is
+  omitted. This is the §7.3 weak-evidence signal, kept exactly where it earns its space.
+
+The matrix heat scale is anchored to a fixed share of all approaches, never to the
+largest cell, so a flat distribution renders flat. It is **not** gated on a minimum
+number of approaches: a single round never reaches 20, and the round breakdown is the
+view where the miss pattern is most worth reading.
 
 ### 7.4 Testing the metrics
 
@@ -376,7 +402,7 @@ A `<StatTile>` renders `—` when `denominator = 0` and shows `n` beneath every 
 | Driving tab | Driving |
 | Approach tab | Approach (matrix → MatrixCellShots) |
 | Scoring tab | Scoring |
-| Rounds tab | RoundsList → RoundDetail → ShotEdit |
+| Rounds tab | RoundsList → RoundDetail → ShotEdit, RoundDetail → RoundStats |
 | Round modal | CourseSearch → TeeSetSelect → RoundSetup → HoleTracker → RoundSummary |
 | Settings | Settings, ClubBag |
 
@@ -429,6 +455,7 @@ Each phase ends in something runnable. Phases 3–4 are the heart of the app; ev
 ### Phase 5 — Round history
 - RoundsList (date, course, tee, score, status)
 - RoundDetail — the §22 hole-by-hole layout, every shot editable through the Phase 4 panels
+- RoundStats — the per-round breakdown behind the RoundDetail header card (§10.1)
 - Delete round (cascades), edit round metadata
 - **Done when:** a mis-entered shot from a finished round can be corrected and the score updates.
 
@@ -463,8 +490,8 @@ Reference for Phase 6. All denominators exclude `QUICK`/`SKIPPED` holes except t
 | Good Drive % | `TEE` shots, `drive_quality = 'GOOD'` | `TEE` shots |
 | GIR Opportunity % | `TEE` shots, `gir_opportunity = true` | `TEE` shots |
 | Penalty % (driving) | `TEE` shots, `penalty_strokes > 0` | `TEE` shots |
-| GIR % | `ATTACK_GREEN`, `approach_result = 'GIR'` | `ATTACK_GREEN` shots |
-| GIR When Possible % | `ATTACK_GREEN`, `GIR` | `ATTACK_GREEN`, `gir_opportunity = true` |
+| GIR % | `ATTACK_GREEN`, `approach_result = 'GIR'` **and reached in regulation** | `ATTACK_GREEN` shots |
+| GIR When Possible % | `ATTACK_GREEN`, `is_gir` | `ATTACK_GREEN`, `gir_opportunity = true` |
 | Avg proximity | `SUM(proximity_feet)` | `ATTACK_GREEN` with non-null proximity |
 | Short / Long / Left / Right % | matching `approach_result` group | `ATTACK_GREEN` shots |
 | Decision Error % | `decision_error = true` | shots where the field applies (approach + short game) |
@@ -474,6 +501,68 @@ Reference for Phase 6. All denominators exclude `QUICK`/`SKIPPED` holes except t
 | 1-putt / 3-putt % | holes with 1 / ≥3 putts | `FULL` holes |
 | Make % by bucket | putts made in bucket | putts attempted in bucket |
 | Birdie/Par/Bogey/Double+ % | holes at that `to_par` | holes with a score |
+
+## 10.1 Per-round breakdown (`round_stats`)
+
+The Round Detail header card opens a full breakdown of that one round. Same
+derivations as §10, scoped to a single `round_id`, with the hole bases below.
+
+| Group | Shows |
+| --- | --- |
+| Header | Total score, to par (18-normalized alongside for a 9-hole round), putts and 3-putts |
+| Scoring | Eagle+/birdie/par/bogey/double+ — count **and** share, over holes with a score |
+| Driving | Playable count and %; the four drive qualities and the three directions, each as count and share of tee shots |
+| Approach | GIR %, GIR when playable, and the 3×3 matrix with per-cell counts and shares |
+| Short game | Shots by type (chip/pitch/bunker/flop/other), Up & Down %, holes needing 2+ shots around the green |
+| Putting | Total putts, 3-putt count and %, and putts missed from inside 5 ft |
+| Penalties | Penalty strokes and the holes they landed on |
+
+Three decisions worth stating:
+
+**Quality and direction are counted per shot, not per hole.** The `tee_quality`
+cross-tabs on the Driving tab take each hole's *first* tee shot, because they ask
+what the drive cost you on that hole. Here the question is "what did I hit today",
+so a re-tee after an OB is its own drive and both appear.
+
+**GIR when playable is a cousin of GIR When Possible, not the same metric.** The §8
+metric uses the approach's `gir_opportunity` flag, a judgement about the resulting
+position. This one keys off the drive instead, and counts every approach you had a
+fair chance at: the holes whose tee shot left you playable, **plus the par 3s** — a
+par 3 is the most straightforward chance at a green there is, and excluding it for
+want of a drive reads backwards. A hole with a tee shot whose `playable` was never
+recorded stays out, unobserved. (A tee shot recorded on a par 3 is judged by that
+shot like any other hole.)
+
+**Holes needing 2+ short-game shots counts holes, not shots**, over holes carrying
+shots. It is the companion to Up & Down %: a hole can fail an up-and-down with one
+poor chip and two putts, or with two chips, and those are different mistakes.
+
+**Short putts are reported as a miss count, not a make rate.** One missed
+three-footer is the thing you remember from a round; a 92% make rate hides it. The
+bucket is `UNDER_3` + `FT_3_5`.
+
+**To-par on a single round drops the decimal.** `+7`, not `+7.0` — a round's to-par
+is a whole number of strokes, and the decimal that the averaged figures carry reads
+as false precision here.
+
+**No per-club breakdown.** One round is too few shots per club for a club rate to
+mean anything; the Approach tab does that across enough rounds to be worth reading.
+
+**Green in regulation** means the ball is on the putting surface in `par - 2`
+**strokes** — not shots. Penalties count, so a drive into a hazard makes the
+approach the third stroke on a par 4 and disqualifies the green. Encoded once, as
+`is_gir` in `v_shots_enriched`:
+
+| Par | Regulation | Example that is *not* a GIR |
+| --- | --- | --- |
+| 3 | on in 1 | second approach finds the green |
+| 4 | on in 2 | drive → recovery → green (3 strokes) |
+| 5 | on in 3 | drive +1 penalty → lay-up → green (4 strokes) |
+
+The 3×3 matrix is deliberately **not** subject to this rule: it records where each
+approach finished, so its centre cell means "on the green" and is a superset of
+`is_gir`. The matrix describes dispersion; `is_gir` scores it. Any view showing both
+should expect the centre cell to read higher than GIR %.
 
 **9-hole normalization:** per-round metrics (putts/round, score) are shown both raw and 18-hole-normalized, with 9-hole rounds visibly tagged in trends. A 9-hole round is one round for "last 5 rounds" purposes.
 

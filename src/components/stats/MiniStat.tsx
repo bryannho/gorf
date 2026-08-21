@@ -2,7 +2,7 @@ import { StyleSheet, Text, View, type ViewStyle } from 'react-native';
 
 import { colors, spacing, typography } from '../../theme';
 import type { Metric } from '../../types/stats';
-import { hasValue, metricText, sampleText, type MetricFormat } from './statsDisplay';
+import { hasValue, metricText, type MetricFormat } from './statsDisplay';
 
 type MiniStatProps = {
   label: string;
@@ -17,8 +17,8 @@ type MiniStatProps = {
  * A compact figure for dense breakdowns (the per-club rows on Driving), where a full
  * `<StatTile>` would not fit five metrics across a phone.
  *
- * Same contract as the tile: `—` when nothing was observed, and the sample size is
- * printed for every single figure — a club with 3 drives must not look like the driver.
+ * Same contract as the tile: `—` when nothing was observed, and no sample line — the
+ * club card already prints its own attempt count in the header.
  */
 export function MiniStat({ label, metric, noun, pluralNoun, format = 'percent', style }: MiniStatProps) {
   const empty = !hasValue(metric);
@@ -28,9 +28,6 @@ export function MiniStat({ label, metric, noun, pluralNoun, format = 'percent', 
         {label}
       </Text>
       <Text style={[styles.value, empty && styles.valueEmpty]}>{metricText(metric, format)}</Text>
-      <Text style={styles.sample} numberOfLines={1}>
-        {sampleText(metric, noun, pluralNoun)}
-      </Text>
     </View>
   );
 }

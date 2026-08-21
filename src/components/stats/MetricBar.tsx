@@ -1,6 +1,6 @@
 import { BarRow } from '../BarRow';
 import type { Metric } from '../../types/stats';
-import { barFraction, metricText, sampleText, shareText } from './statsDisplay';
+import { barFraction, metricText, shareText } from './statsDisplay';
 
 type MetricBarProps = {
   label: string;
@@ -10,8 +10,8 @@ type MetricBarProps = {
   pluralNoun?: string;
   color?: string;
   /**
-   * `rate` (default) reads "n = 38 of 42 drives"; `share` reads "12 of 42 drives",
-   * which is what a distribution row actually wants to say.
+   * `share` reads "12 of 42 drives" — the count behind a distribution row, which is
+   * the point of one. `rate` prints no sample line at all.
    */
   sample?: 'rate' | 'share';
 };
@@ -33,11 +33,7 @@ export function MetricBar({
       label={label}
       fraction={barFraction(metric)}
       valueLabel={metricText(metric)}
-      sampleLabel={
-        sample === 'share'
-          ? shareText(metric, noun, pluralNoun)
-          : sampleText(metric, noun, pluralNoun)
-      }
+      sampleLabel={sample === 'share' ? shareText(metric, noun, pluralNoun) : undefined}
       color={color}
     />
   );

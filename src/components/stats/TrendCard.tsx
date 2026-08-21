@@ -5,15 +5,17 @@ import { Card } from '../Card';
 import { Sparkline, type SparkPoint } from '../Sparkline';
 import { colors, spacing, typography } from '../../theme';
 
-/** Tall enough to show a shape, short enough to sit above the fold with the tiles. */
-const CHART_HEIGHT = spacing.xxxl * 2;
+/**
+ * Tall enough to show a shape and carry value labels without them colliding with the
+ * line, short enough to sit above the fold with the tiles.
+ */
+const CHART_HEIGHT = spacing.xxxl * 2 + spacing.xl;
 
 type TrendCardProps = {
   points: SparkPoint[];
   emptyLabel: string;
   /** Dashed rule across the chart — par, for a to-par series. */
   reference?: number | null;
-  lowerIsBetter?: boolean;
   /** Oldest-round and newest-round captions under the line. */
   axisLeft?: string;
   axisRight?: string;
@@ -28,7 +30,6 @@ export function TrendCard({
   points,
   emptyLabel,
   reference = null,
-  lowerIsBetter = true,
   axisLeft,
   axisRight,
   note,
@@ -43,7 +44,6 @@ export function TrendCard({
             points={points}
             width={width}
             height={CHART_HEIGHT}
-            lowerIsBetter={lowerIsBetter}
             reference={reference}
             emptyLabel={emptyLabel}
           />

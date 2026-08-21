@@ -9,18 +9,15 @@ export {
   formatShare,
   isEmpty,
   proximitySampleLabel,
-  sampleLabel,
 } from './format';
 export {
   cellAccessibilityLabel,
   cellSampleLabel,
   cellStatus,
-  heatEnabled,
   heatLevel,
   HEAT_FULL_SHARE,
   HEAT_LEGEND,
   MATRIX_ROWS,
-  MIN_HEAT_ATTEMPTS,
   type CellStatus,
   type HeatLevel,
 } from './matrixHeat';

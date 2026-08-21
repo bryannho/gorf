@@ -772,6 +772,7 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      round_stats: { Args: { p_round_id: string }; Returns: Json }
       score_trend: {
         Args: {
           p_course_id?: string

@@ -12,9 +12,11 @@ import { Icon } from '../../components/Icon';
 import { NoConnectionBanner } from '../../components/NoConnectionBanner';
 import { Screen } from '../../components/Screen';
 import { SectionHeader } from '../../components/SectionHeader';
-import { Sparkline, type SparkPoint } from '../../components/Sparkline';
+import type { SparkPoint } from '../../components/Sparkline';
+import { TrendCard } from '../../components/stats/TrendCard';
 import { StatTile } from '../../components/StatTile';
 import { per18Text } from '../../components/stats/statsDisplay';
+import { proximitySampleLabel } from '../../components/approach';
 import { useActiveRound } from '../../hooks/useActiveRound';
 import { useFilters } from '../../hooks/useFilters';
 import { useNetwork } from '../../hooks/useNetwork';
@@ -22,6 +24,10 @@ import { useScoreTrend, useStatsOverview } from '../../hooks/useStats';
 import type { OverviewStackParamList, RootStackParamList } from '../../navigation/types';
 import { formatToPar, roundTotals } from '../../round/scoring';
 import { colors, spacing, typography } from '../../theme';
+
+function shortDate(iso: string): string {
+  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
 
 type OverviewNav = NativeStackNavigationProp<OverviewStackParamList, 'Overview'>;
 type RootNav = NativeStackNavigationProp<RootStackParamList>;
@@ -51,9 +57,15 @@ export function OverviewScreen() {
   const totals = round ? roundTotals(round, { onlyComplete: true }) : null;
   const data = stats.data;
 
-  const trendPoints: SparkPoint[] = (trend.data?.points ?? [])
-    .filter((p) => p.scoreTo18 !== null)
-    .map((p) => ({ value: p.scoreTo18 as number, partial: p.isNine }));
+  const trendRounds = (trend.data?.points ?? []).filter((p) => p.scoreTo18 !== null);
+  const trendPoints: SparkPoint[] = trendRounds.map((p) => ({
+    value: p.scoreTo18 as number,
+    partial: p.isNine,
+  }));
+
+  // Only labelled once the line actually exists — a single round is a dot, not a trend.
+  const oldestRound = trendRounds.length > 1 ? trendRounds[0] : undefined;
+  const newestRound = trendRounds.length > 1 ? trendRounds[trendRounds.length - 1] : undefined;
 
   const hasRounds = (data?.rounds ?? 0) > 0;
 
@@ -159,15 +171,15 @@ export function OverviewScreen() {
             <View style={styles.section}>
               <SectionHeader
                 title="Score trend"
-                subtitle="Scaled to 18 holes · hollow markers are 9-hole rounds"
+                subtitle="Scaled to 18 holes · oldest round on the left"
               />
-              <Card>
-                <Sparkline
-                  points={trendPoints}
-                  lowerIsBetter
-                  emptyLabel="Two rounds needed before a trend means anything"
-                />
-              </Card>
+              <TrendCard
+                points={trendPoints}
+                emptyLabel="Two rounds needed before a trend means anything"
+                axisLeft={oldestRound ? shortDate(oldestRound.playedAt) : undefined}
+                axisRight={newestRound ? shortDate(newestRound.playedAt) : undefined}
+                note="Hollow markers are 9-hole rounds, doubled to compare with 18."
+              />
             </View>
 
             <View style={styles.section}>
@@ -180,7 +192,7 @@ export function OverviewScreen() {
                   emphasis
                 />
                 <StatTile
-                  label="Good drive"
+                  label="Good"
                   metric={data?.driving.goodDrivePct ?? null}
                   detail={per18Text(data?.driving.goodDrivePer18)}
                 />
@@ -208,7 +220,16 @@ export function OverviewScreen() {
                 />
               </View>
               <View style={styles.tiles}>
-                <StatTile label="Proximity" metric={data?.approach.avgProximity ?? null} format="feet" />
+                <StatTile
+                  label="Proximity"
+                  metric={data?.approach.avgProximity ?? null}
+                  format="feet"
+                  // Only speaks up when the average is drawn from part of the set —
+                  // an average from 9 of 26 approaches is much weaker than from 26.
+                  sampleLabel={
+                    data ? proximitySampleLabel(data.approach.avgProximity) : null
+                  }
+                />
                 <StatTile label="Decision err" metric={data?.approach.decisionErrorPct ?? null} />
                 <StatTile label="Execution err" metric={data?.approach.executionErrorPct ?? null} />
               </View>
@@ -218,7 +239,14 @@ export function OverviewScreen() {
               <SectionHeader title="Short game" />
               <View style={styles.tiles}>
                 <StatTile label="Up & down" metric={data?.shortGame.upDownPct ?? null} emphasis />
-                <StatTile label="Proximity" metric={data?.shortGame.avgProximity ?? null} format="feet" />
+                <StatTile
+                  label="Proximity"
+                  metric={data?.shortGame.avgProximity ?? null}
+                  format="feet"
+                  sampleLabel={
+                    data ? proximitySampleLabel(data.shortGame.avgProximity, 'shots') : null
+                  }
+                />
               </View>
             </View>
 

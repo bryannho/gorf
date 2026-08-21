@@ -17,7 +17,7 @@ export type MetricLike = {
   attempts?: number;
 };
 
-export type StatFormat = 'percent' | 'number' | 'decimal1' | 'feet' | 'toPar';
+export type StatFormat = 'percent' | 'number' | 'decimal1' | 'feet' | 'toPar' | 'toParWhole';
 
 type StatTileProps = {
   label: string;
@@ -29,8 +29,8 @@ type StatTileProps = {
    * Omitted entirely when null, so a tile with nothing extra to say stays quiet.
    */
   detail?: string | null;
-  /** Overrides the default "n = <denominator>" line. */
-  sampleLabel?: string;
+  /** Optional line under the value — a second fact, not a sample size. */
+  sampleLabel?: string | null;
   onPress?: () => void;
   emphasis?: boolean;
   style?: ViewStyle;
@@ -47,6 +47,13 @@ function formatValue(value: number, format: StatFormat): string {
     case 'toPar':
       if (value === 0) return 'E';
       return value > 0 ? `+${value.toFixed(1)}` : value.toFixed(1);
+    // A single round's to-par is a whole number of strokes; the decimal `toPar`
+    // carries is there for averages across rounds, and reads as false precision here.
+    case 'toParWhole': {
+      const strokes = Math.round(value);
+      if (strokes === 0) return 'E';
+      return strokes > 0 ? `+${strokes}` : `${strokes}`;
+    }
     case 'number':
     default:
       return `${Math.round(value * 10) / 10}`;
@@ -70,20 +77,10 @@ export function StatTile({
   const hasData = !!metric && metric.denominator > 0 && metric.value !== null;
   const display = hasData ? formatValue(metric.value as number, format) : '—';
 
-  // The honest sample line compares what was *observed* against the full relevant
-  // population. For an average, `denominator === observations` by construction, so
-  // comparing those two would always read "n = 13" and quietly lose the 15 attempts
-  // it was drawn from — which is exactly the weak-evidence signal §7.3 asks for.
-  const population = metric?.attempts ?? metric?.denominator ?? 0;
-  const sample = sampleLabel
-    ? sampleLabel
-    : !metric
-      ? 'no data'
-      : population === 0
-        ? 'not enough data'
-        : metric.observations < population
-          ? `n = ${metric.observations} of ${population}`
-          : `n = ${population}`;
+  // No sample line unless a caller asks for one. These tiles used to print
+  // "n = 26" under every figure; it was noise on every screen that shows a dozen
+  // of them, and the `—` above already carries the "nothing measured" signal.
+  const sample = sampleLabel ?? null;
 
   const body = (
     <View style={[styles.tile, emphasis && styles.emphasis, style]}>
@@ -94,7 +91,7 @@ export function StatTile({
         {display}
       </Text>
       {detail ? <Text style={styles.detail}>{detail}</Text> : null}
-      <Text style={styles.sample}>{sample}</Text>
+      {sample ? <Text style={styles.sample}>{sample}</Text> : null}
     </View>
   );
 
@@ -104,7 +101,7 @@ export function StatTile({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${label}: ${display}${detail ? `, ${detail}` : ''}, ${sample}`}
+      accessibilityLabel={[label + ': ' + display, detail, sample].filter(Boolean).join(', ')}
       style={({ pressed }) => [styles.pressWrap, style, pressed && styles.pressed]}
     >
       {body}
@@ -112,10 +109,21 @@ export function StatTile({
   );
 }
 
+/**
+ * Tiles in a row are equal width, not content-width.
+ *
+ * `flexGrow: 1` alone sizes each tile to its text first and only then shares the
+ * slack, so one long label made its card visibly wider than its neighbour for no
+ * reason. A zero basis makes the split even; the label wraps to two lines instead of
+ * stealing width. `minWidth` is the escape hatch — when a row holds too many tiles to
+ * stay legible at an even split, they wrap to the next line rather than compress.
+ */
 const styles = StyleSheet.create({
-  pressWrap: { flexGrow: 1 },
+  pressWrap: { flexGrow: 1, flexBasis: 0, minWidth: 80 },
   tile: {
     flexGrow: 1,
+    flexBasis: 0,
+    minWidth: 80,
     gap: spacing.xxs,
     padding: spacing.md,
     borderRadius: radii.md,

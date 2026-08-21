@@ -26,24 +26,16 @@ export function formatFeet(metric: Metric): string {
 }
 
 /**
- * The line under a rate: `n = 14`, or `n = 12 of 14` when some rows didn't carry the
- * data, or `not enough data` when none did.
+ * Proximity is the metric most often left blank, so a partial average says so:
+ * "from 3 of 50 approaches" reads as the weak evidence it is (§7.3).
+ *
+ * Returns null when every approach carried a distance — there is nothing to warn
+ * about then, and a bare count under a figure is noise.
  */
-export function sampleLabel(metric: Metric): string {
-  if (metric.denominator === 0) return 'not enough data';
-  if (metric.observations < metric.denominator) {
-    return `n = ${metric.observations} of ${metric.denominator}`;
-  }
-  return `n = ${metric.denominator}`;
-}
-
-/**
- * Proximity is the metric most often left blank, so it says so in words: "from 3 of
- * 50 approaches" reads as the weak evidence it is (implementation_plan §7.3).
- */
-export function proximitySampleLabel(metric: Metric, noun = 'approaches'): string {
+export function proximitySampleLabel(metric: Metric, noun = 'approaches'): string | null {
   if (metric.attempts === 0) return `no ${noun} yet`;
   if (metric.observations === 0) return `no proximity on ${metric.attempts} ${noun}`;
+  if (metric.observations >= metric.attempts) return null;
   return `from ${metric.observations} of ${metric.attempts} ${noun}`;
 }
 

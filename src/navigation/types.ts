@@ -31,6 +31,7 @@ export type ScoringStackParamList = {
 export type RoundsStackParamList = {
   RoundsList: undefined;
   RoundDetail: { roundId: string };
+  RoundStats: { roundId: string };
   ShotEdit: { roundId: string; holeNumber: number; shotId: string };
 };
 

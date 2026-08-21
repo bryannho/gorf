@@ -39,10 +39,17 @@ function roundShotRates(holes: RoundDetailHole[]): { girPct: number | null; play
 
   for (const hole of holes) {
     if (hole.trackingMode !== 'FULL') continue;
+
+    // Strokes played through each shot, so a green can be scored against
+    // regulation. Mirrors `is_gir` in v_shots_enriched — par - 2 STROKES, which
+    // means penalties count: a drive into a hazard makes the approach the third.
+    let strokes = 0;
     for (const shot of hole.shots) {
+      strokes += 1 + shot.penaltyStrokes;
+
       if (shot.purpose === 'ATTACK_GREEN') {
         approaches += 1;
-        if (shot.approachResult === 'GIR') girs += 1;
+        if (shot.approachResult === 'GIR' && strokes <= hole.par - 2) girs += 1;
       } else if (shot.purpose === 'TEE') {
         tees += 1;
         // `playable` is nullable — a drive logged without it is not a miss.
@@ -137,7 +144,10 @@ export function RoundDetailScreen({ navigation, route }: Props) {
   return (
     <Screen padded={false}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Card style={styles.header}>
+        <Card
+          style={styles.header}
+          onPress={() => navigation.navigate('RoundStats', { roundId })}
+        >
           <View style={styles.headerRow}>
             <View style={styles.headerText}>
               <Text style={styles.date}>
@@ -164,6 +174,7 @@ export function RoundDetailScreen({ navigation, route }: Props) {
             <Stat label="Playable" value={percentText(rates.playablePct)} />
             <Stat label="Status" value={round.status === 'COMPLETED' ? 'Complete' : 'In progress'} />
           </View>
+          <Text style={styles.breakdownCta}>Full breakdown →</Text>
         </Card>
 
         <ErrorText message={error} />
@@ -248,6 +259,7 @@ const styles = StyleSheet.create({
   score: { ...typography.display, color: colors.text },
   toPar: { ...typography.caption, color: colors.textSecondary },
   headerStats: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.lg, rowGap: spacing.md },
+  breakdownCta: { ...typography.captionStrong, color: colors.primary, marginTop: spacing.md },
   stat: { gap: spacing.xxs },
   statValue: { ...typography.subheading, color: colors.text },
   statLabel: { ...typography.label, color: colors.textMuted, textTransform: 'uppercase' },

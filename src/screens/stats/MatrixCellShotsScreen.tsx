@@ -165,10 +165,12 @@ function Header({
         </Text>
         {proximity ? (
           <Text style={styles.proximity}>
-            {`Average proximity ${formatFeet(proximity)} · ${proximitySampleLabel(
-              proximity,
-              'shots in this cell',
-            )}`}
+            {[
+              `Average proximity ${formatFeet(proximity)}`,
+              proximitySampleLabel(proximity, 'shots in this cell'),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
           </Text>
         ) : null}
       </Card>

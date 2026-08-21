@@ -12,6 +12,7 @@ import type {
   DriveDirection,
   DriveQuality,
   PuttBucket,
+  ShortGameType,
 } from './domain';
 
 // --- the metric object (§7.3) -----------------------------------------------
@@ -286,6 +287,75 @@ export type StatsScoring = {
   drivingPenaltyPer18: Rate18;
   makePctByBucket: { bucket: PuttBucket; attempts: number; makePct: Metric }[];
   doublePlusByDriveQuality: { quality: DriveQuality; holes: number; doublePlusPct: Metric }[];
+};
+
+// --- round_stats (§22) -------------------------------------------------------
+
+/** A breakdown row: the raw count and the same figure as a share. */
+export type CountedShare<K extends string, V extends string> = {
+  count: number;
+  metric: Metric;
+} & Record<K, V>;
+
+/**
+ * One round's own numbers, for the breakdown behind the Round Detail header.
+ *
+ * Every figure here is derived by the same SQL as the aggregate tabs, so a round
+ * can never disagree with the all-time view about what a GIR or an up-and-down is.
+ */
+export type RoundStats = {
+  round: {
+    roundId: string;
+    courseName: string | null;
+    teeSetName: string | null;
+    playedAt: string | null;
+    holeCount: number | null;
+    holesScored: number;
+    /** Holes carrying shots — a quick-scored hole has a score but no breakdown. */
+    trackedHoles: number;
+    totalScore: number | null;
+    toPar: number | null;
+    scoreTo18: number | null;
+  };
+  scoring: {
+    distribution: CountedShare<'bucket', ScoreBucket>[];
+  };
+  driving: {
+    teeShots: number;
+    playable: { count: number; metric: Metric };
+    quality: CountedShare<'quality', DriveQuality>[];
+    direction: CountedShare<'direction', DriveDirection>[];
+  };
+  approach: {
+    attempts: number;
+    girPct: Metric;
+    /**
+     * GIR across the approaches you had a fair chance at: the par 3s, plus the holes
+     * whose drive left you playable. Cousin of `girWhenPossiblePct`, but keyed off
+     * the drive rather than the approach's own `gir_opportunity` flag.
+     */
+    girWhenPlayablePct: Metric;
+    matrix: ApproachMatrix;
+  };
+  shortGame: {
+    attempts: number;
+    byType: CountedShare<'type', ShortGameType>[];
+    upDownPct: Metric;
+    /** Holes that needed two or more shots around the green. */
+    multiShotHoles: { count: number; metric: Metric };
+  };
+  putting: {
+    totalPutts: number;
+    threePutts: number;
+    threePuttPct: Metric;
+    /** Putts from inside 5 ft — the ones you are supposed to hole. */
+    shortPutts: { attempts: number; missed: number; missPct: Metric };
+  };
+  penalties: {
+    strokes: number;
+    holes: number;
+    metric: Metric;
+  };
 };
 
 // --- approach_matrix / approach_by_club / matrix_cell_shots (§9) -------------

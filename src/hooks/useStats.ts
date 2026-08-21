@@ -14,6 +14,7 @@ import {
   fetchApproachByClub,
   fetchApproachMatrix,
   fetchMatrixCellShots,
+  fetchRoundStats,
   fetchScoreTrend,
   fetchStatsApproach,
   fetchStatsDriving,
@@ -34,6 +35,7 @@ import {
   type StatsFilters,
   type StatsOverview,
   type StatsScoring,
+  type RoundStats,
 } from '../types/stats';
 
 export type StatsQuery<T> = {
@@ -192,6 +194,18 @@ export function useApproachByClub(filters: StatsFilters): StatsQuery<ApproachByC
 
 export function useScoreTrend(filters: StatsFilters): StatsQuery<ScoreTrend> {
   return useStats('score_trend', filters, fetchScoreTrend);
+}
+
+/**
+ * One round's own breakdown (spec §22).
+ *
+ * Keyed by round id rather than a filter set: this is the one analytics call that
+ * names a round instead of describing a window, so `invalidateStats()` after an
+ * edit drops it along with everything else.
+ */
+export function useRoundStats(roundId: string): StatsQuery<RoundStats> {
+  const fetcher = useCallback(() => fetchRoundStats(roundId), [roundId]);
+  return useStatsQuery('round_stats', roundId, fetcher);
 }
 
 /**

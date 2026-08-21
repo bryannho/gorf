@@ -10,7 +10,7 @@ import {
   hasValue,
   metricText,
   percentPoints,
-  sampleText,
+  shareText,
 } from './statsDisplay';
 
 export type CrossTabRow = {
@@ -80,7 +80,9 @@ export function CrossTabCard({ rows, measureLabel, noun, pluralNoun }: CrossTabC
         const width: `${number}%` =
           fraction === null ? '0%' : `${Math.max(0, Math.min(1, fraction)) * 100}%`;
         const value = metricText(row.metric);
-        const sample = sampleText(row.metric, noun, pluralNoun);
+        // The count, not an "n =" line: a cross-tab is a comparison, and a group's
+        // size is what tells you whether its bar is worth believing.
+        const sample = shareText(row.metric, noun, pluralNoun);
 
         return (
           <View

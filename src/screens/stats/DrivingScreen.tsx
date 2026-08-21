@@ -14,7 +14,6 @@ import {
   DRIVE_DIRECTION_COLORS,
   DRIVE_QUALITY_COLORS,
   countText,
-  sampleText,
 } from '../../components/stats/statsDisplay';
 import { useFilters } from '../../hooks/useFilters';
 import { useStatsDriving } from '../../hooks/useStats';
@@ -78,30 +77,25 @@ export function DrivingScreen() {
                 <StatTile
                   label="Playable"
                   metric={data.headline.playablePct}
-                  sampleLabel={sampleText(data.headline.playablePct, DRIVE)}
                   emphasis
                 />
                 <StatTile
-                  label="Good drive"
+                  label="Good"
                   metric={data.headline.goodDrivePct}
-                  sampleLabel={sampleText(data.headline.goodDrivePct, DRIVE)}
                 />
               </View>
               <View style={styles.tiles}>
                 <StatTile
                   label="Fairway"
                   metric={data.headline.fairwayPct}
-                  sampleLabel={sampleText(data.headline.fairwayPct, DRIVE)}
                 />
                 <StatTile
                   label="GIR opportunity"
                   metric={data.headline.girOpportunityPct}
-                  sampleLabel={sampleText(data.headline.girOpportunityPct, DRIVE)}
                 />
                 <StatTile
                   label="Penalty"
                   metric={data.headline.penaltyPct}
-                  sampleLabel={sampleText(data.headline.penaltyPct, DRIVE)}
                 />
               </View>
               <Text style={styles.footnote}>
@@ -231,6 +225,8 @@ const styles = StyleSheet.create({
   },
   clubName: { ...typography.subheading, color: colors.text, flex: 1 },
   clubAttempts: { ...typography.caption, color: colors.textSecondary },
-  clubStats: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
-  clubStat: { flexGrow: 1, flexBasis: '28%' },
+  // A fixed three-column grid. These used to grow to fill their row, which left the
+  // final row's two stats stretched wide and floating under the gaps above them.
+  clubStats: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.sm, rowGap: spacing.md },
+  clubStat: { flexGrow: 0, flexShrink: 0, flexBasis: '31%' },
 });

@@ -15,7 +15,6 @@ import {
   SCORE_BUCKET_COLORS,
   countText,
   per18Text,
-  sampleText,
 } from '../../components/stats/statsDisplay';
 import { useFilters } from '../../hooks/useFilters';
 import { useScoreTrend, useStatsScoring } from '../../hooks/useStats';
@@ -106,20 +105,17 @@ export function ScoringScreen() {
                   label="Avg score"
                   metric={data.avgScore}
                   format="decimal1"
-                  sampleLabel={sampleText(data.avgScore, ROUND)}
                   emphasis
                 />
                 <StatTile
                   label="Avg score (18)"
                   metric={data.avgScorePer18}
                   format="decimal1"
-                  sampleLabel={sampleText(data.avgScorePer18, ROUND)}
                 />
                 <StatTile
                   label="Avg to par"
                   metric={data.avgToPar}
                   format="toPar"
-                  sampleLabel={sampleText(data.avgToPar, ROUND)}
                 />
               </View>
               <View style={styles.tiles}>
@@ -127,19 +123,16 @@ export function ScoringScreen() {
                   label="Birdie"
                   metric={data.birdiePct}
                   detail={per18Text(data.birdiePer18)}
-                  sampleLabel={sampleText(data.birdiePct, HOLE)}
                 />
                 <StatTile
                   label="Par"
                   metric={data.parPct}
                   detail={per18Text(data.parPer18)}
-                  sampleLabel={sampleText(data.parPct, HOLE)}
                 />
                 <StatTile
                   label="Bogey"
                   metric={data.bogeyPct}
                   detail={per18Text(data.bogeyPer18)}
-                  sampleLabel={sampleText(data.bogeyPct, HOLE)}
                 />
               </View>
               <View style={styles.tiles}>
@@ -147,13 +140,11 @@ export function ScoringScreen() {
                   label="Double+"
                   metric={data.doublePlusPct}
                   detail={per18Text(data.doublePlusPer18)}
-                  sampleLabel={sampleText(data.doublePlusPct, HOLE)}
                 />
                 <StatTile
                   label="3-putt"
                   metric={data.threePuttPct}
                   detail={per18Text(data.threePuttPer18)}
-                  sampleLabel={sampleText(data.threePuttPct, HOLE)}
                 />
               </View>
               <View style={styles.tiles}>
@@ -161,13 +152,11 @@ export function ScoringScreen() {
                   label="Holes with a penalty"
                   metric={data.penaltyHolePct}
                   detail={per18Text(data.penaltyHolePer18)}
-                  sampleLabel={sampleText(data.penaltyHolePct, HOLE)}
                 />
                 <StatTile
                   label="Drives with a penalty"
                   metric={data.drivingPenaltyPct}
                   detail={per18Text(data.drivingPenaltyPer18)}
-                  sampleLabel={sampleText(data.drivingPenaltyPct, 'drive')}
                 />
               </View>
               <Text style={styles.footnote}>
@@ -187,7 +176,6 @@ export function ScoringScreen() {
                 points={trendPoints}
                 emptyLabel={trendEmptyLabel}
                 reference={0}
-                lowerIsBetter
                 axisLeft={oldestRound ? shortDate(oldestRound.playedAt) : undefined}
                 axisRight={newestRound ? shortDate(newestRound.playedAt) : undefined}
                 note={
@@ -232,17 +220,14 @@ export function ScoringScreen() {
                   label="Putts / round"
                   metric={data.puttsPerRound}
                   format="decimal1"
-                  sampleLabel={sampleText(data.puttsPerRound, ROUND)}
                 />
                 <StatTile
                   label="1-putt"
                   metric={data.onePuttPct}
-                  sampleLabel={sampleText(data.onePuttPct, HOLE)}
                 />
                 <StatTile
                   label="Up & down"
                   metric={data.upDownPct}
-                  sampleLabel={sampleText(data.upDownPct, 'opportunity', 'opportunities')}
                 />
               </View>
               <Card>
