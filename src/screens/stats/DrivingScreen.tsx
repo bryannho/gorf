@@ -15,6 +15,7 @@ import {
   DRIVE_QUALITY_COLORS,
   countText,
 } from '../../components/stats/statsDisplay';
+import { compareBinder } from '../../components/stats/compareTile';
 import { useFilters } from '../../hooks/useFilters';
 import { useStatsDriving } from '../../hooks/useStats';
 import { colors, spacing, typography } from '../../theme';
@@ -35,15 +36,22 @@ const DRIVE = 'drive';
  * golfer never recorded reads as `—`, never as 0% (spec §13).
  */
 export function DrivingScreen() {
-  const { filters, isFiltered } = useFilters();
+  const { filters, isFiltered, compareFilters, compareLabel } = useFilters();
   const driving = useStatsDriving(filters);
+  // The §24 baseline window. Disabled — and therefore free — until a comparison is on.
+  const baseline = useStatsDriving(compareFilters ?? filters, compareFilters !== null);
+  // Guarded on `compareFilters`, not on the hook: with no comparison the baseline
+  // query shares the primary's cache key, so its `data` is the primary's own numbers.
+  const vs = compareBinder(compareLabel, compareFilters === null ? null : baseline.data);
   const { refetch } = driving;
+  const { refetch: refetchBaseline } = baseline;
 
   // A round synced or corrected elsewhere in the app changes every number here.
   useFocusEffect(
     useCallback(() => {
       void refetch();
-    }, [refetch]),
+      void refetchBaseline();
+    }, [refetch, refetchBaseline]),
   );
 
   return (
@@ -57,6 +65,7 @@ export function DrivingScreen() {
           : 'Track a round with tee shots and your driving numbers appear here.'
       }
       loadingLabel="Loading your driving numbers…"
+      onRefresh={() => void refetchBaseline()}
     >
       {(data) => {
         const opportunityRows: CrossTabRow[] = data.girOpportunityByQuality.map((row) => ({
@@ -78,30 +87,31 @@ export function DrivingScreen() {
                   label="Playable"
                   metric={data.headline.playablePct}
                   emphasis
+                  {...vs((c) => c.headline.playablePct)}
                 />
                 <StatTile
                   label="Good"
                   metric={data.headline.goodDrivePct}
+                  {...vs((c) => c.headline.goodDrivePct)}
                 />
               </View>
               <View style={styles.tiles}>
                 <StatTile
                   label="Fairway"
                   metric={data.headline.fairwayPct}
+                  {...vs((c) => c.headline.fairwayPct)}
                 />
                 <StatTile
                   label="GIR opportunity"
                   metric={data.headline.girOpportunityPct}
+                  {...vs((c) => c.headline.girOpportunityPct)}
                 />
                 <StatTile
                   label="Penalty"
                   metric={data.headline.penaltyPct}
+                  {...vs((c) => c.headline.penaltyPct, 'lower')}
                 />
               </View>
-              <Text style={styles.footnote}>
-                Fairway % counts par 4s and 5s only. Where a figure reads —, that detail
-                wasn&apos;t recorded on those drives.
-              </Text>
             </View>
 
             <View style={styles.section}>
@@ -214,7 +224,6 @@ export function DrivingScreen() {
 const styles = StyleSheet.create({
   section: { paddingHorizontal: spacing.lg, paddingTop: spacing.xl },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.sm },
-  footnote: { ...typography.caption, color: colors.textMuted, marginTop: spacing.xs },
   note: { ...typography.body, color: colors.textSecondary },
   clubCard: { marginBottom: spacing.sm, gap: spacing.md },
   clubHeader: {

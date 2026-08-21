@@ -22,6 +22,7 @@ import { SectionHeader } from '../../components/SectionHeader';
 import { StatTile } from '../../components/StatTile';
 import { ClubBreakdownSection } from '../../components/stats/ClubBreakdownSection';
 import { countText } from '../../components/stats/statsDisplay';
+import { compareBinder, type TileComparison } from '../../components/stats/compareTile';
 import { useFilters } from '../../hooks/useFilters';
 import { useApproachByClub, useApproachMatrix, useStatsApproach } from '../../hooks/useStats';
 import type { ApproachStackParamList } from '../../navigation/types';
@@ -44,9 +45,14 @@ type ApproachNav = NativeStackNavigationProp<ApproachStackParamList, 'Approach'>
  */
 export function ApproachScreen() {
   const navigation = useNavigation<ApproachNav>();
-  const { filters, isFiltered } = useFilters();
+  const { filters, isFiltered, compareFilters, compareLabel } = useFilters();
 
   const approach = useStatsApproach(filters);
+  // The §24 baseline window. Disabled — and therefore free — until a comparison is on.
+  const baseline = useStatsApproach(compareFilters ?? filters, compareFilters !== null);
+  // Guarded on `compareFilters`, not on the hook: with no comparison the baseline
+  // query shares the primary's cache key, so its `data` is the primary's own numbers.
+  const vs = compareBinder(compareLabel, compareFilters === null ? null : baseline.data);
   const matrix = useApproachMatrix(filters);
   const byClub = useApproachByClub(filters);
 
@@ -60,9 +66,10 @@ export function ApproachScreen() {
   const refetchApproach = approach.refetch;
   const refetchMatrix = matrix.refetch;
   const refetchByClub = byClub.refetch;
+  const refetchBaseline = baseline.refetch;
   const retry = useCallback(() => {
-    void Promise.all([refetchApproach(), refetchMatrix(), refetchByClub()]);
-  }, [refetchApproach, refetchMatrix, refetchByClub]);
+    void Promise.all([refetchApproach(), refetchMatrix(), refetchByClub(), refetchBaseline()]);
+  }, [refetchApproach, refetchMatrix, refetchByClub, refetchBaseline]);
 
   function openCell(cell: ApproachResult) {
     setSelectedCell(cell);
@@ -122,7 +129,7 @@ export function ApproachScreen() {
           </View>
         ) : null}
 
-        {stats ? <Headline stats={stats} /> : null}
+        {stats ? <Headline stats={stats} vs={vs} /> : null}
 
         <View>
           <SectionHeader
@@ -208,17 +215,28 @@ export function ApproachScreen() {
   );
 }
 
+type HeadlineCompare = (
+  select: (data: StatsApproach) => StatsApproach['headline'][keyof StatsApproach['headline']],
+  betterWhen?: 'higher' | 'lower',
+) => TileComparison;
+
 /** §20 headline metrics. The two GIR rates sit together, by spec. */
-function Headline({ stats }: { stats: StatsApproach }) {
+function Headline({ stats, vs }: { stats: StatsApproach; vs: HeadlineCompare }) {
   return (
     <View style={styles.headline}>
       <View style={styles.tileRow}>
-        <StatTile label="GIR %" metric={stats.headline.girPct} style={styles.tile} />
+        <StatTile
+          label="GIR %"
+          metric={stats.headline.girPct}
+          style={styles.tile}
+          {...vs((c) => c.headline.girPct)}
+        />
         <StatTile
           label="GIR when possible"
           metric={stats.headline.girWhenPossiblePct}
           emphasis
           style={styles.tile}
+          {...vs((c) => c.headline.girWhenPossiblePct)}
         />
       </View>
 
@@ -227,22 +245,23 @@ function Headline({ stats }: { stats: StatsApproach }) {
         metric={stats.headline.avgProximity}
         format="feet"
         sampleLabel={proximitySampleLabel(stats.headline.avgProximity)}
+        {...vs((c) => c.headline.avgProximity, 'lower')}
       />
 
       <View style={styles.tileRow}>
-        <StatTile label="Decision error" metric={stats.headline.decisionErrorPct} style={styles.tile} />
+        <StatTile
+          label="Decision error"
+          metric={stats.headline.decisionErrorPct}
+          style={styles.tile}
+          {...vs((c) => c.headline.decisionErrorPct, 'lower')}
+        />
         <StatTile
           label="Execution error"
           metric={stats.headline.executionErrorPct}
           style={styles.tile}
+          {...vs((c) => c.headline.executionErrorPct, 'lower')}
         />
       </View>
-
-      <Text style={styles.footnote}>
-        {`Error rates count approach and short-game shots together. Approaches only: ${formatShare(
-          stats.approachOnly.decisionErrorPct,
-        )} decision · ${formatShare(stats.approachOnly.executionErrorPct)} execution.`}
-      </Text>
     </View>
   );
 }
@@ -279,5 +298,4 @@ const styles = StyleSheet.create({
   headline: { gap: spacing.md },
   tileRow: { flexDirection: 'row', gap: spacing.md },
   tile: { flexBasis: 0 },
-  footnote: { ...typography.caption, color: colors.textMuted },
 });

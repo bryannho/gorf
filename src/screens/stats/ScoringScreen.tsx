@@ -6,6 +6,7 @@ import { Card } from '../../components/Card';
 import { SectionHeader } from '../../components/SectionHeader';
 import { StatTile } from '../../components/StatTile';
 import type { SparkPoint } from '../../components/Sparkline';
+import { compareBinder } from '../../components/stats/compareTile';
 import { CrossTabCard, type CrossTabRow } from '../../components/stats/CrossTabCard';
 import { MetricBar } from '../../components/stats/MetricBar';
 import { StatsScaffold } from '../../components/stats/StatsScaffold';
@@ -37,18 +38,27 @@ function shortDate(iso: string): string {
  * Sample sizes are attached to every figure, and an unobserved metric reads `—`.
  */
 export function ScoringScreen() {
-  const { filters, isFiltered } = useFilters();
+  const { filters, isFiltered, compareFilters, compareLabel } = useFilters();
   const scoring = useStatsScoring(filters);
   const trend = useScoreTrend(filters);
+  // The baseline window. Costs nothing while no comparison is on — the hook is
+  // disabled, and the filter set it would use doesn't exist yet.
+  const baseline = useStatsScoring(compareFilters ?? filters, compareFilters !== null);
   const { refetch } = scoring;
   const { refetch: refetchTrend } = trend;
+  const { refetch: refetchBaseline } = baseline;
 
   useFocusEffect(
     useCallback(() => {
       void refetch();
       void refetchTrend();
-    }, [refetch, refetchTrend]),
+      void refetchBaseline();
+    }, [refetch, refetchTrend, refetchBaseline]),
   );
+
+  // Guarded on `compareFilters`, not on the hook: with no comparison the baseline
+  // query shares the primary's cache key, so its `data` is the primary's own numbers.
+  const vs = compareBinder(compareLabel, compareFilters === null ? null : baseline.data);
 
   // A 9-hole round is scaled to 18 so it is comparable, and marked hollow so the
   // extrapolation is never mistaken for a great round (§10).
@@ -80,7 +90,10 @@ export function ScoringScreen() {
           : 'Finish a round and your scoring numbers appear here.'
       }
       loadingLabel="Loading your scoring numbers…"
-      onRefresh={() => void refetchTrend()}
+      onRefresh={() => {
+        void refetchTrend();
+        void refetchBaseline();
+      }}
     >
       {(data) => {
         const doubleRows: CrossTabRow[] = data.doublePlusByDriveQuality.map((row) => ({
@@ -106,16 +119,19 @@ export function ScoringScreen() {
                   metric={data.avgScore}
                   format="decimal1"
                   emphasis
+                  {...vs((c) => c.avgScore, 'lower')}
                 />
                 <StatTile
                   label="Avg score (18)"
                   metric={data.avgScorePer18}
                   format="decimal1"
+                  {...vs((c) => c.avgScorePer18, 'lower')}
                 />
                 <StatTile
                   label="Avg to par"
                   metric={data.avgToPar}
                   format="toPar"
+                  {...vs((c) => c.avgToPar, 'lower')}
                 />
               </View>
               <View style={styles.tiles}>
@@ -123,28 +139,25 @@ export function ScoringScreen() {
                   label="Birdie"
                   metric={data.birdiePct}
                   detail={per18Text(data.birdiePer18)}
+                  {...vs((c) => c.birdiePct)}
                 />
                 <StatTile
                   label="Par"
                   metric={data.parPct}
                   detail={per18Text(data.parPer18)}
+                  {...vs((c) => c.parPct)}
                 />
                 <StatTile
                   label="Bogey"
                   metric={data.bogeyPct}
                   detail={per18Text(data.bogeyPer18)}
+                  {...vs((c) => c.bogeyPct, 'lower')}
                 />
-              </View>
-              <View style={styles.tiles}>
                 <StatTile
                   label="Double+"
                   metric={data.doublePlusPct}
                   detail={per18Text(data.doublePlusPer18)}
-                />
-                <StatTile
-                  label="3-putt"
-                  metric={data.threePuttPct}
-                  detail={per18Text(data.threePuttPer18)}
+                  {...vs((c) => c.doublePlusPct, 'lower')}
                 />
               </View>
               <View style={styles.tiles}>
@@ -152,19 +165,15 @@ export function ScoringScreen() {
                   label="Holes with a penalty"
                   metric={data.penaltyHolePct}
                   detail={per18Text(data.penaltyHolePer18)}
+                  {...vs((c) => c.penaltyHolePct, 'lower')}
                 />
                 <StatTile
                   label="Drives with a penalty"
                   metric={data.drivingPenaltyPct}
                   detail={per18Text(data.drivingPenaltyPer18)}
+                  {...vs((c) => c.drivingPenaltyPct, 'lower')}
                 />
               </View>
-              <Text style={styles.footnote}>
-                Two readings of penalty: the share of tracked holes that cost you a penalty
-                stroke, and the share of tee shots that did. Where a figure reads —, that
-                detail wasn&apos;t recorded. Every &ldquo;per 18&rdquo; is an average count over
-                18 holes played, so 9-hole rounds are comparable.
-              </Text>
             </View>
 
             <View style={styles.section}>
@@ -178,11 +187,6 @@ export function ScoringScreen() {
                 reference={0}
                 axisLeft={oldestRound ? shortDate(oldestRound.playedAt) : undefined}
                 axisRight={newestRound ? shortDate(newestRound.playedAt) : undefined}
-                note={
-                  trendRounds.length > 1
-                    ? `${countText(trendRounds.length, ROUND)} plotted. Hollow markers are 9-hole rounds, doubled to compare with 18. The dashed line is par.`
-                    : undefined
-                }
               />
             </View>
 
@@ -215,19 +219,44 @@ export function ScoringScreen() {
                 title="Putting & short game"
                 subtitle="Where the strokes at the end of the hole go"
               />
+              {/* The two counting metrics first — they share a base (every hole with a
+                  putt count) — then the two rates, which sit on FULL holes only. Grouped
+                  that way so the row you are reading is the row that shares a denominator. */}
               <View style={styles.tiles}>
                 <StatTile
                   label="Putts / round"
                   metric={data.puttsPerRound}
                   format="decimal1"
+                  {...vs((c) => c.puttsPerRound, 'lower')}
                 />
+                <StatTile
+                  label="Putts / hole"
+                  metric={data.puttsPerHole}
+                  format="decimal1"
+                  {...vs((c) => c.puttsPerHole, 'lower')}
+                />
+              </View>
+              <View style={styles.tiles}>
                 <StatTile
                   label="1-putt"
                   metric={data.onePuttPct}
+                  {...vs((c) => c.onePuttPct)}
                 />
+                <StatTile
+                  label="3-putt"
+                  metric={data.threePuttPct}
+                  detail={per18Text(data.threePuttPer18)}
+                  {...vs((c) => c.threePuttPct, 'lower')}
+                />
+              </View>
+              {/* The short-game half of the section, on its own row so it reads as
+                  the separate question it is — and emphasised to match Overview. */}
+              <View style={styles.tiles}>
                 <StatTile
                   label="Up & down"
                   metric={data.upDownPct}
+                  emphasis
+                  {...vs((c) => c.upDownPct)}
                 />
               </View>
               <Card>
@@ -252,6 +281,5 @@ export function ScoringScreen() {
 const styles = StyleSheet.create({
   section: { paddingHorizontal: spacing.lg, paddingTop: spacing.xl },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.sm },
-  footnote: { ...typography.caption, color: colors.textMuted, marginTop: spacing.xs },
   cardTitle: { ...typography.label, color: colors.textSecondary, textTransform: 'uppercase' },
 });

@@ -168,20 +168,26 @@ export function useStats<T>(
   return useStatsQuery(rpc, key, bound, enabled);
 }
 
-export function useStatsOverview(filters: StatsFilters): StatsQuery<StatsOverview> {
-  return useStats('stats_overview', filters, fetchStatsOverview);
+/**
+ * The four tab hooks all take an optional `enabled`, which is what makes the §24
+ * window comparison cheap: a tab calls its hook twice — once for the window on
+ * screen, once for the baseline — and the second call costs nothing at all while
+ * no comparison is switched on.
+ */
+export function useStatsOverview(filters: StatsFilters, enabled = true): StatsQuery<StatsOverview> {
+  return useStats('stats_overview', filters, fetchStatsOverview, enabled);
 }
 
-export function useStatsDriving(filters: StatsFilters): StatsQuery<StatsDriving> {
-  return useStats('stats_driving', filters, fetchStatsDriving);
+export function useStatsDriving(filters: StatsFilters, enabled = true): StatsQuery<StatsDriving> {
+  return useStats('stats_driving', filters, fetchStatsDriving, enabled);
 }
 
-export function useStatsApproach(filters: StatsFilters): StatsQuery<StatsApproach> {
-  return useStats('stats_approach', filters, fetchStatsApproach);
+export function useStatsApproach(filters: StatsFilters, enabled = true): StatsQuery<StatsApproach> {
+  return useStats('stats_approach', filters, fetchStatsApproach, enabled);
 }
 
-export function useStatsScoring(filters: StatsFilters): StatsQuery<StatsScoring> {
-  return useStats('stats_scoring', filters, fetchStatsScoring);
+export function useStatsScoring(filters: StatsFilters, enabled = true): StatsQuery<StatsScoring> {
+  return useStats('stats_scoring', filters, fetchStatsScoring, enabled);
 }
 
 export function useApproachMatrix(filters: StatsFilters): StatsQuery<ApproachMatrix> {

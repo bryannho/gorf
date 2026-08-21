@@ -17,8 +17,18 @@ type TeeOption = { id: string; name: string };
  * reads from `FilterContext`, so a filter set on one tab is still set on the next.
  */
 export function FilterBar() {
-  const { state, setWindow, setCourse, setTeeSet, reset, isFiltered } = useFilters();
+  const {
+    state,
+    setWindow,
+    setCompareWindow,
+    setCourse,
+    setTeeSet,
+    reset,
+    isFiltered,
+    compareOptions,
+  } = useFilters();
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
   const [courses, setCourses] = useState<CourseOption[]>([]);
   const [teeSets, setTeeSets] = useState<TeeOption[]>([]);
 
@@ -63,6 +73,11 @@ export function FilterBar() {
     return teeSets.find((t) => t.id === state.teeSetId)?.name ?? 'Tees';
   }, [state.teeSetId, teeSets]);
 
+  const compareChipLabel =
+    state.compareWindow === null
+      ? 'Compare'
+      : `vs ${TIME_WINDOW_LABELS[state.compareWindow]}`;
+
   return (
     <View style={styles.wrap}>
       <ScrollView
@@ -86,6 +101,27 @@ export function FilterBar() {
             </Pressable>
           );
         })}
+
+        {/* Sits with the window chips, not after the course filters: it changes
+            which window you are reading, so it belongs to that group — and putting
+            it last buried it off the end of a row that already overflows. */}
+        <Pressable
+          onPress={() => setCompareOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel={
+            state.compareWindow === null
+              ? 'Compare against another window'
+              : `Comparing against ${TIME_WINDOW_LABELS[state.compareWindow]}`
+          }
+          style={[styles.chip, state.compareWindow !== null && styles.chipSelected]}
+        >
+          <Text
+            style={[styles.chipText, state.compareWindow !== null && styles.chipTextSelected]}
+            numberOfLines={1}
+          >
+            {compareChipLabel}
+          </Text>
+        </Pressable>
 
         <View style={styles.divider} />
 
@@ -174,6 +210,46 @@ export function FilterBar() {
           <Button title="Done" onPress={() => setPickerOpen(false)} fullWidth />
         </View>
       </Modal>
+
+      <Modal
+        visible={compareOpen}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setCompareOpen(false)}
+      >
+        <View style={styles.sheet}>
+          <Text style={styles.sheetTitle}>Compare against</Text>
+          <Text style={styles.sheetNote}>
+            Every figure gains the change between {TIME_WINDOW_LABELS[state.window].toLowerCase()}{' '}
+            and the window you pick. A wider baseline contains the narrower one, so it reads as
+            recent form against your longer record rather than as two separate stretches. Course
+            and tee filters apply to both sides.
+          </Text>
+          <ScrollView style={styles.sheetList}>
+            <SheetRow
+              label="No comparison"
+              selected={state.compareWindow === null}
+              onPress={() => {
+                setCompareWindow(null);
+                setCompareOpen(false);
+              }}
+            />
+            {compareOptions.map((window) => (
+              <SheetRow
+                key={window}
+                label={TIME_WINDOW_LABELS[window]}
+                selected={state.compareWindow === window}
+                onPress={() => {
+                  setCompareWindow(window);
+                  setCompareOpen(false);
+                }}
+              />
+            ))}
+          </ScrollView>
+
+          <Button title="Done" onPress={() => setCompareOpen(false)} fullWidth />
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -226,6 +302,7 @@ const styles = StyleSheet.create({
   clearText: { ...typography.captionStrong, color: colors.danger },
   sheet: { flex: 1, padding: spacing.lg, gap: spacing.md, backgroundColor: colors.background },
   sheetTitle: { ...typography.label, color: colors.textSecondary, textTransform: 'uppercase' },
+  sheetNote: { ...typography.caption, color: colors.textMuted },
   sheetList: { flexGrow: 0, maxHeight: 260 },
   sheetRow: {
     flexDirection: 'row',

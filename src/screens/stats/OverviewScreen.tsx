@@ -15,6 +15,7 @@ import { SectionHeader } from '../../components/SectionHeader';
 import type { SparkPoint } from '../../components/Sparkline';
 import { TrendCard } from '../../components/stats/TrendCard';
 import { StatTile } from '../../components/StatTile';
+import { compareBinder } from '../../components/stats/compareTile';
 import { per18Text } from '../../components/stats/statsDisplay';
 import { proximitySampleLabel } from '../../components/approach';
 import { useActiveRound } from '../../hooks/useActiveRound';
@@ -38,20 +39,27 @@ export function OverviewScreen() {
   const rootNavigation = useNavigation<RootNav>();
   const { round, hydrating, failedHoles, retryFailedSyncs } = useActiveRound();
   const { isOnline } = useNetwork();
-  const { filters } = useFilters();
+  const { filters, compareFilters, compareLabel } = useFilters();
 
   const stats = useStatsOverview(filters);
   const trend = useScoreTrend(filters);
+  // The §24 baseline window. Disabled — and therefore free — until a comparison is on.
+  const baseline = useStatsOverview(compareFilters ?? filters, compareFilters !== null);
 
   // Numbers change whenever a round syncs or is edited elsewhere in the app.
   useFocusEffect(
     useCallback(() => {
       void stats.refetch();
       void trend.refetch();
+      void baseline.refetch();
       // Refetching is keyed on the filter set; the hooks are stable per filter.
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [filters]),
+    }, [filters, compareFilters]),
   );
+
+  // Guarded on `compareFilters`, not on the hook: with no comparison the baseline
+  // query shares the primary's cache key, so its `data` is the primary's own numbers.
+  const vs = compareBinder(compareLabel, compareFilters === null ? null : baseline.data);
 
   // Same rule as the tracker header: a hole in progress is not a score yet.
   const totals = round ? roundTotals(round, { onlyComplete: true }) : null;
@@ -79,6 +87,7 @@ export function OverviewScreen() {
             onRefresh={() => {
               void stats.refetch();
               void trend.refetch();
+              void baseline.refetch();
             }}
             tintColor={colors.primary}
           />
@@ -157,14 +166,37 @@ export function OverviewScreen() {
                 subtitle={`${data?.rounds} ${data?.rounds === 1 ? 'round' : 'rounds'} · ${data?.holesScored} holes`}
               />
               <View style={styles.tiles}>
-                <StatTile label="Avg score (18)" metric={data?.scoring.avgScorePer18 ?? null} format="decimal1" emphasis />
-                <StatTile label="Avg to par" metric={data?.scoring.avgToPar ?? null} format="toPar" />
+                <StatTile
+                  label="Avg score (18)"
+                  metric={data?.scoring.avgScorePer18 ?? null}
+                  format="decimal1"
+                  emphasis
+                  {...vs((c) => c.scoring.avgScorePer18, 'lower')}
+                />
+                <StatTile
+                  label="Avg to par"
+                  metric={data?.scoring.avgToPar ?? null}
+                  format="toPar"
+                  {...vs((c) => c.scoring.avgToPar, 'lower')}
+                />
               </View>
               <View style={styles.tiles}>
-                <StatTile label="Birdie" metric={data?.scoring.birdiePct ?? null} />
-                <StatTile label="Par" metric={data?.scoring.parPct ?? null} />
-                <StatTile label="Bogey" metric={data?.scoring.bogeyPct ?? null} />
-                <StatTile label="Double+" metric={data?.scoring.doublePlusPct ?? null} />
+                <StatTile
+                  label="Birdie"
+                  metric={data?.scoring.birdiePct ?? null}
+                  {...vs((c) => c.scoring.birdiePct)}
+                />
+                <StatTile label="Par" metric={data?.scoring.parPct ?? null} {...vs((c) => c.scoring.parPct)} />
+                <StatTile
+                  label="Bogey"
+                  metric={data?.scoring.bogeyPct ?? null}
+                  {...vs((c) => c.scoring.bogeyPct, 'lower')}
+                />
+                <StatTile
+                  label="Double+"
+                  metric={data?.scoring.doublePlusPct ?? null}
+                  {...vs((c) => c.scoring.doublePlusPct, 'lower')}
+                />
               </View>
             </View>
 
@@ -178,7 +210,6 @@ export function OverviewScreen() {
                 emptyLabel="Two rounds needed before a trend means anything"
                 axisLeft={oldestRound ? shortDate(oldestRound.playedAt) : undefined}
                 axisRight={newestRound ? shortDate(newestRound.playedAt) : undefined}
-                note="Hollow markers are 9-hole rounds, doubled to compare with 18."
               />
             </View>
 
@@ -190,18 +221,25 @@ export function OverviewScreen() {
                   metric={data?.driving.playablePct ?? null}
                   detail={per18Text(data?.driving.playablePer18)}
                   emphasis
+                  {...vs((c) => c.driving.playablePct)}
                 />
                 <StatTile
                   label="Good"
                   metric={data?.driving.goodDrivePct ?? null}
                   detail={per18Text(data?.driving.goodDrivePer18)}
+                  {...vs((c) => c.driving.goodDrivePct)}
                 />
                 <StatTile
                   label="Fairway"
                   metric={data?.driving.fairwayPct ?? null}
                   detail={per18Text(data?.driving.fairwayPer18)}
+                  {...vs((c) => c.driving.fairwayPct)}
                 />
-                <StatTile label="Penalty" metric={data?.driving.penaltyPct ?? null} />
+                <StatTile
+                  label="Penalty"
+                  metric={data?.driving.penaltyPct ?? null}
+                  {...vs((c) => c.driving.penaltyPct, 'lower')}
+                />
               </View>
             </View>
 
@@ -212,11 +250,13 @@ export function OverviewScreen() {
                   label="GIR"
                   metric={data?.approach.girPct ?? null}
                   detail={per18Text(data?.approach.girPer18)}
+                  {...vs((c) => c.approach.girPct)}
                 />
                 <StatTile
                   label="GIR when possible"
                   metric={data?.approach.girWhenPossiblePct ?? null}
                   emphasis
+                  {...vs((c) => c.approach.girWhenPossiblePct)}
                 />
               </View>
               <View style={styles.tiles}>
@@ -229,16 +269,30 @@ export function OverviewScreen() {
                   sampleLabel={
                     data ? proximitySampleLabel(data.approach.avgProximity) : null
                   }
+                  {...vs((c) => c.approach.avgProximity, 'lower')}
                 />
-                <StatTile label="Decision err" metric={data?.approach.decisionErrorPct ?? null} />
-                <StatTile label="Execution err" metric={data?.approach.executionErrorPct ?? null} />
+                <StatTile
+                  label="Decision err"
+                  metric={data?.approach.decisionErrorPct ?? null}
+                  {...vs((c) => c.approach.decisionErrorPct, 'lower')}
+                />
+                <StatTile
+                  label="Execution err"
+                  metric={data?.approach.executionErrorPct ?? null}
+                  {...vs((c) => c.approach.executionErrorPct, 'lower')}
+                />
               </View>
             </View>
 
             <View style={styles.section}>
               <SectionHeader title="Short game" />
               <View style={styles.tiles}>
-                <StatTile label="Up & down" metric={data?.shortGame.upDownPct ?? null} emphasis />
+                <StatTile
+                  label="Up & down"
+                  metric={data?.shortGame.upDownPct ?? null}
+                  emphasis
+                  {...vs((c) => c.shortGame.upDownPct)}
+                />
                 <StatTile
                   label="Proximity"
                   metric={data?.shortGame.avgProximity ?? null}
@@ -246,6 +300,7 @@ export function OverviewScreen() {
                   sampleLabel={
                     data ? proximitySampleLabel(data.shortGame.avgProximity, 'shots') : null
                   }
+                  {...vs((c) => c.shortGame.avgProximity, 'lower')}
                 />
               </View>
             </View>
@@ -253,16 +308,24 @@ export function OverviewScreen() {
             <View style={styles.section}>
               <SectionHeader title="Putting" />
               <View style={styles.tiles}>
-                <StatTile label="Putts / 18" metric={data?.putting.puttsPerRound18 ?? null} format="decimal1" emphasis />
+                <StatTile
+                  label="Putts / 18"
+                  metric={data?.putting.puttsPerRound18 ?? null}
+                  format="decimal1"
+                  emphasis
+                  {...vs((c) => c.putting.puttsPerRound18, 'lower')}
+                />
                 <StatTile
                   label="1-putt"
                   metric={data?.putting.onePuttPct ?? null}
                   detail={per18Text(data?.putting.onePuttPer18)}
+                  {...vs((c) => c.putting.onePuttPct)}
                 />
                 <StatTile
                   label="3-putt"
                   metric={data?.putting.threePuttPct ?? null}
                   detail={per18Text(data?.putting.threePuttPer18)}
+                  {...vs((c) => c.putting.threePuttPct, 'lower')}
                 />
               </View>
             </View>
