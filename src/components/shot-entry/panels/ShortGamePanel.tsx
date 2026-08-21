@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import type { ShotInput } from '../../../round/shotDefaults';
@@ -11,6 +11,7 @@ import {
   type ShortGameType,
 } from '../../../types/domain';
 import { ClubPicker } from '../ClubPicker';
+import { shortGameClubOrder } from '../clubOrder';
 import { Disclosure } from '../Disclosure';
 import { OptionRow, type Option } from '../OptionRow';
 import { ProximityField } from '../ProximityField';
@@ -33,6 +34,10 @@ const TYPE_OPTIONS: Option<ShortGameType>[] = SHORT_GAME_TYPES.map((value) => ({
 /**
  * Type + club commits. Up & Down is *derived* from the shot sequence in SQL (§7.1),
  * never entered here — which is why this panel has no "did you get up and down?" row.
+ *
+ * The club row runs in reverse bag order here, and only here: the wedges you use for
+ * nearly every shot in this panel are the last chips in the canonical order, and
+ * scrolling to reach them cost a tap the §5 budget doesn't have.
  */
 export function ShortGamePanel({ bag, shot, onCommit }: ShortGamePanelProps) {
   const [club, setClub] = useState<Club | null>(shot?.club ?? null);
@@ -41,6 +46,7 @@ export function ShortGamePanel({ bag, shot, onCommit }: ShortGamePanelProps) {
   const [decisionError, setDecisionError] = useState(shot?.decisionError ?? false);
   const [executionError, setExecutionError] = useState(shot?.executionError ?? false);
   const [draftPenalty, setDraftPenalty] = useState(shot?.penaltyStrokes ?? 0);
+  const clubs = useMemo(() => shortGameClubOrder(bag), [bag]);
 
   // The penalty is also a chip on <ShotFlagsBar>. While editing, the stored shot is
   // the truth — otherwise toggling it up there would be undone by the next tap here.
@@ -87,7 +93,7 @@ export function ShortGamePanel({ bag, shot, onCommit }: ShortGamePanelProps) {
       />
 
       <ClubPicker
-        clubs={bag}
+        clubs={clubs}
         value={club}
         onChange={(next) => {
           setClub(next);

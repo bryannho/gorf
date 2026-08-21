@@ -1,6 +1,7 @@
 /** Shot-entry primitives (§6.2). Check here before writing another picker or chip. */
 export { BucketPicker } from './BucketPicker';
 export { ClubPicker } from './ClubPicker';
+export { shortGameClubOrder } from './clubOrder';
 export { Disclosure } from './Disclosure';
 export { EntryPanel } from './EntryPanel';
 export { Matrix3x3 } from './Matrix3x3';
