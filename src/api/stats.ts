@@ -196,6 +196,7 @@ type ScoringRow = {
   one_putt_pct: MetricRow;
   three_putt_pct: MetricRow;
   putts_per_round: MetricRow;
+  putts_per_hole: MetricRow;
   up_down_pct: MetricRow;
   birdie_per_18: Rate18Row;
   par_per_18: Rate18Row;
@@ -337,7 +338,27 @@ function narrow<T>(data: unknown, rpc: string): T {
   return data as T;
 }
 
-function toMetric(row: MetricRow): Metric {
+/** A metric with nothing behind it. Renders as `—`, never as 0% (§7.3). */
+const NO_METRIC: Metric = {
+  value: null,
+  numerator: 0,
+  denominator: 0,
+  observations: 0,
+  attempts: 0,
+};
+
+/**
+ * A missing key is treated as an unobserved metric, not as an error.
+ *
+ * The app and the database deploy independently: a TestFlight build reaching a
+ * project that is one migration behind will ask for a figure the RPC does not
+ * compute yet. Throwing there takes down a whole tab over one tile — which is
+ * exactly what a client-side crash on `putts_per_hole` did. Degrading to `—`
+ * costs the golfer one figure instead of the screen, and it is the same reading
+ * §7.3 already gives anything with no observations behind it.
+ */
+function toMetric(row: MetricRow | null | undefined): Metric {
+  if (!row) return NO_METRIC;
   return {
     // Never coerce a null value to 0 — that is the whole point of §7.3.
     value: row.value === null ? null : Number(row.value),
@@ -348,7 +369,9 @@ function toMetric(row: MetricRow): Metric {
   };
 }
 
-function toRate18(row: Rate18Row): Rate18 {
+/** Same tolerance as `toMetric`, for the same reason. */
+function toRate18(row: Rate18Row | null | undefined): Rate18 {
+  if (!row) return { value: null, count: 0, holes: 0 };
   return {
     // Same rule as toMetric: a null rate stays null, it never becomes 0.
     value: row.value === null ? null : Number(row.value),
@@ -581,6 +604,7 @@ export async function fetchStatsScoring(filters: StatsFilters = {}): Promise<Sta
     onePuttPct: toMetric(row.one_putt_pct),
     threePuttPct: toMetric(row.three_putt_pct),
     puttsPerRound: toMetric(row.putts_per_round),
+    puttsPerHole: toMetric(row.putts_per_hole),
     upDownPct: toMetric(row.up_down_pct),
     birdiePer18: toRate18(row.birdie_per_18),
     parPer18: toRate18(row.par_per_18),

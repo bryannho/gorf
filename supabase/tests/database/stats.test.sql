@@ -669,6 +669,19 @@ select is(pg_temp.g('overview_r1', '{putting,putts_per_round_18,numerator}'),
           to_jsonb(round(28::numeric * 18 / 17, 4)),
           'Putts/round normalized to 18 holes = 28 × 18/17');
 
+-- Putts/hole sits on the SAME base as putts/round — every hole carrying a putt
+-- count, so the QUICK hole 16 is in and the SKIPPED hole 17 is out. That base is
+-- 17 holes, one more than the 16 FULL holes the 1-putt and 3-putt rates use, and
+-- the pair below is what stops the two bases being quietly swapped.
+select pg_temp.mis('scoring_r1', '{putts_per_hole}', 28, 17,
+                   'Putts/hole = 28 putts over the 17 holes with a putt count');
+select is(pg_temp.g('scoring_r1', '{putts_per_hole,numerator}'),
+          pg_temp.g('scoring_r1', '{putts_per_round,numerator}'),
+          'Putts/hole and putts/round count the same putts');
+select is(pg_temp.g('scoring_r1', '{putts_per_hole,denominator}'),
+          to_jsonb(17::numeric),
+          'Putts/hole is NOT on the 16 FULL-hole base the 3-putt rate uses');
+
 -- Hole 15 was holed with a chip: 0 putts is neither a 1-putt nor a 3-putt.
 select is(pg_temp.pick('scoring_r1','{make_pct_by_bucket}','bucket','UNDER_3')  -> 'make_pct',
           public.stat_metric(7, 7, 7, 7),  'Make % under 3 ft = 7/7');

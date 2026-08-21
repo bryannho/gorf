@@ -276,6 +276,12 @@ export type StatsScoring = {
   onePuttPct: Metric;
   threePuttPct: Metric;
   puttsPerRound: Metric;
+  /**
+   * Putts over every hole that carries a putt count — the same base as
+   * `puttsPerRound`, quick-scored holes included, so the two can never disagree.
+   * Deliberately *not* the FULL-holes-only base the 1-putt and 3-putt rates use.
+   */
+  puttsPerHole: Metric;
   upDownPct: Metric;
   birdiePer18: Rate18;
   parPer18: Rate18;
