@@ -34,7 +34,10 @@
       "expo-font"
     ],
     "extra": {
-      "eas": {}
-    }
+      "eas": {
+        "projectId": "bc5b7bfb-c96c-467c-b497-54b9de6c5170"
+      }
+    },
+    "owner": "bryannho"
   }
 }
