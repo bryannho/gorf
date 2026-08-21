@@ -14,7 +14,7 @@ import { describeError } from '../../lib/errors';
 type Props = NativeStackScreenProps<AuthStackParamList, 'Login'>;
 
 export function LoginScreen({ navigation }: Props) {
-  const { signIn } = useAuth();
+  const { signIn, linkError, clearLinkError } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -26,6 +26,7 @@ export function LoginScreen({ navigation }: Props) {
     if (!canSubmit) return;
     setBusy(true);
     setError(null);
+    clearLinkError();
     try {
       await signIn(email, password);
     } catch (e) {
@@ -68,7 +69,7 @@ export function LoginScreen({ navigation }: Props) {
             onSubmitEditing={onSubmit}
             returnKeyType="go"
           />
-          <ErrorText message={error} />
+          <ErrorText message={error ?? linkError} />
           <Button title="Sign in" onPress={onSubmit} disabled={!canSubmit} loading={busy} fullWidth />
 
           <Pressable onPress={() => navigation.navigate('ForgotPassword')} hitSlop={spacing.sm}>

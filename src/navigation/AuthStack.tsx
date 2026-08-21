@@ -8,9 +8,14 @@ import type { AuthStackParamList } from './types';
 
 const Stack = createNativeStackNavigator<AuthStackParamList>();
 
-export function AuthStack() {
+type AuthStackProps = {
+  /** Recovery links open straight on ResetPassword rather than Login. */
+  initialRoute?: keyof AuthStackParamList;
+};
+
+export function AuthStack({ initialRoute = 'Login' }: AuthStackProps) {
   return (
-    <Stack.Navigator screenOptions={{ headerShown: false }}>
+    <Stack.Navigator initialRouteName={initialRoute} screenOptions={{ headerShown: false }}>
       <Stack.Screen name="Login" component={LoginScreen} />
       <Stack.Screen name="SignUp" component={SignUpScreen} />
       <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />

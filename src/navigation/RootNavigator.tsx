@@ -24,14 +24,17 @@ const authLinking: LinkingOptions<AuthStackParamList> = {
 };
 
 export function RootNavigator() {
-  const { session, initializing } = useAuth();
+  const { session, passwordRecovery, initializing } = useAuth();
 
   if (initializing) return <LoadingView />;
 
-  if (!session) {
+  // A password-reset link produces a real session, so `session` alone would drop
+  // the golfer into the app and make the reset screen unreachable. Recovery stays
+  // in the auth stack until the new password is saved.
+  if (!session || passwordRecovery) {
     return (
       <NavigationContainer linking={authLinking}>
-        <AuthStack />
+        <AuthStack initialRoute={passwordRecovery ? 'ResetPassword' : 'Login'} />
       </NavigationContainer>
     );
   }

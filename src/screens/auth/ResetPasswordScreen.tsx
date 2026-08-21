@@ -16,10 +16,14 @@ type Props = NativeStackScreenProps<AuthStackParamList, 'ResetPassword'>;
 const MIN_PASSWORD = 6;
 
 /**
- * Reached from the `gorf://reset-password` deep link, by which point Supabase has
- * already exchanged the code for a recovery session.
+ * Reached from the `gorf://reset-password` deep link. `AuthContext` exchanges that
+ * link's code for a session before this renders — nothing else does, since the
+ * client runs PKCE with `detectSessionInUrl: false`.
+ *
+ * The session is real, so saving the password drops the recovery flag and the
+ * navigator opens the app; there is no second sign-in to do.
  */
-export function ResetPasswordScreen({ navigation }: Props) {
+export function ResetPasswordScreen(_props: Props) {
   const { updatePassword } = useAuth();
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -30,8 +34,9 @@ export function ResetPasswordScreen({ navigation }: Props) {
     setBusy(true);
     setError(null);
     try {
+      // Clearing the recovery flag is what swaps the navigator over to the app,
+      // so there is nothing to navigate to here.
       await updatePassword(password);
-      navigation.navigate('Login');
     } catch (e) {
       setError(describeError(e));
     } finally {
