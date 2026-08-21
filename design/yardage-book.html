@@ -1,0 +1,1202 @@
+<title>Yardage Book</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<style>
+/* ─────────────────────────────────────────────────────────────
+   PAGE CHROME — theme-aware studio ground. Quiet on purpose:
+   the mockups are the content.
+   ───────────────────────────────────────────────────────────── */
+:root{
+  --pg-bg:#F2F4F1; --pg-panel:#FFFFFF; --pg-ink:#141C18; --pg-ink2:#4A574F;
+  --pg-ink3:#7C887F; --pg-rule:#D7DED6; --pg-accent:#17694A;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --pg-bg:#0D1310; --pg-panel:#151D19; --pg-ink:#E9EEE9; --pg-ink2:#A9B5AC;
+    --pg-ink3:#78857B; --pg-rule:#26302A; --pg-accent:#5FC495;
+  }
+}
+:root[data-theme="dark"]{
+  --pg-bg:#0D1310; --pg-panel:#151D19; --pg-ink:#E9EEE9; --pg-ink2:#A9B5AC;
+  --pg-ink3:#78857B; --pg-rule:#26302A; --pg-accent:#5FC495;
+}
+
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--pg-bg); color:var(--pg-ink);
+  font-family:'Instrument Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:1280px;margin:0 auto;padding:56px 24px 96px}
+
+.eyebrow{
+  font-family:'IBM Plex Mono',ui-monospace,monospace; font-size:11px; font-weight:500;
+  letter-spacing:.16em; text-transform:uppercase; color:var(--pg-ink3);
+}
+h1{
+  font-family:'Big Shoulders Display',sans-serif; font-weight:800;
+  font-size:clamp(52px,9vw,104px); line-height:.86; letter-spacing:-.01em;
+  margin:.18em 0 .16em; text-transform:uppercase;
+}
+h2{
+  font-family:'Big Shoulders Display',sans-serif; font-weight:700;
+  font-size:clamp(30px,4.4vw,46px); line-height:.95; text-transform:uppercase;
+  letter-spacing:.005em; margin:0;
+}
+.lede{font-size:17px;line-height:1.6;color:var(--pg-ink2);max-width:64ch;margin:0}
+.note{font-size:14px;line-height:1.65;color:var(--pg-ink2);max-width:70ch}
+
+.sec{margin-top:72px}
+.sechead{
+  display:flex;align-items:baseline;gap:18px;
+  border-top:2px solid var(--pg-ink); padding-top:14px; margin-bottom:26px;
+}
+.sechead .grow{flex:1;height:1px}
+.sechead .aside{font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:.12em;
+  text-transform:uppercase;color:var(--pg-ink3);text-align:right}
+
+/* ── phone rail ───────────────────────────────────────────── */
+.rail{
+  display:grid; grid-auto-flow:column; grid-auto-columns:390px;
+  gap:34px; overflow-x:auto; padding:6px 2px 22px; scroll-snap-type:x proximity;
+}
+.rail.wrapgrid{grid-auto-flow:row;grid-template-columns:repeat(auto-fit,390px);justify-content:start}
+.rail:focus-visible{outline:2px solid var(--pg-accent);outline-offset:4px;border-radius:4px}
+.slot{scroll-snap-align:start}
+.slot > .cap{
+  font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--pg-ink3);margin:0 0 10px 4px;
+}
+.slot > .cap b{color:var(--pg-ink);font-weight:600}
+
+/* ─────────────────────────────────────────────────────────────
+   APP TOKENS — the product palette. Fixed: this is a sunlit,
+   outdoor, light-ground app, so it does not follow the viewer.
+   ───────────────────────────────────────────────────────────── */
+.phone{
+  --paper:#ECEFEA;      /* dew-gray ground, cool — not cream   */
+  --paper2:#E2E7E1;     /* recessed / alternating              */
+  --card:#FFFFFF;
+  --ink:#14211C;        /* the board                            */
+  --ink2:#3D4B44;
+  --ink3:#74827A;
+  --rule:#CBD4CB;
+  --rule2:#A9B5AB;
+  --onink:#F0F4EE;
+  --onink2:#93A69B;
+
+  /* OUTCOME RAMP — where the ball ended up. Good→Disaster. */
+  --fairway:#17694A;  --fairway-t:#D4E7DC;  --fairway-lite:#3FA87C;
+  --rough:#6E8140;    --rough-t:#E1E6CF;    --rough-lite:#93A94E;  --rough-ink:#55672E;
+  --sand:#C0871F;     --sand-t:#F2E4C4;     --sand-lite:#CE9A33;   --sand-ink:#8B6011;
+  --hazard:#A93B2B;   --hazard-t:#F2D8D3;   --hazard-lite:#C6604D;
+
+  width:390px; height:844px; border-radius:46px; overflow:hidden; position:relative;
+  background:var(--paper); color:var(--ink);
+  border:9px solid #1B1B1B;
+  box-shadow:0 22px 54px rgba(8,20,14,.30), 0 2px 6px rgba(8,20,14,.18);
+  display:flex; flex-direction:column;
+}
+.phone *{box-sizing:border-box}
+
+/* app type roles */
+.phone .num{font-family:'Big Shoulders Display',sans-serif;font-weight:700;
+  line-height:.82;letter-spacing:.004em;font-variant-numeric:tabular-nums}
+.phone .mono{font-family:'IBM Plex Mono',monospace;font-variant-numeric:tabular-nums}
+.phone .lab{font-family:'IBM Plex Mono',monospace;font-size:9.5px;font-weight:500;
+  letter-spacing:.13em;text-transform:uppercase;color:var(--ink3)}
+
+/* status bar */
+.sb{height:52px;display:flex;align-items:center;justify-content:space-between;
+  padding:16px 26px 0;flex:0 0 auto}
+.sb .t{font-family:'Instrument Sans',system-ui,sans-serif;font-weight:600;font-size:15px;letter-spacing:.01em}
+.sb .r{display:flex;gap:5px;align-items:center;opacity:.85}
+.sb .bar{width:3px;background:currentColor;border-radius:1px}
+.sb .batt{width:23px;height:11px;border:1.4px solid currentColor;border-radius:3px;position:relative;opacity:.75}
+.sb .batt::after{content:'';position:absolute;inset:1.6px;background:currentColor;border-radius:1px}
+
+.screen{flex:1;overflow:hidden;display:flex;flex-direction:column}
+.scroll{flex:1;overflow:hidden;padding:0 18px}
+
+/* ── eyebrow rule: header + rule + sample, ONE line ────────── */
+.erow{display:flex;align-items:center;gap:10px;margin:20px 0 9px}
+.erow .k{font-family:'IBM Plex Mono',monospace;font-size:10px;font-weight:600;
+  letter-spacing:.15em;text-transform:uppercase;color:var(--ink)}
+.erow .line{flex:1;height:1px;background:var(--rule)}
+.erow .n{font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:.08em;
+  text-transform:uppercase;color:var(--ink3)}
+
+/* ── the board: inked leaderboard panel ───────────────────── */
+.board{background:var(--ink);color:var(--onink);border-radius:16px;padding:15px 16px 14px;position:relative;overflow:hidden}
+.board .lab{color:var(--onink2)}
+.board .hero{display:flex;align-items:flex-end;gap:16px}
+.board .hero .big{font-family:'Big Shoulders Display','Arial Narrow',sans-serif;font-weight:800;font-size:74px;
+  line-height:.78;letter-spacing:-.005em;font-variant-numeric:tabular-nums}
+.board .sub{display:flex;flex-direction:column;gap:2px;padding-bottom:4px}
+.board .sub .v{font-family:'Big Shoulders Display','Arial Narrow',sans-serif;font-weight:700;font-size:34px;line-height:.8}
+
+/* ── ruled stat grid — no cards, no shadows ───────────────── */
+.grid{display:grid;border-top:1px solid var(--rule);border-left:1px solid var(--rule)}
+.grid.c2{grid-template-columns:1fr 1fr}
+.grid.c3{grid-template-columns:1fr 1fr 1fr}
+.grid.c4{grid-template-columns:repeat(4,1fr)}
+.cell{border-right:1px solid var(--rule);border-bottom:1px solid var(--rule);
+  padding:8px 10px 9px;background:transparent}
+.cell .v{font-family:'Big Shoulders Display','Arial Narrow',sans-serif;font-weight:700;font-size:36px;line-height:.8;
+  font-variant-numeric:tabular-nums;margin-top:5px;display:block}
+.cell .v small{font-size:.52em;font-weight:600;margin-left:1px}
+.cell .d{font-family:'IBM Plex Mono',monospace;font-size:9px;letter-spacing:.05em;
+  color:var(--ink3);margin-top:4px;display:block}
+.cell .d.up{color:var(--fairway)} .cell .d.dn{color:var(--hazard)}
+.cell.hi{background:var(--fairway-t)} .cell.hi .v{color:var(--fairway)}
+.cell.warn .v{color:var(--sand-ink)} .cell.bad .v{color:var(--hazard)}
+.cell .v.empty{color:var(--rule2)}
+
+/* ── one-line bar: label · track · value ──────────────────── */
+.br{display:flex;align-items:center;gap:9px;height:26px}
+.br .k{font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:.06em;
+  text-transform:uppercase;color:var(--ink2);width:74px;flex:0 0 auto}
+.br .tr{display:block;flex:1;height:9px;background:var(--paper2);border-radius:2px;overflow:hidden;position:relative}
+.br .fl{display:block;height:100%;border-radius:2px}
+.br .v{font-family:'IBM Plex Mono',ui-monospace,monospace;font-weight:600;font-size:13.5px;line-height:1;
+  width:44px;text-align:right;flex:0 0 auto;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.br .c{font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--ink3);
+  width:40px;text-align:right;flex:0 0 auto}
+.br .v.empty{color:var(--rule2)}
+
+.clubrow{display:flex;align-items:center;gap:9px;height:30px;border-bottom:1px solid var(--rule)}
+.clubrow .cb{font-family:'IBM Plex Mono',ui-monospace,monospace;font-weight:600;font-size:13px;line-height:1;
+  width:32px;flex:0 0 auto;text-transform:uppercase;letter-spacing:.02em}
+.clubrow .tr{display:block;flex:1;height:8px;background:var(--paper2);border-radius:2px;overflow:hidden}
+.clubrow .fl{display:block;height:100%;border-radius:2px}
+.clubrow .pc{font-family:'IBM Plex Mono',ui-monospace,monospace;font-weight:600;font-size:13.5px;line-height:1;width:40px;
+  text-align:right;flex:0 0 auto;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.clubrow .ct{font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--ink3);width:22px;text-align:right;flex:0 0 auto}
+.heatkey{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin-top:7px}
+.heatkey span{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:8.5px;letter-spacing:.06em;
+  text-transform:uppercase;color:var(--ink3);display:flex;align-items:center;gap:4px}
+.heatkey span.hk{color:var(--ink2);font-weight:600}
+.heatkey i{width:9px;height:9px;border-radius:2px;display:block;border:1px solid var(--rule)}
+.clubrow .ms{font-family:'IBM Plex Mono',monospace;font-size:8.5px;letter-spacing:.05em;text-transform:uppercase;
+  color:var(--sand-ink);width:62px;text-align:right;flex:0 0 auto}
+
+/* stacked distribution ribbon */
+.ribbon{display:flex;height:16px;border-radius:3px;overflow:hidden;margin:2px 0 8px}
+.ribbon i{display:block;height:100%}
+.keys{display:flex;flex-wrap:wrap;gap:4px 13px}
+.keys span{font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:.05em;
+  text-transform:uppercase;color:var(--ink2);display:flex;align-items:center;gap:5px}
+.keys i{width:8px;height:8px;border-radius:2px;display:block}
+
+/* chips */
+.chips{display:flex;gap:6px;padding:9px 18px 10px;border-bottom:1px solid var(--rule)}
+.chip{font-family:'IBM Plex Mono',monospace;font-size:10px;font-weight:500;letter-spacing:.08em;
+  text-transform:uppercase;padding:6px 10px;border-radius:6px;color:var(--ink2);
+  background:var(--paper2);white-space:nowrap}
+.chip.on{background:var(--ink);color:var(--onink)}
+.chip.cmp{background:transparent;border:1px dashed var(--rule2);color:var(--ink3)}
+
+/* nav */
+.nav{flex:0 0 auto;display:flex;border-top:1px solid var(--rule);background:var(--card);
+  padding:9px 4px 22px}
+.nav a{flex:1;text-align:center;text-decoration:none;display:flex;flex-direction:column;
+  align-items:center;gap:4px;font-family:'IBM Plex Mono',monospace;font-size:9px;
+  letter-spacing:.06em;text-transform:uppercase;color:var(--ink3)}
+.nav a.on{color:var(--fairway)}
+.nav svg{width:19px;height:19px}
+
+
+/* ── in-round tracker ─────────────────────────────────────── */
+.thead{display:flex;align-items:center;gap:12px;padding:0 18px 12px;border-bottom:1px solid var(--rule)}
+.thead .arw{width:34px;height:34px;border-radius:8px;background:var(--paper2);display:flex;
+  align-items:center;justify-content:center;font-size:15px;color:var(--ink2);flex:0 0 auto}
+.thead .hn{font-family:'Big Shoulders Display','Arial Narrow',sans-serif;font-weight:800;font-size:48px;line-height:.78}
+.thead .meta{flex:1;display:flex;flex-direction:column;gap:3px}
+.thead .to{font-family:'Big Shoulders Display','Arial Narrow',sans-serif;font-weight:700;font-size:38px;line-height:.8}
+.slrow{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--rule)}
+.slrow .tick{width:3px;align-self:stretch;border-radius:2px;flex:0 0 auto}
+.slrow .n{font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--ink3);width:12px;flex:0 0 auto}
+.slrow .cl{font-family:'Big Shoulders Display','Arial Narrow',sans-serif;font-weight:700;font-size:21px;line-height:1;width:56px;flex:0 0 auto}
+.slrow .ds{font-family:'Instrument Sans',system-ui,sans-serif;font-size:12.5px;color:var(--ink2);flex:1;min-width:0}
+.psw{display:flex;gap:4px;padding:11px 0 3px}
+.psw span{flex:1;text-align:center;font-family:'IBM Plex Mono',monospace;font-size:9px;font-weight:500;
+  letter-spacing:.09em;text-transform:uppercase;padding:7px 2px;border-radius:6px;color:var(--ink3)}
+.psw span.on{background:var(--ink);color:var(--onink)}
+.orow{display:flex;gap:6px;margin-top:7px}
+.obtn{flex:1;min-height:48px;border-radius:9px;border:1.5px solid var(--rule);background:var(--card);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.obtn b{font-family:'Big Shoulders Display','Arial Narrow',sans-serif;font-weight:700;font-size:19px;line-height:1;text-transform:uppercase}
+.obtn i{font-family:'IBM Plex Mono',monospace;font-size:8px;letter-spacing:.08em;color:var(--ink3);font-style:normal}
+.obtn.sel{color:#fff;border-color:transparent}
+.obtn.sel i{color:rgba(255,255,255,.7)}
+.clubs{display:flex;gap:6px;margin-top:7px;overflow:hidden}
+.clubs span{min-width:48px;min-height:48px;border-radius:9px;border:1.5px solid var(--rule);background:var(--card);
+  display:flex;align-items:center;justify-content:center;font-family:'Big Shoulders Display','Arial Narrow',sans-serif;
+  font-weight:700;font-size:19px;flex:0 0 auto;padding:0 9px}
+.clubs span.on{background:var(--ink);color:var(--onink);border-color:var(--ink)}
+.flags{display:flex;gap:6px;margin-top:9px;flex-wrap:wrap}
+.flags span{font-family:'IBM Plex Mono',monospace;font-size:9px;letter-spacing:.08em;text-transform:uppercase;
+  padding:6px 9px;border-radius:6px;border:1px solid var(--fairway);color:var(--fairway);background:var(--fairway-t)}
+.flags span.off{border-color:var(--rule2);color:var(--ink3);background:transparent;text-decoration:line-through}
+.tfoot{flex:0 0 auto;display:flex;gap:8px;padding:11px 18px 26px;border-top:1px solid var(--rule);background:var(--card)}
+.tfoot .u{min-height:48px;padding:0 18px;border-radius:10px;border:1.5px solid var(--rule2);color:var(--ink2);
+  display:flex;align-items:center;font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:.1em;text-transform:uppercase}
+.tfoot .nx{flex:1;min-height:48px;border-radius:10px;background:var(--ink);color:var(--onink);
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  font-family:'Big Shoulders Display','Arial Narrow',sans-serif;font-weight:700;font-size:22px;text-transform:uppercase;letter-spacing:.03em}
+
+
+/* ── per-round breakdown ──────────────────────────────────── */
+.rhead{display:flex;align-items:flex-start;gap:10px;padding:0 18px 11px}
+.rhead .bk{width:30px;height:30px;border-radius:8px;background:var(--paper2);display:flex;
+  align-items:center;justify-content:center;font-size:15px;color:var(--ink2);flex:0 0 auto}
+.rhead .tt{font-family:'Instrument Sans',system-ui,sans-serif;font-weight:600;font-size:17px;
+  line-height:1.15;letter-spacing:-.01em}
+.tri{display:flex;height:11px;border-radius:2px;overflow:hidden;margin-top:6px}
+.tri i{display:block;height:100%}
+
+/* app header */
+.ahead{display:flex;align-items:center;justify-content:space-between;padding:2px 18px 10px}
+.ahead .wm{font-family:'Big Shoulders Display','Arial Narrow',sans-serif;font-weight:800;font-size:32px;line-height:.8;
+  text-transform:uppercase;letter-spacing:.02em;color:var(--fairway)}
+.ahead .ttl{font-family:'Big Shoulders Display','Arial Narrow',sans-serif;font-weight:700;font-size:30px;line-height:.8;
+  text-transform:uppercase;letter-spacing:.02em}
+
+.cta{display:flex;align-items:center;justify-content:space-between;background:var(--fairway);
+  color:#fff;border-radius:12px;padding:12px 16px;margin:0 18px 4px}
+.cta b{font-family:'Big Shoulders Display','Arial Narrow',sans-serif;font-weight:700;font-size:24px;line-height:.85;
+  text-transform:uppercase;letter-spacing:.03em}
+.cta span{font-family:'IBM Plex Mono',monospace;font-size:9px;letter-spacing:.12em;
+  text-transform:uppercase;opacity:.72}
+</style>
+
+<div class="wrap">
+
+<p class="eyebrow">gorf · visual direction</p>
+<h1>Yardage<br>Book</h1>
+<p class="lede">Golf already solved this. The scorecard is a ruled grid that fits eighteen holes in a back pocket, and the manual leaderboard is tall condensed type on an inked board. Both are dense, both are legible in sun, and neither wastes a millimetre. This direction takes the structure from the scorecard, the emphasis from the leaderboard, and the palette from where the ball actually ends up.</p>
+
+<style>
+.ramp{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:2px;
+  border-radius:10px;overflow:hidden;margin-top:8px}
+.ramp .st{padding:20px 16px 18px;color:#fff;min-height:132px;display:flex;flex-direction:column;
+  justify-content:space-between}
+.ramp .st .h{font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:.13em;
+  text-transform:uppercase;opacity:.78}
+.ramp .st .n{font-family:'Big Shoulders Display','Arial Narrow',sans-serif;font-weight:700;font-size:34px;line-height:.85;
+  text-transform:uppercase;margin:14px 0 3px}
+.ramp .st .x{font-family:'IBM Plex Mono',monospace;font-size:10px;opacity:.72;letter-spacing:.05em}
+.neut{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:2px;margin-top:2px;
+  border-radius:10px;overflow:hidden}
+.neut div{padding:14px;min-height:74px;display:flex;flex-direction:column;justify-content:flex-end;gap:3px}
+.neut span{font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:.1em;text-transform:uppercase}
+
+.twocol{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:34px}
+.spec{background:var(--pg-panel);border:1px solid var(--pg-rule);border-radius:12px;padding:22px 24px}
+.spec .role{font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--pg-ink3);margin-bottom:10px}
+.spec .sp1{font-family:'Big Shoulders Display','Arial Narrow',sans-serif;font-weight:800;font-size:76px;line-height:.82;
+  text-transform:uppercase;letter-spacing:.005em}
+.spec .sp2{font-family:'Instrument Sans',system-ui,sans-serif;font-weight:500;font-size:22px;line-height:1.4}
+.spec .sp3{font-family:'IBM Plex Mono',monospace;font-size:15px;letter-spacing:.02em}
+.spec p{font-size:13.5px;line-height:1.6;color:var(--pg-ink2);margin:14px 0 0}
+.spec p b{color:var(--pg-ink);font-weight:600}
+.rules{list-style:none;padding:0;margin:0;counter-reset:r}
+.rules li{display:flex;gap:16px;padding:16px 0;border-bottom:1px solid var(--pg-rule)}
+.rules li:last-child{border-bottom:0}
+.rules .no{font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--pg-ink3);
+  flex:0 0 62px;padding-top:5px;letter-spacing:.12em;text-transform:uppercase}
+.rules .bd strong{display:block;font-family:'Instrument Sans',system-ui,sans-serif;font-weight:600;font-size:16px;margin-bottom:5px}
+.rules .bd span{font-size:14px;line-height:1.6;color:var(--pg-ink2)}
+</style>
+
+<div class="sec">
+  <div class="sechead">
+    <h2>Colour is the metric</h2><div class="grow"></div>
+    <div class="aside">four stops · one axis</div>
+  </div>
+  <p class="note" style="margin-bottom:22px">The schema already grades every drive <span class="mono" style="font-family:'IBM Plex Mono',monospace">GOOD / NEUTRAL / BAD / DISASTER</span>. Rather than paint that ladder with an arbitrary chart series, paint it with the ladder golfers already read — <b>fairway, rough, bunker, hazard</b>. Hue walks green → olive → ochre → clay, luminance falls the whole way, so the order survives greyscale and colour-blindness. A reader isn't decoding a legend; they're looking at where the ball went.</p>
+
+  <div class="ramp">
+    <div class="st" style="background:#17694A">
+      <div class="h">01 · Fairway</div>
+      <div><div class="n">Good</div><div class="x">#17694A</div></div>
+    </div>
+    <div class="st" style="background:#6E8140">
+      <div class="h">02 · Rough</div>
+      <div><div class="n">Neutral</div><div class="x">#6E8140</div></div>
+    </div>
+    <div class="st" style="background:#C0871F">
+      <div class="h">03 · Bunker</div>
+      <div><div class="n">Bad</div><div class="x">#C0871F</div></div>
+    </div>
+    <div class="st" style="background:#A93B2B">
+      <div class="h">04 · Hazard</div>
+      <div><div class="n">Disaster</div><div class="x">#A93B2B</div></div>
+    </div>
+  </div>
+
+  <p class="note" style="margin:26px 0 8px"><b>Everything else is ink and paper.</b> Headers, selected chips and section rules are drawn in ink, which is what keeps green meaning <i>good</i> instead of meaning <i>gorf</i>. Two things stay green on purpose — the <i>Start a round</i> button and the active tab — because there green reads as <i>go</i>, and neither sits next to a number it could be confused with. The ground is a cool dew-grey rather than white, so a white surface becomes a deliberate signal instead of the default state.</p>
+  <div class="neut">
+    <div style="background:#ECEFEA;color:#14211C"><span>Paper</span><span style="opacity:.55">#ECEFEA</span></div>
+    <div style="background:#E2E7E1;color:#14211C"><span>Recessed</span><span style="opacity:.55">#E2E7E1</span></div>
+    <div style="background:#CBD4CB;color:#14211C"><span>Rule</span><span style="opacity:.55">#CBD4CB</span></div>
+    <div style="background:#74827A;color:#fff"><span>Muted</span><span style="opacity:.65">#74827A</span></div>
+    <div style="background:#3D4B44;color:#fff"><span>Secondary</span><span style="opacity:.65">#3D4B44</span></div>
+    <div style="background:#14211C;color:#F0F4EE"><span>Ink / board</span><span style="opacity:.6">#14211C</span></div>
+  </div>
+</div>
+
+<div class="sec">
+  <div class="sechead">
+    <h2>Three faces, three jobs</h2><div class="grow"></div>
+    <div class="aside">all on @expo-google-fonts</div>
+  </div>
+  <div class="twocol">
+    <div class="spec">
+      <div class="role">Display · Big Shoulders Display 700/800</div>
+      <div class="sp1">76.5 +3<br>72 E</div>
+      <p>The headline tier only: screen titles, the board hero, the top stat row, a round's score. Ultra-condensed, so a <b>74px figure occupies the width of a 40px one</b> — the type choice is itself a density move. Borrowed from the hand-set leaderboard, and never taken below 20px, where it stops being legible.</p>
+    </div>
+    <div class="spec">
+      <div class="role">Interface · Instrument Sans 400/500/600</div>
+      <div class="sp2">Short-left is your miss. Two in five approaches finish there, and the wedges are the ones doing it.</div>
+      <p>Every sentence a golfer reads. Slightly narrow, warmer than Inter, and it holds up at 13px against the condensed display face without competing with it.</p>
+    </div>
+    <div class="spec">
+      <div class="role">Data · IBM Plex Mono 400/500/600</div>
+      <div class="sp3">HOLE 07 · PAR 4 · 412Y<br>11 OF 26 APPROACHES</div>
+      <p>Labels, counts, hole numbers, sample sizes — <i>and every figure that lives inside a chart</i>: the matrix cells, the bar values, the club rows. That split is the whole type system: <b>the display face announces, the mono reports</b>. Tabular figures mean columns line up without a single width declaration, and the typewriter texture is straight out of a caddie's yardage book.</p>
+    </div>
+    <div class="spec">
+      <div class="role">The one risk</div>
+      <div class="sp1" style="font-size:44px;line-height:.9">Condensed<br>numerals</div>
+      <p>Big Shoulders is opinionated, and at a glance it reads as signage rather than as software. That is the point: this app's content <b>is</b> numbers, so the headline numbers get to be the display face. Keeping it out of the charts is what stops it becoming a texture — one loud figure per screen, and everything under it stays quiet.</p>
+    </div>
+  </div>
+</div>
+
+<style>
+/* deviation column chart — over-par strokes, coloured by damage */
+.dev{display:flex;align-items:flex-end;gap:3px;height:52px;margin-top:12px}
+.dev i{flex:1;border-radius:2px 2px 0 0;display:block;min-height:3px}
+.devax{display:flex;justify-content:space-between;margin-top:5px;
+  font-family:'IBM Plex Mono',monospace;font-size:8.5px;letter-spacing:.08em;color:var(--onink2)}
+.devbase{height:1px;background:rgba(255,255,255,.22);margin-top:2px}
+
+/* scorecard strip — golf's own notation */
+.card18{display:flex;gap:2.5px;align-items:center}
+.card18 i{width:9px;height:9px;display:block;flex:0 0 auto}
+.mk-bird{border:1.6px solid var(--fairway);border-radius:50%}
+.mk-eagle{border:1.6px solid var(--fairway);border-radius:50%;background:var(--fairway)}
+.mk-par{background:var(--rule2);border-radius:50%;transform:scale(.42)}
+.mk-bog{border:1.6px solid var(--sand)}
+.mk-dbl{background:var(--hazard)}
+.board .mk-bird{border-color:var(--fairway-lite)}
+.board .mk-eagle{border-color:var(--fairway-lite);background:var(--fairway-lite)}
+.board .mk-par{background:var(--onink2)}
+.board .mk-bog{border-color:var(--sand-lite)}
+.board .mk-dbl{background:var(--hazard-lite)}
+</style>
+
+<div class="sec">
+  <div class="sechead">
+    <h2>The screens</h2><div class="grow"></div>
+    <div class="aside">seven screens · iphone 390 × 844 · scroll sideways</div>
+  </div>
+
+<div class="rail" tabindex="0" role="region" aria-label="Screen mockups, scroll sideways">
+
+<!-- ══════════════ OVERVIEW ══════════════ -->
+<div class="slot">
+  <p class="cap"><b>01 Overview</b> — how am I playing</p>
+  <div class="phone">
+    <div class="sb"><span class="t">9:41</span><div class="r">
+      <span class="bar" style="height:5px"></span><span class="bar" style="height:7px"></span>
+      <span class="bar" style="height:9px"></span><span class="bar" style="height:11px"></span>
+      <span class="batt" style="margin-left:4px"></span></div></div>
+
+    <div class="screen">
+      <div class="ahead">
+        <span class="wm">gorf</span>
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#3D4B44" stroke-width="1.8"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.6 1.6 0 0 0 .33 1.8l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.6 1.6 0 0 0-1.8-.33 1.6 1.6 0 0 0-1 1.47V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.6 1.6 0 0 0 .33-1.8 1.6 1.6 0 0 0-1.47-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.33-1.8l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.6 1.6 0 0 0 1.8.33H9a1.6 1.6 0 0 0 1-1.47V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.47 1.6 1.6 0 0 0 1.8-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.6 1.6 0 0 0-.33 1.8V9a1.6 1.6 0 0 0 1.47 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg>
+      </div>
+
+      <div class="cta"><b>Start a round</b><span>Rancho Park ›</span></div>
+
+      <div class="chips">
+        <span class="chip">Last 5</span><span class="chip on">Last 10</span>
+        <span class="chip">Last 20</span><span class="chip">All</span>
+        <span class="chip cmp">vs 20</span>
+      </div>
+
+      <div class="scroll">
+        <div class="erow"><span class="k">Scoring</span><span class="line"></span><span class="n">10 rds · 174 holes</span></div>
+
+        <div class="board">
+          <div class="hero">
+            <div>
+              <div class="lab" style="margin-bottom:7px">Avg score · 18</div>
+              <div class="big">76.5</div>
+            </div>
+            <div class="sub">
+              <div class="lab">To par</div>
+              <div class="v">+4.5</div>
+              <div class="mono" style="font-size:9px;color:var(--fairway-lite);letter-spacing:.06em">▲ 1.4 vs 20</div>
+            </div>
+          </div>
+          <svg viewBox="0 0 322 100" style="width:100%;height:auto;display:block;margin-top:10px">
+            <line x1="27" y1="17.0" x2="314" y2="17.0" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+            <text x="21" y="20.0" text-anchor="end" font-family="IBM Plex Mono, ui-monospace, monospace" font-size="8" fill="#93A69B">+14</text>
+            <line x1="27" y1="51.0" x2="314" y2="51.0" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+            <text x="21" y="54.0" text-anchor="end" font-family="IBM Plex Mono, ui-monospace, monospace" font-size="8" fill="#93A69B">+7</text>
+            <line x1="27" y1="85.0" x2="314" y2="85.0" stroke="rgba(255,255,255,0.2)" stroke-width="1"/>
+            <text x="21" y="88.0" text-anchor="end" font-family="IBM Plex Mono, ui-monospace, monospace" font-size="8" fill="#93A69B">E</text>
+            <path d="M 27.0 41.3 L 58.9 55.9 L 90.8 31.6 L 122.7 65.6 L 154.6 51.0 L 186.4 75.3 L 218.3 17.0 L 250.2 60.7 L 282.1 55.9 L 314.0 70.4" fill="none" stroke="rgba(240,244,238,.42)" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+            <text x="27.0" y="34.3" text-anchor="start" font-family="IBM Plex Mono, ui-monospace, monospace" font-weight="600" font-size="8.5" fill="#F0F4EE">+9</text>
+            <circle cx="27.0" cy="41.3" r="3.4" fill="#CE9A33" stroke="#14211C" stroke-width="1.2"/>
+            <text x="58.9" y="48.9" text-anchor="middle" font-family="IBM Plex Mono, ui-monospace, monospace" font-weight="600" font-size="8.5" fill="#F0F4EE">+6</text>
+            <circle cx="58.9" cy="55.9" r="3.4" fill="#93A94E" stroke="#14211C" stroke-width="1.2"/>
+            <text x="90.8" y="24.6" text-anchor="middle" font-family="IBM Plex Mono, ui-monospace, monospace" font-weight="600" font-size="8.5" fill="#F0F4EE">+11</text>
+            <circle cx="90.8" cy="31.6" r="3.4" fill="#C6604D" stroke="#14211C" stroke-width="1.2"/>
+            <text x="122.7" y="58.6" text-anchor="middle" font-family="IBM Plex Mono, ui-monospace, monospace" font-weight="600" font-size="8.5" fill="#F0F4EE">+4</text>
+            <circle cx="122.7" cy="65.6" r="3.4" fill="#93A94E" stroke="#14211C" stroke-width="1.2"/>
+            <text x="154.6" y="44.0" text-anchor="middle" font-family="IBM Plex Mono, ui-monospace, monospace" font-weight="600" font-size="8.5" fill="#F0F4EE">+7</text>
+            <circle cx="154.6" cy="51.0" r="3.4" fill="#CE9A33" stroke="#14211C" stroke-width="1.2"/>
+            <text x="186.4" y="68.3" text-anchor="middle" font-family="IBM Plex Mono, ui-monospace, monospace" font-weight="600" font-size="8.5" fill="#F0F4EE">+2</text>
+            <circle cx="186.4" cy="75.3" r="3.4" fill="#3FA87C" stroke="#14211C" stroke-width="1.2"/>
+            <text x="218.3" y="10.0" text-anchor="middle" font-family="IBM Plex Mono, ui-monospace, monospace" font-weight="600" font-size="8.5" fill="#F0F4EE">+14</text>
+            <circle cx="218.3" cy="17.0" r="3.4" fill="#C6604D" stroke="#14211C" stroke-width="1.2"/>
+            <text x="250.2" y="53.7" text-anchor="middle" font-family="IBM Plex Mono, ui-monospace, monospace" font-weight="600" font-size="8.5" fill="#F0F4EE">+5</text>
+            <circle cx="250.2" cy="60.7" r="3.4" fill="#93A94E" stroke="#14211C" stroke-width="1.2"/>
+            <text x="282.1" y="48.9" text-anchor="middle" font-family="IBM Plex Mono, ui-monospace, monospace" font-weight="600" font-size="8.5" fill="#F0F4EE">+6</text>
+            <circle cx="282.1" cy="55.9" r="3.4" fill="#93A94E" stroke="#14211C" stroke-width="1.2"/>
+            <text x="314.0" y="63.4" text-anchor="end" font-family="IBM Plex Mono, ui-monospace, monospace" font-weight="600" font-size="8.5" fill="#F0F4EE">+3</text>
+            <circle cx="314.0" cy="70.4" r="3.4" fill="#93A94E" stroke="#14211C" stroke-width="1.2"/>
+          </svg>
+          <div class="devax" style="margin-top:2px"><span>Strokes over par · oldest left</span></div>
+        </div>
+
+        <div class="erow"><span class="k">Score mix</span><span class="line"></span><span class="n">174 holes</span></div>
+        <div class="ribbon">
+          <i style="flex:13;background:var(--fairway)"></i><i style="flex:49;background:var(--rough)"></i>
+          <i style="flex:36;background:var(--sand)"></i><i style="flex:2;background:var(--hazard)"></i>
+        </div>
+        <div class="keys">
+          <span><i style="background:var(--fairway)"></i>Birdie 13%</span>
+          <span><i style="background:var(--rough)"></i>Par 49%</span>
+          <span><i style="background:var(--sand)"></i>Bogey 36%</span>
+          <span><i style="background:var(--hazard)"></i>Double+ 2%</span>
+        </div>
+
+        <div class="erow"><span class="k">Off the tee</span><span class="line"></span><span class="n">98 tee shots</span></div>
+        <div class="br"><span class="k">Playable</span><span class="tr"><span class="fl" style="width:80%;background:var(--fairway)"></span></span><span class="v">80%</span><span class="c">78/98</span></div>
+        <div class="br"><span class="k">Good</span><span class="tr"><span class="fl" style="width:55%;background:var(--fairway)"></span></span><span class="v">55%</span><span class="c">54/98</span></div>
+        <div class="br"><span class="k">Fairway</span><span class="tr"><span class="fl" style="width:60%;background:var(--rough)"></span></span><span class="v">60%</span><span class="c">59/98</span></div>
+        <div class="br"><span class="k">Penalty</span><span class="tr"><span class="fl" style="width:10%;background:var(--hazard)"></span></span><span class="v">10%</span><span class="c">10/98</span></div>
+
+        <div class="erow"><span class="k">Approach</span><span class="line"></span><span class="n">128 approaches</span></div>
+        <div class="grid c3">
+          <div class="cell"><span class="lab">GIR</span><span class="v">29<small>%</small></span></div>
+          <div class="cell hi"><span class="lab">When possible</span><span class="v">36<small>%</small></span></div>
+          <div class="cell"><span class="lab">Proximity</span><span class="v">31<small>ft</small></span></div>
+        </div>
+      </div>
+
+      <div class="nav">
+        <a class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.4"/></svg>Overview</a>
+        <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 19 L14 5"/><path d="M14 5 l5 2 -4 2.6 z" fill="currentColor"/></svg>Driving</a>
+        <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9.3 4v16M14.7 4v16M4 9.3h16M4 14.7h16"/></svg>Approach</a>
+        <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 4 7 20M17 4l-2 16M4 9h16M4 15h16"/></svg>Scoring</a>
+        <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M5 6h14M5 12h14M5 18h14"/></svg>Rounds</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ DRIVING ══════════════ -->
+<div class="slot">
+  <p class="cap"><b>02 Driving</b> — the ramp doing real work</p>
+  <div class="phone">
+    <div class="sb"><span class="t">9:41</span><div class="r">
+      <span class="bar" style="height:5px"></span><span class="bar" style="height:7px"></span>
+      <span class="bar" style="height:9px"></span><span class="bar" style="height:11px"></span>
+      <span class="batt" style="margin-left:4px"></span></div></div>
+
+    <div class="screen">
+      <div class="ahead"><span class="ttl">Driving</span>
+        <span class="lab" style="font-size:9px">98 tee shots</span></div>
+      <div class="chips">
+        <span class="chip">Last 5</span><span class="chip on">Last 10</span>
+        <span class="chip">Last 20</span><span class="chip">All</span>
+        <span class="chip cmp">vs 20</span>
+      </div>
+
+      <div class="scroll">
+        <div class="erow"><span class="k">Playable rate</span><span class="line"></span><span class="n">the one that matters</span></div>
+        <div class="board">
+          <div class="hero">
+            <div><div class="lab" style="margin-bottom:7px">Left me a shot</div><div class="big">80<span style="font-size:.42em">%</span></div></div>
+            <div class="sub">
+              <div class="lab">Good drives</div><div class="v">55%</div>
+              <div class="mono" style="font-size:9px;color:var(--hazard-lite);letter-spacing:.06em">▼ 4 pts vs 20</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="erow"><span class="k">Where it finished</span><span class="line"></span><span class="n">98 drives</span></div>
+        <div class="ribbon" style="height:20px">
+          <i style="flex:55;background:var(--fairway)"></i><i style="flex:25;background:var(--rough)"></i>
+          <i style="flex:14;background:var(--sand)"></i><i style="flex:6;background:var(--hazard)"></i>
+        </div>
+        <div class="keys">
+          <span><i style="background:var(--fairway)"></i>Good 54</span>
+          <span><i style="background:var(--rough)"></i>Neutral 25</span>
+          <span><i style="background:var(--sand)"></i>Bad 13</span>
+          <span><i style="background:var(--hazard)"></i>Disaster 6</span>
+        </div>
+
+        <div class="erow"><span class="k">Shot shape</span><span class="line"></span><span class="n">left / centre / right</span></div>
+        <svg viewBox="0 0 340 96" style="width:100%;height:auto;margin:2px 0 4px">
+          <defs><clipPath id="fanclip"><path d="M170 92 L44 12 A200 200 0 0 1 296 12 Z"/></clipPath></defs>
+          <g clip-path="url(#fanclip)">
+            <rect x="44" y="0" width="42" height="96" fill="#F2E4C4"/>
+            <rect x="86" y="0" width="42" height="96" fill="#E1E6CF"/>
+            <rect x="128" y="0" width="84" height="96" fill="#D4E7DC"/>
+            <rect x="212" y="0" width="42" height="96" fill="#E1E6CF"/>
+            <rect x="254" y="0" width="46" height="96" fill="#F2E4C4"/>
+          </g>
+          <path d="M170 92 L44 12 A200 200 0 0 1 296 12 Z" fill="none" stroke="#CBD4CB" stroke-width="1"/>
+          <path d="M128 92 V26 M212 92 V26" stroke="#FFFFFF" stroke-width="1.4" opacity=".9"/>
+          <text x="86" y="66" text-anchor="middle" font-family="Big Shoulders Display, Arial Narrow, sans-serif" font-weight="700" font-size="27" fill="#8B6011">22%</text>
+          <text x="86" y="79" text-anchor="middle" font-family="IBM Plex Mono, ui-monospace, monospace" font-size="8.5" letter-spacing="1" fill="#74827A">LEFT</text>
+          <text x="170" y="62" text-anchor="middle" font-family="Big Shoulders Display, Arial Narrow, sans-serif" font-weight="700" font-size="34" fill="#17694A">61%</text>
+          <text x="170" y="77" text-anchor="middle" font-family="IBM Plex Mono, ui-monospace, monospace" font-size="8.5" letter-spacing="1" fill="#3D4B44">CENTRE</text>
+          <text x="254" y="66" text-anchor="middle" font-family="Big Shoulders Display, Arial Narrow, sans-serif" font-weight="700" font-size="27" fill="#8B6011">17%</text>
+          <text x="254" y="79" text-anchor="middle" font-family="IBM Plex Mono, ui-monospace, monospace" font-size="8.5" letter-spacing="1" fill="#74827A">RIGHT</text>
+          <circle cx="170" cy="92" r="3.6" fill="#14211C"/>
+        </svg>
+
+        <div class="erow"><span class="k">Drive → opportunity</span><span class="line"></span><span class="n">gir chance after</span></div>
+        <div class="br"><span class="k" style="color:var(--fairway)">Good</span><span class="tr"><span class="fl" style="width:91%;background:var(--fairway)"></span></span><span class="v">91%</span><span class="c">49/54</span></div>
+        <div class="br"><span class="k" style="color:var(--rough-ink)">Neutral</span><span class="tr"><span class="fl" style="width:48%;background:var(--rough)"></span></span><span class="v">48%</span><span class="c">12/25</span></div>
+        <div class="br"><span class="k" style="color:var(--sand-ink)">Bad</span><span class="tr"><span class="fl" style="width:15%;background:var(--sand)"></span></span><span class="v">15%</span><span class="c">2/13</span></div>
+        <div class="br"><span class="k" style="color:var(--hazard)">Disaster</span><span class="tr"></span><span class="v empty">—</span><span class="c">0/6</span></div>
+        <p style="font-family:'Instrument Sans',system-ui,sans-serif;font-size:12.5px;line-height:1.5;color:var(--ink2);margin:7px 0 0">
+          A good drive is worth <b style="color:var(--fairway)">43 points</b> of GIR chance over a neutral one.</p>
+      </div>
+
+      <div class="nav">
+        <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.4"/></svg>Overview</a>
+        <a class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 19 L14 5"/><path d="M14 5 l5 2 -4 2.6 z" fill="currentColor"/></svg>Driving</a>
+        <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9.3 4v16M14.7 4v16M4 9.3h16M4 14.7h16"/></svg>Approach</a>
+        <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 4 7 20M17 4l-2 16M4 9h16M4 15h16"/></svg>Scoring</a>
+        <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M5 6h14M5 12h14M5 18h14"/></svg>Rounds</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ APPROACH — THE SIGNATURE ══════════════ -->
+<div class="slot">
+  <p class="cap"><b>03 Approach</b> — the signature: where the misses actually land</p>
+  <div class="phone">
+    <div class="sb"><span class="t">9:41</span><div class="r">
+      <span class="bar" style="height:5px"></span><span class="bar" style="height:7px"></span>
+      <span class="bar" style="height:9px"></span><span class="bar" style="height:11px"></span>
+      <span class="batt" style="margin-left:4px"></span></div></div>
+
+    <div class="screen">
+      <div class="ahead"><span class="ttl">Approach</span>
+        <span class="lab" style="font-size:9px">128 approaches</span></div>
+      <div class="chips">
+        <span class="chip">Last 5</span><span class="chip on">Last 10</span>
+        <span class="chip">Last 20</span><span class="chip">All</span>
+        <span class="chip cmp">vs 20</span>
+      </div>
+
+      <div class="scroll">
+        <div class="erow"><span class="k">Miss pattern</span><span class="line"></span><span class="n">128 shots · tap a zone</span></div>
+
+        <svg viewBox="0 0 340 268" style="width:100%;height:auto;display:block">
+          <g stroke="#FFFFFF" stroke-width="2">
+            <rect x="2"   y="2"   width="110" height="86" fill="#FBF4E6" rx="3"/>
+            <rect x="115" y="2"   width="110" height="86" fill="#F6EBD5" rx="3"/>
+            <rect x="228" y="2"   width="110" height="86" fill="#FBF4E6" rx="3"/>
+            <rect x="2"   y="91"  width="110" height="86" fill="#EFDDB4" rx="3"/>
+            <rect x="115" y="91"  width="110" height="86" fill="#D6E9DE" rx="3"/>
+            <rect x="228" y="91"  width="110" height="86" fill="#F6EBD5" rx="3"/>
+            <rect x="2"   y="180" width="110" height="86" fill="#E6CE96" rx="3"/>
+            <rect x="115" y="180" width="110" height="86" fill="#EFDDB4" rx="3"/>
+            <rect x="228" y="180" width="110" height="86" fill="#F6EBD5" rx="3"/>
+          </g>
+          <rect x="3.2" y="181.2" width="107.6" height="83.6" fill="none" stroke="#C0871F" stroke-width="2.2" rx="3"/>
+
+          <g font-family="IBM Plex Mono, ui-monospace, monospace" font-size="7.6" letter-spacing="1.1" fill="#74827A">
+            <text x="12" y="19">LONG-LEFT</text><text x="125" y="19">LONG</text><text x="238" y="19">LONG-RIGHT</text>
+            <text x="12" y="108">LEFT</text><text x="238" y="108">RIGHT</text>
+            <text x="12" y="197" fill="#8B6011" font-weight="600">SHORT-LEFT</text>
+            <text x="125" y="197">SHORT</text><text x="238" y="197">SHORT-RIGHT</text>
+          </g>
+          <g font-family="IBM Plex Mono, ui-monospace, monospace" font-weight="600" font-size="19" fill="#3D4B44" letter-spacing="-0.4">
+            <text x="12" y="50">4%</text><text x="125" y="50">5%</text><text x="238" y="50">3%</text>
+            <text x="12" y="139">12%</text><text x="238" y="139">5%</text>
+            <text x="12" y="228" font-size="23" fill="#8B6011">22%</text>
+            <text x="125" y="228">10%</text><text x="238" y="228">5%</text>
+          </g>
+          <g font-family="IBM Plex Mono, ui-monospace, monospace" font-size="8" fill="#8D998F">
+            <text x="12" y="66">5</text><text x="125" y="66">6</text><text x="238" y="66">4</text>
+            <text x="12" y="155">15</text><text x="238" y="155">6</text>
+            <text x="12" y="244" fill="#8B6011" font-weight="600">28</text><text x="125" y="244">13</text><text x="238" y="244">7</text>
+          </g>
+
+          <text x="170" y="110" text-anchor="middle" font-family="IBM Plex Mono, ui-monospace, monospace" font-size="7.6" letter-spacing="1.1" fill="#4C7A63">ON THE GREEN</text>
+          <text x="170" y="137" text-anchor="middle" font-family="IBM Plex Mono, ui-monospace, monospace" font-weight="600" font-size="26" letter-spacing="-0.6" fill="#17694A">34%</text>
+
+          <!-- dispersion centroid: where the average approach finishes -->
+          <g>
+            <circle cx="142" cy="162" r="8" fill="#FFFFFF" opacity=".55"/>
+            <circle cx="142" cy="162" r="8" fill="none" stroke="#14211C" stroke-width="1.3" stroke-dasharray="2.3 2.3"/>
+            <path d="M142 157.4 V166.6 M137.4 162 H146.6" stroke="#14211C" stroke-width="1.7"/>
+          </g>
+        </svg>
+        <div class="heatkey">
+          <span class="hk">Share of approaches</span>
+          <span><i style="background:#FBF4E6"></i>&lt;5%</span>
+          <span><i style="background:#F6EBD5"></i>5–10</span>
+          <span><i style="background:#EFDDB4"></i>10–15</span>
+          <span><i style="background:#E6CE96"></i>15+</span>
+        </div>
+
+        <p style="font-family:'Instrument Sans',system-ui,sans-serif;font-size:12.5px;line-height:1.5;color:var(--ink2);margin:9px 0 0">
+          <b style="color:var(--ink)">✛ Your average approach finishes short and left.</b>
+          44 of 128 found the green; short-left alone is <b style="color:var(--sand-ink)">22%</b>.</p>
+
+        <div class="erow"><span class="k">Quality</span><span class="line"></span><span class="n">128 approaches</span></div>
+        <div class="grid c4">
+          <div class="cell"><span class="lab">GIR</span><span class="v">29<small>%</small></span><span class="d up">▲ 3</span></div>
+          <div class="cell hi"><span class="lab">Possible</span><span class="v">36<small>%</small></span><span class="d up">▲ 6</span></div>
+          <div class="cell"><span class="lab">Prox</span><span class="v">31<small>ft</small></span><span class="d">n 44</span></div>
+          <div class="cell warn"><span class="lab">Exec err</span><span class="v">8<small>%</small></span><span class="d dn">▼ 2</span></div>
+        </div>
+        <div class="erow"><span class="k">By club</span><span class="line"></span><span class="n">busiest first</span></div>
+        <div style="border-top:1px solid var(--rule)">
+          <div class="clubrow"><span class="cb">7i</span><span class="tr"><span class="fl" style="width:31%;background:var(--rough)"></span></span><span class="pc">31%</span><span class="ct">32</span><span class="ms">short-left</span></div>
+          <div class="clubrow"><span class="cb">PW</span><span class="tr"><span class="fl" style="width:44%;background:var(--fairway)"></span></span><span class="pc">44%</span><span class="ct">24</span><span class="ms">short</span></div>
+          <div class="clubrow"><span class="cb">6i</span><span class="tr"><span class="fl" style="width:22%;background:var(--sand)"></span></span><span class="pc">22%</span><span class="ct">18</span><span class="ms">long-left</span></div>
+        </div>
+        <p class="mono" style="font-size:9px;color:var(--ink3);letter-spacing:.06em;margin:8px 0 0">GIR % PER CLUB · TAP FOR THE FULL BAG</p>
+      </div>
+
+      <div class="nav">
+        <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.4"/></svg>Overview</a>
+        <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 19 L14 5"/><path d="M14 5 l5 2 -4 2.6 z" fill="currentColor"/></svg>Driving</a>
+        <a class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9.3 4v16M14.7 4v16M4 9.3h16M4 14.7h16"/></svg>Approach</a>
+        <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 4 7 20M17 4l-2 16M4 9h16M4 15h16"/></svg>Scoring</a>
+        <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M5 6h14M5 12h14M5 18h14"/></svg>Rounds</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ SCORING ══════════════ -->
+<div class="slot">
+  <p class="cap"><b>04 Scoring</b> — golf's own notation, at size</p>
+  <div class="phone">
+    <div class="sb"><span class="t">9:41</span><div class="r">
+      <span class="bar" style="height:5px"></span><span class="bar" style="height:7px"></span>
+      <span class="bar" style="height:9px"></span><span class="bar" style="height:11px"></span>
+      <span class="batt" style="margin-left:4px"></span></div></div>
+
+    <div class="screen">
+      <div class="ahead"><span class="ttl">Scoring</span>
+        <span class="lab" style="font-size:9px">10 rds · 174 holes</span></div>
+      <div class="chips">
+        <span class="chip">Last 5</span><span class="chip on">Last 10</span>
+        <span class="chip">Last 20</span><span class="chip">All</span>
+        <span class="chip cmp">vs 20</span>
+      </div>
+
+      <div class="scroll">
+        <div class="grid c3" style="margin-top:16px">
+          <div class="cell hi"><span class="lab">Avg · 18</span><span class="v">76.5</span><span class="d up">▲ 1.4 vs 20</span></div>
+          <div class="cell"><span class="lab">To par</span><span class="v">+4.5</span><span class="d">per round</span></div>
+          <div class="cell"><span class="lab">Best</span><span class="v">72</span><span class="d">jul 28</span></div>
+        </div>
+
+        <div class="erow"><span class="k">Hole outcomes</span><span class="line"></span><span class="n">174 scored</span></div>
+        <div style="display:flex;gap:0;border-top:1px solid var(--rule)">
+          <div style="flex:1;border-right:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:10px 8px 11px">
+            <span style="display:block;width:17px;height:17px;border:2px solid var(--fairway);border-radius:50%;margin-bottom:8px"></span>
+            <span class="lab" style="font-size:8.5px">Birdie</span>
+            <span class="num" style="display:block;font-size:33px;color:var(--fairway);margin-top:4px">13<small style="font-size:.5em">%</small></span>
+            <span class="mono" style="font-size:8.5px;color:var(--ink3)">2.4 / 18</span>
+          </div>
+          <div style="flex:1;border-right:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:10px 8px 11px">
+            <span style="display:block;width:17px;height:17px;margin-bottom:8px;position:relative"><i style="position:absolute;inset:5px;background:var(--rule2);border-radius:50%;display:block"></i></span>
+            <span class="lab" style="font-size:8.5px">Par</span>
+            <span class="num" style="display:block;font-size:33px;margin-top:4px">49<small style="font-size:.5em">%</small></span>
+            <span class="mono" style="font-size:8.5px;color:var(--ink3)">8.8 / 18</span>
+          </div>
+          <div style="flex:1;border-right:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:10px 8px 11px">
+            <span style="display:block;width:17px;height:17px;border:2px solid var(--sand);margin-bottom:8px"></span>
+            <span class="lab" style="font-size:8.5px">Bogey</span>
+            <span class="num" style="display:block;font-size:33px;color:var(--sand-ink);margin-top:4px">36<small style="font-size:.5em">%</small></span>
+            <span class="mono" style="font-size:8.5px;color:var(--ink3)">6.4 / 18</span>
+          </div>
+          <div style="flex:1;border-right:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:10px 8px 11px">
+            <span style="display:block;width:17px;height:17px;background:var(--hazard);margin-bottom:8px"></span>
+            <span class="lab" style="font-size:8.5px">Double+</span>
+            <span class="num" style="display:block;font-size:33px;color:var(--hazard);margin-top:4px">2<small style="font-size:.5em">%</small></span>
+            <span class="mono" style="font-size:8.5px;color:var(--ink3)">0.4 / 18</span>
+          </div>
+        </div>
+
+        <div class="erow"><span class="k">Putting &amp; penalties</span><span class="line"></span><span class="n">per round</span></div>
+        <div class="grid c3">
+          <div class="cell"><span class="lab">Putts</span><span class="v">31.4</span><span class="d up">▲ 0.6</span></div>
+          <div class="cell"><span class="lab">3-putts</span><span class="v">1.1</span><span class="d dn">▼ 0.2</span></div>
+          <div class="cell warn"><span class="lab">Holes w/ penalty</span><span class="v">8<small>%</small></span><span class="d">1.4 per 18</span></div>
+        </div>
+
+        <div class="erow"><span class="k">Round by round</span><span class="line"></span><span class="n">to par · oldest left</span></div>
+        <div class="board" style="padding-top:12px;padding-bottom:11px">
+          <svg viewBox="0 0 322 118" style="width:100%;height:auto;display:block;margin-top:10px">
+            <line x1="27" y1="17.0" x2="314" y2="17.0" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+            <text x="21" y="20.0" text-anchor="end" font-family="IBM Plex Mono, ui-monospace, monospace" font-size="8" fill="#93A69B">+14</text>
+            <line x1="27" y1="60.0" x2="314" y2="60.0" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+            <text x="21" y="63.0" text-anchor="end" font-family="IBM Plex Mono, ui-monospace, monospace" font-size="8" fill="#93A69B">+7</text>
+            <line x1="27" y1="103.0" x2="314" y2="103.0" stroke="rgba(255,255,255,0.2)" stroke-width="1"/>
+            <text x="21" y="106.0" text-anchor="end" font-family="IBM Plex Mono, ui-monospace, monospace" font-size="8" fill="#93A69B">E</text>
+            <path d="M 27.0 47.7 L 58.9 66.1 L 90.8 35.4 L 122.7 78.4 L 154.6 60.0 L 186.4 90.7 L 218.3 17.0 L 250.2 72.3 L 282.1 66.1 L 314.0 84.6" fill="none" stroke="rgba(240,244,238,.42)" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+            <text x="27.0" y="40.7" text-anchor="start" font-family="IBM Plex Mono, ui-monospace, monospace" font-weight="600" font-size="8.5" fill="#F0F4EE">+9</text>
+            <circle cx="27.0" cy="47.7" r="3.4" fill="#CE9A33" stroke="#14211C" stroke-width="1.2"/>
+            <text x="58.9" y="59.1" text-anchor="middle" font-family="IBM Plex Mono, ui-monospace, monospace" font-weight="600" font-size="8.5" fill="#F0F4EE">+6</text>
+            <circle cx="58.9" cy="66.1" r="3.4" fill="#93A94E" stroke="#14211C" stroke-width="1.2"/>
+            <text x="90.8" y="28.4" text-anchor="middle" font-family="IBM Plex Mono, ui-monospace, monospace" font-weight="600" font-size="8.5" fill="#F0F4EE">+11</text>
+            <circle cx="90.8" cy="35.4" r="3.4" fill="#C6604D" stroke="#14211C" stroke-width="1.2"/>
+            <text x="122.7" y="71.4" text-anchor="middle" font-family="IBM Plex Mono, ui-monospace, monospace" font-weight="600" font-size="8.5" fill="#F0F4EE">+4</text>
+            <circle cx="122.7" cy="78.4" r="3.4" fill="#93A94E" stroke="#14211C" stroke-width="1.2"/>
+            <text x="154.6" y="53.0" text-anchor="middle" font-family="IBM Plex Mono, ui-monospace, monospace" font-weight="600" font-size="8.5" fill="#F0F4EE">+7</text>
+            <circle cx="154.6" cy="60.0" r="3.4" fill="#CE9A33" stroke="#14211C" stroke-width="1.2"/>
+            <text x="186.4" y="83.7" text-anchor="middle" font-family="IBM Plex Mono, ui-monospace, monospace" font-weight="600" font-size="8.5" fill="#F0F4EE">+2</text>
+            <circle cx="186.4" cy="90.7" r="3.4" fill="#3FA87C" stroke="#14211C" stroke-width="1.2"/>
+            <text x="218.3" y="10.0" text-anchor="middle" font-family="IBM Plex Mono, ui-monospace, monospace" font-weight="600" font-size="8.5" fill="#F0F4EE">+14</text>
+            <circle cx="218.3" cy="17.0" r="3.4" fill="#C6604D" stroke="#14211C" stroke-width="1.2"/>
+            <text x="250.2" y="65.3" text-anchor="middle" font-family="IBM Plex Mono, ui-monospace, monospace" font-weight="600" font-size="8.5" fill="#F0F4EE">+5</text>
+            <circle cx="250.2" cy="72.3" r="3.4" fill="#93A94E" stroke="#14211C" stroke-width="1.2"/>
+            <text x="282.1" y="59.1" text-anchor="middle" font-family="IBM Plex Mono, ui-monospace, monospace" font-weight="600" font-size="8.5" fill="#F0F4EE">+6</text>
+            <circle cx="282.1" cy="66.1" r="3.4" fill="#93A94E" stroke="#14211C" stroke-width="1.2"/>
+            <text x="314.0" y="77.6" text-anchor="end" font-family="IBM Plex Mono, ui-monospace, monospace" font-weight="600" font-size="8.5" fill="#F0F4EE">+3</text>
+            <circle cx="314.0" cy="84.6" r="3.4" fill="#93A94E" stroke="#14211C" stroke-width="1.2"/>
+          </svg>
+        </div>
+
+        <div class="erow"><span class="k">Double+ by drive</span><span class="line"></span><span class="n">does it cost you</span></div>
+        <div class="br"><span class="k" style="color:var(--fairway)">Good</span><span class="tr"><span class="fl" style="width:2%;background:var(--fairway)"></span></span><span class="v">2%</span><span class="c">1/54</span></div>
+        <div class="br"><span class="k" style="color:var(--rough-ink)">Neutral</span><span class="tr"><span class="fl" style="width:8%;background:var(--rough)"></span></span><span class="v">8%</span><span class="c">2/25</span></div>
+        <div class="br"><span class="k" style="color:var(--sand-ink)">Bad</span><span class="tr"><span class="fl" style="width:31%;background:var(--sand)"></span></span><span class="v">31%</span><span class="c">4/13</span></div>
+        <div class="br"><span class="k" style="color:var(--hazard)">Disaster</span><span class="tr"><span class="fl" style="width:67%;background:var(--hazard)"></span></span><span class="v">67%</span><span class="c">4/6</span></div>
+      </div>
+
+      <div class="nav">
+        <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.4"/></svg>Overview</a>
+        <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 19 L14 5"/><path d="M14 5 l5 2 -4 2.6 z" fill="currentColor"/></svg>Driving</a>
+        <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9.3 4v16M14.7 4v16M4 9.3h16M4 14.7h16"/></svg>Approach</a>
+        <a class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 4 7 20M17 4l-2 16M4 9h16M4 15h16"/></svg>Scoring</a>
+        <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M5 6h14M5 12h14M5 18h14"/></svg>Rounds</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ ROUNDS ══════════════ -->
+<div class="slot">
+  <p class="cap"><b>05 Rounds</b> — a round you can read without opening it</p>
+  <div class="phone">
+    <div class="sb"><span class="t">9:41</span><div class="r">
+      <span class="bar" style="height:5px"></span><span class="bar" style="height:7px"></span>
+      <span class="bar" style="height:9px"></span><span class="bar" style="height:11px"></span>
+      <span class="batt" style="margin-left:4px"></span></div></div>
+
+    <div class="screen">
+      <div class="ahead"><span class="ttl">Rounds</span>
+        <span class="lab" style="font-size:9px">10 tracked</span></div>
+
+      <div class="scroll" style="padding-top:4px">
+        <div class="erow" style="margin-top:6px"><span class="k">August</span><span class="line"></span><span class="n">4 rounds</span></div>
+
+        <div style="border-top:1px solid var(--rule)">
+          <!-- row -->
+          <div style="display:flex;gap:12px;align-items:flex-start;padding:12px 0 13px;border-bottom:1px solid var(--rule)">
+            <div style="flex:1;min-width:0">
+              <div style="font-family:'Instrument Sans',system-ui,sans-serif;font-weight:600;font-size:15.5px;letter-spacing:-.005em">Pebble Beach Golf Links</div>
+              <div class="mono" style="font-size:9.5px;color:var(--ink3);letter-spacing:.06em;margin:3px 0 8px">20 AUG · BLUE · 18 HOLES</div>
+              <div class="card18">
+                <i class="mk-par"></i><i class="mk-par"></i><i class="mk-bird"></i><i class="mk-par"></i>
+                <i class="mk-bog"></i><i class="mk-par"></i><i class="mk-par"></i><i class="mk-bird"></i>
+                <i class="mk-bog"></i>
+                <span style="width:5px"></span>
+                <i class="mk-par"></i><i class="mk-par"></i><i class="mk-bog"></i><i class="mk-par"></i>
+                <i class="mk-bird"></i><i class="mk-par"></i><i class="mk-par"></i><i class="mk-bog"></i>
+                <i class="mk-par"></i>
+              </div>
+            </div>
+            <div style="text-align:right;flex:0 0 auto">
+              <div class="num" style="font-size:46px">72</div>
+              <div class="mono" style="font-size:11px;color:var(--fairway);font-weight:600;margin-top:3px">E</div>
+            </div>
+          </div>
+
+          <div style="display:flex;gap:12px;align-items:flex-start;padding:12px 0 13px;border-bottom:1px solid var(--rule)">
+            <div style="flex:1;min-width:0">
+              <div style="font-family:'Instrument Sans',system-ui,sans-serif;font-weight:600;font-size:15.5px;letter-spacing:-.005em">Rancho Park Golf Club</div>
+              <div class="mono" style="font-size:9.5px;color:var(--ink3);letter-spacing:.06em;margin:3px 0 8px">18 AUG · BLUE · FRONT 9</div>
+              <div class="card18">
+                <i class="mk-par"></i><i class="mk-bog"></i><i class="mk-par"></i><i class="mk-bird"></i>
+                <i class="mk-par"></i><i class="mk-bog"></i><i class="mk-dbl"></i><i class="mk-par"></i>
+                <i class="mk-bog"></i>
+              </div>
+            </div>
+            <div style="text-align:right;flex:0 0 auto">
+              <div class="num" style="font-size:46px">42</div>
+              <div class="mono" style="font-size:11px;color:var(--sand-ink);font-weight:600;margin-top:3px">+7</div>
+            </div>
+          </div>
+
+          <div style="display:flex;gap:12px;align-items:flex-start;padding:12px 0 13px;border-bottom:1px solid var(--rule)">
+            <div style="flex:1;min-width:0">
+              <div style="font-family:'Instrument Sans',system-ui,sans-serif;font-weight:600;font-size:15.5px;letter-spacing:-.005em">Rancho Park Golf Club</div>
+              <div class="mono" style="font-size:9.5px;color:var(--ink3);letter-spacing:.06em;margin:3px 0 8px">14 AUG · BLUE · FRONT 9</div>
+              <div class="card18">
+                <i class="mk-par"></i><i class="mk-par"></i><i class="mk-bog"></i><i class="mk-par"></i>
+                <i class="mk-eagle"></i><i class="mk-par"></i><i class="mk-bog"></i><i class="mk-bog"></i>
+                <i class="mk-par"></i>
+              </div>
+            </div>
+            <div style="text-align:right;flex:0 0 auto">
+              <div class="num" style="font-size:46px">37</div>
+              <div class="mono" style="font-size:11px;color:var(--rough-ink);font-weight:600;margin-top:3px">+2</div>
+            </div>
+          </div>
+
+          <div style="display:flex;gap:12px;align-items:flex-start;padding:12px 0 13px;border-bottom:1px solid var(--rule);opacity:.62">
+            <div style="flex:1;min-width:0">
+              <div style="font-family:'Instrument Sans',system-ui,sans-serif;font-weight:600;font-size:15.5px">Rancho Park Golf Club</div>
+              <div class="mono" style="font-size:9.5px;color:var(--ink3);letter-spacing:.06em;margin:3px 0 8px">11 AUG · BLUE · 4 HOLES · IN PROGRESS</div>
+              <div class="card18">
+                <i class="mk-par"></i><i class="mk-bog"></i><i class="mk-par"></i><i class="mk-par"></i>
+              </div>
+            </div>
+            <div style="text-align:right;flex:0 0 auto">
+              <div class="num" style="font-size:46px;color:var(--ink3)">17</div>
+              <div class="mono" style="font-size:11px;color:var(--ink3);font-weight:600;margin-top:3px">+1</div>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:14px;margin-top:14px">
+          <span class="mono" style="font-size:9px;color:var(--ink3);display:flex;align-items:center;gap:5px"><i class="mk-bird" style="width:9px;height:9px;display:block"></i>BIRDIE</span>
+          <span class="mono" style="font-size:9px;color:var(--ink3);display:flex;align-items:center;gap:5px"><i style="width:9px;height:9px;display:block;position:relative"><b style="position:absolute;inset:2.6px;background:var(--rule2);border-radius:50%;display:block"></b></i>PAR</span>
+          <span class="mono" style="font-size:9px;color:var(--ink3);display:flex;align-items:center;gap:5px"><i class="mk-bog" style="width:9px;height:9px;display:block"></i>BOGEY</span>
+          <span class="mono" style="font-size:9px;color:var(--ink3);display:flex;align-items:center;gap:5px"><i class="mk-dbl" style="width:9px;height:9px;display:block"></i>DOUBLE+</span>
+        </div>
+      </div>
+
+      <div class="nav">
+        <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.4"/></svg>Overview</a>
+        <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 19 L14 5"/><path d="M14 5 l5 2 -4 2.6 z" fill="currentColor"/></svg>Driving</a>
+        <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9.3 4v16M14.7 4v16M4 9.3h16M4 14.7h16"/></svg>Approach</a>
+        <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 4 7 20M17 4l-2 16M4 9h16M4 15h16"/></svg>Scoring</a>
+        <a class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M5 6h14M5 12h14M5 18h14"/></svg>Rounds</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ ROUND BREAKDOWN ══════════════ -->
+<div class="slot">
+  <p class="cap"><b>06 Round breakdown</b> — one afternoon, same questions</p>
+  <div class="phone">
+    <div class="sb"><span class="t">9:41</span><div class="r">
+      <span class="bar" style="height:5px"></span><span class="bar" style="height:7px"></span>
+      <span class="bar" style="height:9px"></span><span class="bar" style="height:11px"></span>
+      <span class="batt" style="margin-left:4px"></span></div></div>
+
+    <div class="screen">
+      <div class="rhead">
+        <span class="bk">‹</span>
+        <span style="flex:1">
+          <span class="tt" style="display:block">Pebble Beach Golf Links</span>
+          <span class="mono" style="font-size:9.5px;letter-spacing:.1em;color:var(--ink3);display:block;margin-top:3px">20 AUG 2026 · BLUE · 18 HOLES</span>
+        </span>
+      </div>
+
+      <div class="scroll">
+        <div class="board">
+          <div class="hero">
+            <div><div class="lab" style="margin-bottom:7px">Score</div><div class="big">72</div></div>
+            <div class="sub">
+              <div class="lab">To par</div><div class="v">E</div>
+            </div>
+            <div class="sub">
+              <div class="lab">GIR</div><div class="v">35%</div>
+            </div>
+          </div>
+          <div class="card18" style="margin-top:13px">
+            <i class="mk-par"></i><i class="mk-bird"></i><i class="mk-par"></i><i class="mk-bog"></i>
+            <i class="mk-par"></i><i class="mk-bird"></i><i class="mk-bog"></i><i class="mk-par"></i>
+            <i class="mk-par"></i>
+            <span style="width:6px"></span>
+            <i class="mk-bird"></i><i class="mk-bog"></i><i class="mk-par"></i><i class="mk-par"></i>
+            <i class="mk-bird"></i><i class="mk-bog"></i><i class="mk-par"></i><i class="mk-bird"></i>
+            <i class="mk-bog"></i>
+          </div>
+          <div class="devax" style="margin-top:7px"><span>Front nine</span><span>Back nine</span></div>
+        </div>
+
+        <div class="erow"><span class="k">Hole outcomes</span><span class="line"></span><span class="n">18 scored</span></div>
+        <div class="ribbon">
+          <i style="flex:28;background:var(--fairway)"></i><i style="flex:44;background:var(--rough)"></i>
+          <i style="flex:28;background:var(--sand)"></i>
+        </div>
+        <div class="keys">
+          <span><i style="background:var(--fairway)"></i>Birdie 5</span>
+          <span><i style="background:var(--rough)"></i>Par 8</span>
+          <span><i style="background:var(--sand)"></i>Bogey 5</span>
+          <span><i style="background:var(--rule2)"></i>No eagle, no double</span>
+        </div>
+
+        <div class="erow"><span class="k">Off the tee</span><span class="line"></span><span class="n">13 tee shots</span></div>
+        <div class="br"><span class="k">Playable</span><span class="tr"><span class="fl" style="width:85%;background:var(--fairway)"></span></span><span class="v">85%</span><span class="c">11/13</span></div>
+        <div class="ribbon" style="margin-top:6px">
+          <i style="flex:62;background:var(--fairway)"></i><i style="flex:23;background:var(--rough)"></i>
+          <i style="flex:8;background:var(--sand)"></i><i style="flex:7;background:var(--hazard)"></i>
+        </div>
+        <div class="keys">
+          <span><i style="background:var(--fairway)"></i>Good 8</span>
+          <span><i style="background:var(--rough)"></i>Neutral 3</span>
+          <span><i style="background:var(--sand)"></i>Bad 1</span>
+          <span><i style="background:var(--hazard)"></i>Disaster 1</span>
+        </div>
+        <div class="tri">
+          <i style="flex:3;background:var(--sand)"></i><span style="width:2px"></span>
+          <i style="flex:7;background:var(--fairway)"></i><span style="width:2px"></span>
+          <i style="flex:3;background:var(--sand)"></i>
+        </div>
+        <div class="keys" style="margin-top:5px">
+          <span>Left 3</span><span>Centre 7</span><span>Right 3</span>
+        </div>
+
+        <div class="erow"><span class="k">Approach</span><span class="line"></span><span class="n">17 approaches</span></div>
+        <div class="grid c2">
+          <div class="cell"><span class="lab">GIR</span><span class="v">35<small>%</small></span><span class="d">6 of 17</span></div>
+          <div class="cell hi"><span class="lab">When playable</span><span class="v">40<small>%</small></span><span class="d">6 of 15</span></div>
+        </div>
+
+        <svg viewBox="0 0 340 213" style="width:100%;height:auto;display:block;margin-top:10px">
+          <g stroke="#FFFFFF" stroke-width="2">
+            <rect x="2"   y="2"   width="110" height="67" fill="#F6EBD5" rx="3"/>
+            <rect x="115" y="2"   width="110" height="67" fill="#F6EBD5" rx="3"/>
+            <rect x="228" y="2"   width="110" height="67" fill="#F6EBD5" rx="3"/>
+            <rect x="2"   y="73"  width="110" height="67" fill="#EFDDB4" rx="3"/>
+            <rect x="115" y="73"  width="110" height="67" fill="#D6E9DE" rx="3"/>
+            <rect x="228" y="73"  width="110" height="67" fill="#F6EBD5" rx="3"/>
+            <rect x="2"   y="144" width="110" height="67" fill="#F6EBD5" rx="3"/>
+            <rect x="115" y="144" width="110" height="67" fill="#F6EBD5" rx="3"/>
+            <rect x="228" y="144" width="110" height="67" fill="#F6EBD5" rx="3"/>
+          </g>
+          <g font-family="IBM Plex Mono, ui-monospace, monospace" font-size="7.4" letter-spacing="1" fill="#74827A">
+            <text x="11" y="17">LONG-LEFT</text><text x="124" y="17">LONG</text><text x="237" y="17">LONG-RIGHT</text>
+            <text x="11" y="88">LEFT</text><text x="237" y="88">RIGHT</text>
+            <text x="11" y="159">SHORT-LEFT</text><text x="124" y="159">SHORT</text><text x="237" y="159">SHORT-RIGHT</text>
+          </g>
+          <g font-family="IBM Plex Mono, ui-monospace, monospace" font-weight="600" font-size="17" fill="#3D4B44" letter-spacing="-0.4">
+            <text x="11" y="43">6%</text><text x="124" y="43">6%</text><text x="237" y="43">6%</text>
+            <text x="11" y="114">12%</text><text x="237" y="114">6%</text>
+            <text x="11" y="185">6%</text><text x="124" y="185">6%</text><text x="237" y="185">6%</text>
+          </g>
+          <g font-family="IBM Plex Mono, ui-monospace, monospace" font-size="7.6" fill="#8D998F">
+            <text x="11" y="57">1</text><text x="124" y="57">1</text><text x="237" y="57">1</text>
+            <text x="11" y="128">2</text><text x="237" y="128">1</text>
+            <text x="11" y="199">1</text><text x="124" y="199">1</text><text x="237" y="199">1</text>
+          </g>
+          <text x="170" y="88" text-anchor="middle" font-family="IBM Plex Mono, ui-monospace, monospace" font-size="7.4" letter-spacing="1" fill="#4C7A63">ON THE GREEN</text>
+          <text x="170" y="116" text-anchor="middle" font-family="IBM Plex Mono, ui-monospace, monospace" font-weight="600" font-size="24" letter-spacing="-0.6" fill="#17694A">47%</text>
+          <text x="170" y="130" text-anchor="middle" font-family="IBM Plex Mono, ui-monospace, monospace" font-size="7.6" fill="#4C7A63">8 of 17</text>
+        </svg>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ ROUND BREAKDOWN — CONTINUED ══════════════ -->
+<div class="slot">
+  <p class="cap"><b>06 Round breakdown</b> — scrolled on</p>
+  <div class="phone">
+    <div class="sb"><span class="t">9:41</span><div class="r">
+      <span class="bar" style="height:5px"></span><span class="bar" style="height:7px"></span>
+      <span class="bar" style="height:9px"></span><span class="bar" style="height:11px"></span>
+      <span class="batt" style="margin-left:4px"></span></div></div>
+
+    <div class="screen">
+      <div class="rhead" style="padding-bottom:9px;border-bottom:1px solid var(--rule)">
+        <span class="bk">‹</span>
+        <span style="flex:1;padding-top:4px">
+          <span class="mono" style="font-size:12px;font-weight:600;letter-spacing:.02em">Pebble Beach · 72 (E)</span>
+        </span>
+      </div>
+
+      <div class="scroll" style="padding-top:6px">
+        <p style="font-family:'Instrument Sans',system-ui,sans-serif;font-size:12px;line-height:1.5;color:var(--ink3);margin:0">
+          No average-finish marker on one round — seventeen approaches is an afternoon, not a tendency.
+          The <b style="color:var(--ink2)">Approach tab</b> reads that across enough rounds to mean something.</p>
+
+        <div class="erow"><span class="k">Short game</span><span class="line"></span><span class="n">9 shots</span></div>
+        <div class="grid c2">
+          <div class="cell hi"><span class="lab">Up &amp; down</span><span class="v">78<small>%</small></span><span class="d">7 of 9</span></div>
+          <div class="cell"><span class="lab">Holes needing 2+</span><span class="v">0</span><span class="d">of 17 holes</span></div>
+        </div>
+        <div class="br" style="margin-top:6px"><span class="k">Chip</span><span class="tr"><span class="fl" style="width:44%;background:var(--fairway)"></span></span><span class="v">44%</span><span class="c">4/9</span></div>
+        <div class="br"><span class="k">Pitch</span><span class="tr"><span class="fl" style="width:22%;background:var(--fairway)"></span></span><span class="v">22%</span><span class="c">2/9</span></div>
+        <div class="br"><span class="k">Flop</span><span class="tr"><span class="fl" style="width:22%;background:var(--fairway)"></span></span><span class="v">22%</span><span class="c">2/9</span></div>
+        <div class="br"><span class="k">Bunker</span><span class="tr"><span class="fl" style="width:11%;background:var(--sand)"></span></span><span class="v">11%</span><span class="c">1/9</span></div>
+
+        <div class="erow"><span class="k">Putting &amp; penalties</span><span class="line"></span><span class="n">18 holes</span></div>
+        <div class="grid c4">
+          <div class="cell"><span class="lab">Putts</span><span class="v">28</span><span class="d">1.6/hole</span></div>
+          <div class="cell"><span class="lab">3-putt</span><span class="v">6<small>%</small></span><span class="d">1 hole</span></div>
+          <div class="cell warn"><span class="lab">Miss &lt;5ft</span><span class="v">4</span><span class="d">of 20</span></div>
+          <div class="cell warn"><span class="lab">Penalties</span><span class="v">1</span><span class="d">on 1 hole</span></div>
+        </div>
+
+        <div style="margin-top:15px;padding:11px 13px;border-left:2px solid var(--rule2);background:var(--paper2);border-radius:0 6px 6px 0">
+          <span class="lab" style="display:block;margin-bottom:5px">1 hole was quick-scored</span>
+          <span style="font-family:'Instrument Sans',system-ui,sans-serif;font-size:12.5px;line-height:1.5;color:var(--ink2)">
+            It has a score but no shots, so it counts toward the outcomes above and sits outside everything else.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ HOLE TRACKER ══════════════ -->
+<div class="slot">
+  <p class="cap"><b>07 Tracker</b> — same language, no compression on the taps</p>
+  <div class="phone">
+    <div class="sb"><span class="t">9:41</span><div class="r">
+      <span class="bar" style="height:5px"></span><span class="bar" style="height:7px"></span>
+      <span class="bar" style="height:9px"></span><span class="bar" style="height:11px"></span>
+      <span class="batt" style="margin-left:4px"></span></div></div>
+
+    <div class="screen">
+      <div class="thead">
+        <span class="arw">‹</span>
+        <span class="hn">7</span>
+        <span class="meta">
+          <span class="mono" style="font-size:9.5px;letter-spacing:.11em;color:var(--ink3)">PAR 4 · 412Y · HCP 3</span>
+          <span class="mono" style="font-size:9.5px;letter-spacing:.11em;color:var(--fairway)">● SYNCED</span>
+        </span>
+        <span class="to" style="color:var(--sand-ink)">+2</span>
+        <span class="arw">›</span>
+      </div>
+
+      <div class="scroll" style="padding-top:2px">
+        <div class="slrow"><span class="tick" style="background:var(--fairway)"></span><span class="n">1</span>
+          <span class="cl">Driver</span><span class="ds">Right · Good · Playable</span></div>
+        <div class="slrow"><span class="tick" style="background:var(--sand)"></span><span class="n">2</span>
+          <span class="cl">7i</span><span class="ds">Short-right · 42 ft · Exec error</span></div>
+
+        <div class="psw">
+          <span>Tee</span><span>Approach</span><span class="on">Short game</span><span>Putt</span><span>Recovery</span>
+        </div>
+
+        <div class="erow" style="margin:13px 0 0"><span class="k">Club</span><span class="line"></span><span class="n">wedges first</span></div>
+        <div class="clubs">
+          <span class="on">54°</span><span>58°</span><span>SW</span><span>PW</span><span>9i</span><span>8i</span>
+        </div>
+
+        <div class="erow" style="margin:14px 0 0"><span class="k">Type</span><span class="line"></span><span class="n">one tap commits</span></div>
+        <div class="orow">
+          <span class="obtn"><b>Chip</b></span>
+          <span class="obtn sel" style="background:var(--ink)"><b>Pitch</b></span>
+          <span class="obtn"><b>Bunker</b></span>
+          <span class="obtn"><b>Flop</b></span>
+        </div>
+
+        <div class="erow" style="margin:14px 0 0"><span class="k">Left it</span><span class="line"></span><span class="n">optional</span></div>
+        <div class="orow">
+          <span class="obtn"><b>&lt;3ft</b></span>
+          <span class="obtn sel" style="background:var(--fairway)"><b>3–5</b><i>FT</i></span>
+          <span class="obtn"><b>6–10</b><i>FT</i></span>
+          <span class="obtn"><b>11–20</b><i>FT</i></span>
+          <span class="obtn"><b>20+</b><i>FT</i></span>
+        </div>
+
+        <div class="flags">
+          <span>Up &amp; down live</span><span class="off">Decision error</span><span class="off">Execution error</span>
+        </div>
+
+        <p style="font-family:'Instrument Sans',system-ui,sans-serif;font-size:12px;line-height:1.5;color:var(--ink3);margin:12px 0 0">
+          Nothing here shrank — the panel chips stay at the theme's 48pt, and the
+          bottom of the screen stays empty on purpose so the thumb has somewhere to land. The tick
+          beside each shot is the same ramp the Driving tab reads:
+          <b style="color:var(--fairway)">a good drive</b>, then <b style="color:var(--sand-ink)">a bunker of an approach</b>.</p>
+      </div>
+
+      <div class="tfoot">
+        <span class="u">⟲ Undo</span>
+        <span class="nx">Next hole →</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+</div><!-- /rail -->
+</div><!-- /sec -->
+
+<div class="sec">
+  <div class="sechead">
+    <h2>What actually changed</h2><div class="grow"></div>
+    <div class="aside">three for space · three for reading</div>
+  </div>
+  <ol class="rules">
+    <li><span class="no">Space</span><span class="bd"><strong>Cards became rules</strong><span>A stat tile costs a border, a radius, a shadow and 12pt of padding on four sides to do a job a single hairline does. The ruled grid puts four metrics in the height the current design gives to two — and the numbers get <i>bigger</i>, not smaller, in the space that frees up.</span></span></li>
+    <li><span class="no">Space</span><span class="bd"><strong>Bars collapsed to one line</strong><span>Label, track and count each had their own row. Now it reads left to right — <span style="font-family:'IBM Plex Mono',monospace;font-size:12px">PLAYABLE ▬▬▬▬▬▬▬▬ 80% 78/98</span> — at 26pt per row instead of roughly 70. The Drive → Opportunity block goes from most of a screen to a third of one.</span></span></li>
+    <li><span class="no">Space</span><span class="bd"><strong>Section headers sit on their rule</strong><span>Title, subtitle and sample count were three stacked lines above every block. They are now one: mono eyebrow, hairline to the right margin, count right-aligned. The rule does the separating that a card border used to.</span></span></li>
+    <li><span class="no">Colour</span><span class="bd"><strong>Green stopped meaning two things</strong><span>It was the brand colour <i>and</i> the good-outcome colour, so on the Driving tab it meant neither. Chrome is ink now. Green appears only where something went well, which is what makes a green bar worth looking at.</span></span></li>
+    <li><span class="no">Chart</span><span class="bd"><strong>The trend line got its numbers back</strong><span>A bare line gives you the direction and nothing else. This one keeps the line and adds what was missing: an axis anchored at even par, the score printed on every round, and a marker coloured by how much damage that round did. You read the shape and the actual numbers in the same glance.</span></span></li>
+    <li><span class="no">Chart</span><span class="bd"><strong>The matrix reads as dispersion, not a table</strong><span>Four ink levels tied to fixed shares of all approaches — never to the biggest cell, so a flat round renders flat — plus a key that says what the ink means, and a dashed crosshair on the average finish. The centre cell stays plain: it is the one you want to read a number off, not a picture. The dominant miss gets an outline so it survives a glance.</span></span></li>
+  </ol>
+</div>
+
+<div class="sec">
+  <div class="sechead">
+    <h2>Honest caveats</h2><div class="grow"></div>
+    <div class="aside">read before building</div>
+  </div>
+  <div class="twocol">
+    <div class="spec"><div class="role">Sunlight</div><p>The ground stays light on purpose. This app gets used at noon on an exposed tee box, and a dark theme is a real legibility cost there. <b>The inked board is the exception</b>, used once per screen, where the contrast is the point.</p></div>
+    <div class="spec"><div class="role">Touch targets</div><p>Density stops at the round tracker. Entry controls keep the theme's existing sizes — 44pt minimum, 48 on the panel chips — and the compression applies only to the four stats tabs and the rounds list, which are read-mostly. <b>The tracker keeps its reach; it only changes its clothes.</b></p></div>
+    <div class="spec"><div class="role">Colour-blindness</div><p>Green → olive → ochre → clay is a hue walk that deuteranopes compress. Luminance falls monotonically across the four stops, so order survives; and every bar carries its figure and its count in text, so <b>colour is never the only channel</b>.</p></div>
+    <div class="spec"><div class="role">Missing data</div><p>Unchanged and non-negotiable. A metric with nothing behind it draws <b>—</b> in rule-grey, never a zero-width bar that reads as 0%. See the Disaster row on the Driving mockup: em-dash, and the real <span style="font-family:'IBM Plex Mono',monospace">0/6</span> beside it.</p></div>
+  </div>
+</div>
+
+
+<div class="sec">
+  <div class="sechead">
+    <h2>What it takes to land</h2><div class="grow"></div>
+    <div class="aside">mostly theme.ts</div>
+  </div>
+  <div class="twocol">
+    <div class="spec"><div class="role">Tokens · src/theme.ts</div><p>Repoint <b>colors.good / neutral / bad / disaster</b> to the four ramp stops, and add the tint and on-ink variants beside them. Swap <b>background</b> to the dew-grey and add an <b>ink</b> surface. Add three <b>typography</b> roles — numeral, eyebrow, data. Every screen inherits the change, because nothing in the app hard-codes a colour.</p></div>
+    <div class="spec"><div class="role">Fonts</div><p>Three packages, all published: <span style="font-family:'IBM Plex Mono',monospace;font-size:12.5px">@expo-google-fonts/big-shoulders-display</span>, <span style="font-family:'IBM Plex Mono',monospace;font-size:12.5px">/instrument-sans</span> and <span style="font-family:'IBM Plex Mono',monospace;font-size:12.5px">/ibm-plex-mono</span>. Inter can stay as the fallback while the swap lands screen by screen.</p></div>
+    <div class="spec"><div class="role">Components that change shape</div><p><b>StatTile</b> drops its border and shadow to become a grid cell. <b>BarRow</b> collapses to one row. <b>SectionHeader</b> becomes the eyebrow rule. <b>Sparkline</b> gains a column mode. <b>ApproachMatrixGrid</b> becomes SVG. Their props barely move — the <span style="font-family:'IBM Plex Mono',monospace;font-size:12.5px">Metric</span> contract, the <b>—</b> for no data, and the window-comparison deltas all stay exactly as they are.</p></div>
+    <div class="spec"><div class="role">What does not change</div><p>No SQL, no RPC, no metric definition, no pgTAP fixture. This is a rendering pass over numbers that are already correct — which is the reason it is safe to do in one sweep.</p></div>
+  </div>
+</div>
+
+</div>
