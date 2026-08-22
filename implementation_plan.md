@@ -660,11 +660,16 @@ colour-blindness. Chrome is drawn in **ink**, which is what keeps green meaning 
 rather than meaning *gorf*. Green survives on exactly three things: the Start-a-round
 CTA, the active tab, and the wordmark.
 
-**The display face announces; the mono reports.** Big Shoulders Display is the
-headline tier only — screen titles, the board hero, the top stat row, a round's score.
-Every figure that lives *inside a chart* is IBM Plex Mono. Instrument Sans carries
-every sentence. Keeping the display face out of the charts is what stops it becoming
-a texture.
+**Four faces, four jobs.** Big Shoulders Display carries headline *figures* — the
+board hero, the top stat row, a round's score. Every figure that lives *inside a
+chart* is IBM Plex Mono. Instrument Sans carries every sentence. **Instrument Serif**
+carries the wordmark, screen titles, and the one sentence per screen that states a
+finding — never a number.
+
+Keeping the display face out of the charts is what stops it becoming a texture;
+the serif is what stops the whole thing reading as an instrument panel. Without it,
+a page of condensed numerals and mono labels is a dashboard rather than a yardage
+book.
 
 No dark mode, deliberately: the app is used at noon on an exposed tee box.
 
@@ -679,7 +684,9 @@ All in `src/components/`. Check here before writing a new tile, bar or header.
 | `Board` | The inked leaderboard panel. **One per screen, maximum.** Content inside uses `onInk` colours and the `*OnInk` ramp |
 | `BarRow` / `MetricBar` | The one-line bar: label · track · value · count, 26pt |
 | `DistributionRibbon` | One stacked bar for an exhaustive distribution, plus a key |
-| `ScoreMarker` / `ScorecardStrip` | Golf's own notation. `xs` and `sm` draw the glyph alone |
+| `ScoreMarker` | Golf's own notation. `xs`/`sm` draw the glyph alone; `card`/`md`/`lg` print the score inside it |
+| `ScorecardGrid` | The readable card — hole numbers, notation boxes, OUT/IN totals. Heads Round Detail |
+| `ScorecardStrip` | The glanceable one — bare glyphs, for a list row where shape is all there is room for |
 | `Sparkline` / `TrendCard` | Board-tier trend: axis anchored at even par, every point labelled, markers coloured by damage |
 | `ApproachMatrixGrid` | The 3×3, in SVG. Heat anchored to `HEAT_FULL_SHARE`, never to the largest cell |
 | `ClubRows` | The club breakdown, one row per club, expanding in place |
@@ -703,3 +710,6 @@ All in `src/components/`. Check here before writing a new tile, bar or header.
    the weight and the grid structure disappears.
 6. **Display leading is never tighter than the font size.** CSS lets condensed glyphs
    overflow their line box; RN clips, which renders `+6.0` as `+6.U`.
+7. **Nothing in the data tier goes below 10pt.** This gets read outdoors at arm's
+   length, and the first pass sized the mono labels for a design mockup viewed on a
+   desk.

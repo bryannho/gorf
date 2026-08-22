@@ -9,6 +9,7 @@ export {
   formatShare,
   isEmpty,
   proximitySampleLabel,
+  proximitySampleShort,
 } from './format';
 export {
   cellAccessibilityLabel,

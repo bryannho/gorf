@@ -12,9 +12,12 @@
  *    luminance falls the whole way, so the order survives greyscale. Chrome is drawn
  *    in ink, never in green, which is what keeps green meaning *good* rather than
  *    meaning *gorf*.
- * 2. **The display face announces; the mono reports.** Big Shoulders is the headline
- *    tier only. Every figure inside a chart is IBM Plex Mono. Keeping the display
- *    face out of the charts is what stops it becoming a texture.
+ * 2. **The display face announces; the mono reports; the serif speaks.** Big Shoulders
+ *    is the headline *figure* tier. Every figure inside a chart is IBM Plex Mono.
+ *    Instrument Serif carries screen titles, the wordmark and the one sentence per
+ *    screen that states a finding — it never carries a number. Keeping the display
+ *    face out of the charts is what stops it becoming a texture; adding the serif is
+ *    what stops the whole thing reading as an instrument panel.
  *
  * No dark mode, on purpose: this app gets used at noon on an exposed tee box.
  */
@@ -191,6 +194,14 @@ export const fonts = {
   medium: 'InstrumentSans_500Medium',
   semibold: 'InstrumentSans_600SemiBold',
   bold: 'InstrumentSans_600SemiBold',
+  /**
+   * Editorial tier — screen titles, the wordmark, and the one sentence per screen
+   * that states a finding. Instrument Serif is the companion face to Instrument
+   * Sans, from the same designers, so it sits with the interface tier rather than
+   * arguing with it.
+   */
+  serif: 'InstrumentSerif_400Regular',
+  serifItalic: 'InstrumentSerif_400Regular_Italic',
 } as const;
 
 export const fontSizes = {
@@ -219,6 +230,17 @@ export const fontSizes = {
 const noPad = { includeFontPadding: false } as const;
 
 export const typography = {
+  // ── Editorial tier: Instrument Serif. The voice, not the data.
+  //    A page of condensed numerals and mono labels reads as an instrument panel;
+  //    the serif is what makes it a yardage book. It never carries a figure — it
+  //    names screens and states findings, and the numbers stay in the other two
+  //    tiers where they belong.
+  wordmarkSerif: { fontFamily: fonts.serif, fontSize: 40, lineHeight: 44 },
+  serifTitle: { fontFamily: fonts.serif, fontSize: 27, lineHeight: 31 },
+  serifTitleSm: { fontFamily: fonts.serif, fontSize: 21, lineHeight: 25 },
+  /** The one sentence per screen that says what the chart above it means. */
+  serifLead: { fontFamily: fonts.serif, fontSize: 19, lineHeight: 25 },
+
   // ── Display tier: Big Shoulders. Headline figures and screen titles ONLY.
   hero: { fontFamily: fonts.displayHeavy, fontSize: 72, lineHeight: 74, ...noPad },
   screenTitle: {
@@ -240,16 +262,16 @@ export const typography = {
   roundScore: { fontFamily: fonts.display, fontSize: 46, lineHeight: 48, ...noPad },
 
   // ── Data tier: IBM Plex Mono. Every figure inside a chart, plus all labels.
-  eyebrow: { fontFamily: fonts.monoSemibold, fontSize: 10, lineHeight: 13, letterSpacing: 1.5 },
-  label: { fontFamily: fonts.monoMedium, fontSize: 9.5, lineHeight: 12, letterSpacing: 1.2 },
-  figure: { fontFamily: fonts.monoSemibold, fontSize: 13.5, lineHeight: 16, letterSpacing: -0.3 },
-  figureLg: { fontFamily: fonts.monoSemibold, fontSize: 19, lineHeight: 22, letterSpacing: -0.4 },
-  count: { fontFamily: fonts.mono, fontSize: 9, lineHeight: 12, letterSpacing: 0.4 },
+  eyebrow: { fontFamily: fonts.monoSemibold, fontSize: 11, lineHeight: 14, letterSpacing: 1.3 },
+  label: { fontFamily: fonts.monoSemibold, fontSize: 10.5, lineHeight: 13, letterSpacing: 0.9 },
+  figure: { fontFamily: fonts.monoSemibold, fontSize: 15, lineHeight: 18, letterSpacing: -0.3 },
+  figureLg: { fontFamily: fonts.monoSemibold, fontSize: 20, lineHeight: 23, letterSpacing: -0.4 },
+  count: { fontFamily: fonts.monoMedium, fontSize: 10, lineHeight: 13, letterSpacing: 0.3 },
 
   // ── Interface tier: Instrument Sans. Every sentence a golfer reads.
-  body: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 19 },
-  bodyStrong: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 19 },
-  itemTitle: { fontFamily: fonts.semibold, fontSize: 15.5, lineHeight: 18, letterSpacing: -0.1 },
+  body: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 21 },
+  bodyStrong: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 21 },
+  itemTitle: { fontFamily: fonts.semibold, fontSize: 16.5, lineHeight: 20, letterSpacing: -0.1 },
 
   // ── Interface, larger. Auth and settings screens carry real sentences and headings
   //    at a size the four stats tabs never need.
@@ -257,8 +279,8 @@ export const typography = {
   heading: { fontFamily: fonts.semibold, fontSize: 17, lineHeight: 22, letterSpacing: -0.1 },
   subheading: { fontFamily: fonts.semibold, fontSize: 15.5, lineHeight: 20, letterSpacing: -0.1 },
   bodyLg: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22 },
-  caption: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 17 },
-  captionStrong: { fontFamily: fonts.semibold, fontSize: 12, lineHeight: 17 },
+  caption: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 18 },
+  captionStrong: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 18 },
 } as const;
 
 export const shadows = {
@@ -297,9 +319,9 @@ export const sizes = {
    * than the mockup and the structure disappears (primer §10).
    */
   ruleWidth: 1,
-  gridCellPadV: 9,
+  gridCellPadV: 11,
   gridCellPadH: 10,
-  barRowHeight: 26,
+  barRowHeight: 30,
   /** Scorecard strip markers — glyph only, no score inside. */
   markerXs: 9,
 } as const;

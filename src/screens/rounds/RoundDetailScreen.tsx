@@ -9,12 +9,12 @@ import {
   type RoundDetail,
   type RoundDetailHole,
 } from '../../api/rounds';
-import { Board, BoardCaption, BoardHero, BoardStat } from '../../components/Board';
+import { Board, BoardCaption } from '../../components/Board';
 import { Button } from '../../components/Button';
 import { ErrorText } from '../../components/ErrorText';
 import { EyebrowRule } from '../../components/EyebrowRule';
 import { LoadingView } from '../../components/LoadingView';
-import { ScorecardStrip } from '../../components/ScorecardStrip';
+import { ScorecardGrid } from '../../components/ScorecardGrid';
 import { ScoreMarker } from '../../components/ScoreMarker';
 import { Screen } from '../../components/Screen';
 import { shotToneColor } from '../../components/shotTone';
@@ -147,6 +147,13 @@ export function RoundDetailScreen({ navigation, route }: Props) {
   return (
     <Screen padded={false}>
       <ScrollView contentContainerStyle={styles.content}>
+        {/*
+          A scorecard, not a stat card. Round Detail is the screen a golfer opens to
+          re-read the round, and the thing they re-read is the card — hole numbers,
+          the notation box for each score, and the nine's total at the end of the row.
+          The three figures that used to be the whole header sit above it as the
+          summary line, which is where a paper card puts them too.
+        */}
         <Pressable
           onPress={() => navigation.navigate('RoundStats', { roundId })}
           accessibilityRole="button"
@@ -154,14 +161,29 @@ export function RoundDetailScreen({ navigation, route }: Props) {
           style={({ pressed }) => [pressed && styles.pressedBoard]}
         >
           <Board>
-            <BoardHero label="Score" value={round.score === null ? '—' : `${round.score}`}>
-              <BoardStat label="To par" value={formatToPar(round.toPar)} />
-              <BoardStat label="GIR" value={percentText(rates.girPct)} />
-              <BoardStat label="Playable" value={percentText(rates.playablePct)} />
-            </BoardHero>
-            {/* Markers switch to the on-ink ramp here — the base ramp is tuned for
-                paper and vanishes into the board (ui-primer §5.4). */}
-            <ScorecardStrip holes={holes} onInk style={styles.strip} />
+            <View style={styles.summaryRow}>
+              <View style={styles.summaryItem}>
+                <Text style={styles.summaryLabel}>To par</Text>
+                <Text style={styles.summaryValue}>{formatToPar(round.toPar)}</Text>
+              </View>
+              <View style={styles.summaryItem}>
+                <Text style={styles.summaryLabel}>Score</Text>
+                <Text style={styles.summaryValue}>{round.score ?? '—'}</Text>
+              </View>
+              <View style={styles.summaryItem}>
+                <Text style={styles.summaryLabel}>GIR</Text>
+                <Text style={styles.summaryValue}>{percentText(rates.girPct)}</Text>
+              </View>
+              <View style={styles.summaryItem}>
+                <Text style={styles.summaryLabel}>Playable</Text>
+                <Text style={styles.summaryValue}>{percentText(rates.playablePct)}</Text>
+              </View>
+            </View>
+
+            <View style={styles.cardRule} />
+
+            <ScorecardGrid holes={holes} onInk />
+
             <View style={styles.boardFooter}>
               <BoardCaption>
                 {new Date(round.playedAt).toLocaleDateString(undefined, {
@@ -247,12 +269,29 @@ export function RoundDetailScreen({ navigation, route }: Props) {
 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xxl },
-  strip: { marginTop: spacing.md },
+  summaryRow: { flexDirection: 'row', gap: spacing.lg, marginBottom: spacing.md },
+  summaryItem: { gap: spacing.xxs },
+  summaryLabel: {
+    ...typography.label,
+    color: colors.textInverseMuted,
+    textTransform: 'uppercase',
+  },
+  // All four at one size. A larger "to par" gave it primacy but also its own
+  // baseline, and four figures on three baselines reads as a mistake rather than as
+  // emphasis. Order carries the hierarchy instead — to par first, as on a card.
+  summaryValue: { ...typography.statValue, color: colors.textInverse },
+  cardRule: {
+    height: sizes.ruleWidth,
+    backgroundColor: colors.textInverseMuted,
+    opacity: 0.35,
+    marginBottom: spacing.md,
+  },
   boardFooter: {
     flexDirection: 'row',
     alignItems: 'baseline',
     justifyContent: 'space-between',
     gap: spacing.sm,
+    marginTop: spacing.md,
   },
   pressedBoard: { opacity: 0.85 },
 

@@ -197,7 +197,7 @@ export function ScoringScreen() {
                 {...vs((c) => c.threePuttPct, 'lower')}
               />
               <StatTile
-                label="Holes w/ penalty"
+                label="Penalty holes"
                 metric={data.penaltyHolePct}
                 detail={per18Text(data.penaltyHolePer18)}
                 tone="warn"

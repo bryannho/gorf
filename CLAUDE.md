@@ -64,10 +64,12 @@ version, ui-primer.md the long one. The two ideas everything else follows from:
   rough → bunker → hazard, and it means *outcome*. Chrome is ink. Green appears on
   exactly three pieces of chrome — the Start-a-round CTA, the active tab, the
   wordmark — and nowhere else.
-- **The display face announces; the mono reports.** `typography.hero` / `statValue` /
-  `screenTitle` (Big Shoulders) are the headline tier only. Every figure inside a
-  chart is the mono tier (`figure`, `figureLg`, `label`, `count`). Sentences are
-  Instrument Sans (`body`, `itemTitle`).
+- **Four faces, four jobs.** Big Shoulders (`hero`, `statValue`) carries headline
+  *figures* and nothing else. IBM Plex Mono (`figure`, `figureLg`, `label`, `count`)
+  carries every figure inside a chart, plus all labels. Instrument Sans (`body`,
+  `itemTitle`) carries sentences. **Instrument Serif** (`serifTitle`, `serifLead`,
+  `wordmarkSerif`) is the voice — the wordmark, screen titles, and the one sentence
+  per screen that states a finding. It never carries a number.
 
 Rules:
 
@@ -77,12 +79,13 @@ Rules:
 - Display-tier `lineHeight` is never below its `fontSize`. RN clips text to the line box, so tighter leading docks the bottom off a figure.
 - Touch targets on in-round entry screens are at least 44×44pt, and reachable one-handed. **The density work stops at the tracker** — the empty space at the bottom of the entry panel is thumb room, not slack.
 - One `<Board>` per screen, maximum. Content inside it uses the `*OnInk` ramp.
+- Nothing in the data tier goes below 10pt. This is read outdoors, at arm's length.
 
 ### Components
 
 - Function components with named exports: `export function StatTile(...)`.
 - Screens take `{ navigation, route }` and are named `<Thing>Screen`.
-- Shared primitives live in `src/components/` — check there before writing a new picker, chip, tile, bar, or header. The stats views must look like one app. The ones you are most likely to want: `StatGrid`/`StatGridCell`, `EyebrowRule`, `Board`, `BarRow`/`MetricBar`, `DistributionRibbon`, `ScoreMarker`/`ScorecardStrip`, `ClubRows`, `DragList`.
+- Shared primitives live in `src/components/` — check there before writing a new picker, chip, tile, bar, or header. The stats views must look like one app. The ones you are most likely to want: `StatGrid`/`StatGridCell`, `EyebrowRule`, `Board`, `BarRow`/`MetricBar`, `DistributionRibbon`, `ScoreMarker`, `ScorecardGrid` (the readable card) / `ScorecardStrip` (the glanceable one), `ClubRows`, `DragList`.
 
 ### Data rules
 

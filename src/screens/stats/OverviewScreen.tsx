@@ -365,8 +365,10 @@ const styles = StyleSheet.create({
     paddingTop: spacing.sm,
     paddingBottom: spacing.md,
   },
-  // The wordmark is one of the two places green survives on chrome (ui-primer §11.1).
-  wordmark: { ...typography.wordmark, color: colors.good, textTransform: 'uppercase' },
+  // The wordmark is one of the three places green survives on chrome (§11.1). In the
+  // serif rather than the condensed display face: it reads as a club's name instead
+  // of as a metric, which is the whole reason the serif exists.
+  wordmark: { ...typography.wordmarkSerif, color: colors.good },
   bannerWrap: { paddingHorizontal: spacing.lg },
   startButton: { marginHorizontal: spacing.lg, marginBottom: spacing.xs },
   cta: {

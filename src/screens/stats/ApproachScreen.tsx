@@ -8,7 +8,7 @@ import {
   ApproachMatrixGrid,
   ErrorMix,
   describeCentroid,
-  proximitySampleLabel,
+  proximitySampleShort,
 } from '../../components/approach';
 import { Button } from '../../components/Button';
 import { EmptyState } from '../../components/EmptyState';
@@ -256,7 +256,9 @@ function Quality({ stats, vs }: { stats: StatsApproach; vs: HeadlineCompare }) {
         label="Prox"
         metric={stats.headline.avgProximity}
         format="feet"
-        sampleLabel={proximitySampleLabel(stats.headline.avgProximity)}
+        // Short form: this grid is four across, and the long sentence wraps to three
+        // lines and drags every other cell's height with it.
+        sampleLabel={proximitySampleShort(stats.headline.avgProximity)}
         {...vs((c) => c.headline.avgProximity, 'lower')}
       />
       <StatTile
@@ -349,8 +351,11 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xl },
   retry: { marginTop: spacing.md, alignSelf: 'flex-start' },
   errorBlock: { gap: spacing.sm, paddingTop: spacing.lg },
-  reading: { ...typography.body, color: colors.textSecondary, marginTop: spacing.sm },
-  readingStrong: { ...typography.bodyStrong, color: colors.text },
+  // The one sentence on this screen that states a finding, so it gets the voice —
+  // all of it, at one size. A serif lead clause spliced onto a sans remainder gave
+  // the two halves different leading, which reads as a mistake rather than emphasis.
+  reading: { ...typography.serifLead, color: colors.textSecondary, marginTop: spacing.md },
+  readingStrong: { color: colors.text },
   note: { ...typography.body, color: colors.textMuted, marginTop: spacing.sm },
   caption: {
     ...typography.count,
