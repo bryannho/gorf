@@ -64,12 +64,11 @@ version, ui-primer.md the long one. The two ideas everything else follows from:
   rough → bunker → hazard, and it means *outcome*. Chrome is ink. Green appears on
   exactly three pieces of chrome — the Start-a-round CTA, the active tab, the
   wordmark — and nowhere else.
-- **Four faces, four jobs.** Big Shoulders (`hero`, `statValue`) carries headline
-  *figures* and nothing else. IBM Plex Mono (`figure`, `figureLg`, `label`, `count`)
-  carries every figure inside a chart, plus all labels. Instrument Sans (`body`,
-  `itemTitle`) carries sentences. **Instrument Serif** (`serifTitle`, `serifLead`,
-  `wordmarkSerif`) is the voice — the wordmark, screen titles, and the one sentence
-  per screen that states a finding. It never carries a number.
+- **The display face announces; the mono reports.** `typography.hero` / `statValue` /
+  `screenTitle` (Big Shoulders) are the headline tier only. Every figure inside a
+  chart is the mono tier (`figure`, `figureLg`, `label`, `count`). Sentences are
+  Instrument Sans (`body`, `itemTitle`). Three faces, no more — a serif tier was
+  tried as a fourth and pulled back out.
 
 Rules:
 

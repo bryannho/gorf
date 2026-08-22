@@ -12,12 +12,9 @@
  *    luminance falls the whole way, so the order survives greyscale. Chrome is drawn
  *    in ink, never in green, which is what keeps green meaning *good* rather than
  *    meaning *gorf*.
- * 2. **The display face announces; the mono reports; the serif speaks.** Big Shoulders
- *    is the headline *figure* tier. Every figure inside a chart is IBM Plex Mono.
- *    Instrument Serif carries screen titles, the wordmark and the one sentence per
- *    screen that states a finding — it never carries a number. Keeping the display
- *    face out of the charts is what stops it becoming a texture; adding the serif is
- *    what stops the whole thing reading as an instrument panel.
+ * 2. **The display face announces; the mono reports.** Big Shoulders is the headline
+ *    tier only. Every figure inside a chart is IBM Plex Mono. Keeping the display
+ *    face out of the charts is what stops it becoming a texture.
  *
  * No dark mode, on purpose: this app gets used at noon on an exposed tee box.
  */
@@ -194,14 +191,6 @@ export const fonts = {
   medium: 'InstrumentSans_500Medium',
   semibold: 'InstrumentSans_600SemiBold',
   bold: 'InstrumentSans_600SemiBold',
-  /**
-   * Editorial tier — screen titles, the wordmark, and the one sentence per screen
-   * that states a finding. Instrument Serif is the companion face to Instrument
-   * Sans, from the same designers, so it sits with the interface tier rather than
-   * arguing with it.
-   */
-  serif: 'InstrumentSerif_400Regular',
-  serifItalic: 'InstrumentSerif_400Regular_Italic',
 } as const;
 
 export const fontSizes = {
@@ -230,17 +219,6 @@ export const fontSizes = {
 const noPad = { includeFontPadding: false } as const;
 
 export const typography = {
-  // ── Editorial tier: Instrument Serif. The voice, not the data.
-  //    A page of condensed numerals and mono labels reads as an instrument panel;
-  //    the serif is what makes it a yardage book. It never carries a figure — it
-  //    names screens and states findings, and the numbers stay in the other two
-  //    tiers where they belong.
-  wordmarkSerif: { fontFamily: fonts.serif, fontSize: 40, lineHeight: 44 },
-  serifTitle: { fontFamily: fonts.serif, fontSize: 27, lineHeight: 31 },
-  serifTitleSm: { fontFamily: fonts.serif, fontSize: 21, lineHeight: 25 },
-  /** The one sentence per screen that says what the chart above it means. */
-  serifLead: { fontFamily: fonts.serif, fontSize: 19, lineHeight: 25 },
-
   // ── Display tier: Big Shoulders. Headline figures and screen titles ONLY.
   hero: { fontFamily: fonts.displayHeavy, fontSize: 72, lineHeight: 74, ...noPad },
   screenTitle: {

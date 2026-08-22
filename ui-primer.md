@@ -393,13 +393,10 @@ Heat tints, which map exactly onto the existing `HeatLevel` and `HEAT_LEGEND`
 - Centre cell: `label` "ON THE GREEN" in a muted fairway, then the share in
   `figureLg`-scale mono, `fairway`.
 - Figures are mono (`figureLg`, ~19; the dominant cell ~23; the centre ~26).
-- **Dispersion centroid** — a dashed ✛ marker at the attempt-weighted mean of the
-  nine cells (`left = −1, centre = 0, right = +1`; `long = −1, short = +1`), scaled
-  by the centre cell's dimensions. Drawn `ink`, 8pt radius, over a 55%-white disc so
-  it stays legible on any tint.
-- **Only on the aggregate Approach tab.** The per-round breakdown omits it — 17
-  approaches is an afternoon, not a tendency. Same reasoning that already keeps
-  per-club breakdowns off `round_stats` (§10.1).
+- **No dispersion centroid.** This section originally specified a dashed ✛ at the
+  attempt-weighted mean of the nine cells. It was built and then removed — see §14.8.
+  The sentence under the grid names where the average approach finishes, which is the
+  same finding without a marker sitting on top of a figure.
 - The keyed legend below the grid is kept as-is.
 
 **Preserve both empty states.** The mockups show a fully-populated matrix and
@@ -619,10 +616,9 @@ All four made "Last round" the one window that answered a question with a lectur
 about sample size. The golfer chose that window and every bar already prints its own
 count; suppressing the number told them nothing they had not already decided.
 
-Two things that look like gates and are **not**, so they stayed: the matrix outlines a
-dominant miss only when one cell genuinely beats the rest (six cells tied at 8% have no
-winner to name), and the ✛ centroid is suppressed when the distribution has no lean —
-which is also what stops it landing on top of the centre cell's percentage.
+One thing that looks like a gate and is **not**, so it stayed: the matrix outlines a
+dominant miss only when one cell genuinely beats the rest, because six cells tied at
+8% have no winner to name.
 
 ### 14.5 The club bag reorders by drag
 
@@ -645,35 +641,40 @@ the round-setup flow, `ShotEdit` and `MatrixCellShots` were swept as well — th
 otherwise have inherited the palette and the fonts while keeping card-heavy layouts,
 which reads worse than either state on its own.
 
-### 14.7 A fourth face, and a larger data tier
-
-Two things the direction got wrong once it was on a phone rather than in a mockup.
+### 14.7 The data tier got bigger, and the serif tier did not survive
 
 **The mono tier was too small.** `label` at 9.5pt and `count` at 9pt read fine on a
 desk and not at all on a tee box. The data tier moved up roughly a point across the
-board (`label` 10.5, `count` 10, `eyebrow` 11, `figure` 15) and `body` went 13 → 14.
-The fixed columns in `BarRow` and `ClubRows` widened to match. Standing rule: nothing
-in the data tier goes below 10pt.
+board (`label` 10.5 and semibold, `count` 10, `eyebrow` 11, `figure` 15) and `body`
+went 13 → 14. The fixed columns in `BarRow` and `ClubRows` widened to match. **Standing
+rule: nothing in the data tier goes below 10pt.**
 
-**Three faces read as an instrument panel.** Condensed numerals plus mono labels plus
-a flat green is a dashboard, and the app is meant to feel like a yardage book.
-**Instrument Serif** is the fourth tier — the companion face to Instrument Sans, from
-the same designers, so it sits with the interface tier rather than arguing with it. It
-takes the wordmark, screen titles, and the one sentence per screen that states a
-finding. It never carries a number: the figures stay in the display and mono tiers,
-where the density argument still holds.
+**A serif tier was built and then removed.** The argument for it was real — condensed
+numerals plus mono labels plus a flat green reads as an instrument panel, and this is
+meant to feel like a yardage book. Instrument Serif took the wordmark, screen titles
+and the finding sentences for exactly one revision.
 
-### 14.8 The centroid threshold is the centre cell's boundary
+It went because it changed what the app *is* rather than how it feels: the serif reads
+editorial, and every screen here is a scorecard. Three faces, and the size bump above
+did most of what the serif was brought in to do anyway. Worth knowing it was tried, so
+the next person weighing the same idea has the answer.
 
-§8's ✛ marker had a 0.1-cell lean threshold, which is not a threshold at all — a mean
-finish 0.11 of a cell off centre passed it, and the marker was then drawn *on top of
-the centre cell's percentage*, the one figure on the chart you are meant to read off.
-It also made the sentence claim "short and left" from a mean that had not left the
-green.
+### 14.8 The dispersion centroid is gone
 
-`CENTROID_LEAN` is `0.5` now, which is exactly the point at which the marker leaves
-the centre cell. That is the whole rule, and the sentence reads from the same
-constant, so the two can never disagree about whether there is a lean to report.
+§8 specified a dashed ✛ at the attempt-weighted mean finish. It is removed entirely —
+the prop, the geometry and the glyph.
+
+The problem is structural, not a matter of tuning. The mean of a roughly balanced
+distribution lands in the middle of the grid, which is exactly where the centre cell's
+percentage sits — the one figure on this chart you are meant to read off. A first pass
+gated it at 0.1 of a cell (far too loose: a mean that had not left the green still drew
+a marker over the number, and made the sentence claim "short and left" on that basis).
+Raising the gate to half a cell fixed the collision but meant the marker was suppressed
+in most real distributions, which is a marker not carrying its weight.
+
+`describeCentroid` stays and the sentence under the grid still names where the average
+approach finishes, at a `MEAN_LEAN` of 0.2 — the finding was always the useful part,
+and prose does not have to sit on top of a number to deliver it.
 
 ### 14.9 Round Detail is headed by a scorecard
 
@@ -684,8 +685,9 @@ golfer opens to *re-read the round*, and what they re-read is the card.
 `<ScorecardGrid>` heads it now — hole numbers along the top, each score in its
 notation box, OUT and IN totals at the end of each row, on the ink board. The three
 figures sit above it as a summary line, which is where a paper card puts them too.
-All four at one size: a larger "to par" gave it primacy but also its own baseline,
-and four figures on three baselines reads as a mistake rather than as emphasis.
+Score, to par, GIR, playable — in that order, all at one size. A larger figure gives
+one of them primacy but also its own baseline, and four figures on two baselines reads
+as a mistake rather than as emphasis; order carries the hierarchy instead.
 
 ### 14.10 Smaller things worth knowing
 

@@ -660,16 +660,14 @@ colour-blindness. Chrome is drawn in **ink**, which is what keeps green meaning 
 rather than meaning *gorf*. Green survives on exactly three things: the Start-a-round
 CTA, the active tab, and the wordmark.
 
-**Four faces, four jobs.** Big Shoulders Display carries headline *figures* — the
-board hero, the top stat row, a round's score. Every figure that lives *inside a
-chart* is IBM Plex Mono. Instrument Sans carries every sentence. **Instrument Serif**
-carries the wordmark, screen titles, and the one sentence per screen that states a
-finding — never a number.
+**The display face announces; the mono reports.** Big Shoulders Display is the
+headline tier — screen titles, the board hero, the top stat row, a round's score.
+Every figure that lives *inside a chart* is IBM Plex Mono. Instrument Sans carries
+every sentence. Keeping the display face out of the charts is what stops it becoming
+a texture.
 
-Keeping the display face out of the charts is what stops it becoming a texture;
-the serif is what stops the whole thing reading as an instrument panel. Without it,
-a page of condensed numerals and mono labels is a dashboard rather than a yardage
-book.
+Three faces, and the count is deliberate: a serif editorial tier was built and then
+removed (ui-primer §14.7). It read as a different product rather than a warmer one.
 
 No dark mode, deliberately: the app is used at noon on an exposed tee box.
 

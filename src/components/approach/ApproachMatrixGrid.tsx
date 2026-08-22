@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, G, Path, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { G, Rect, Text as SvgText } from 'react-native-svg';
 
 import { colors, fonts, matrixHeat, radii, sizes, spacing, typography } from '../../theme';
 import { APPROACH_RESULT_LABELS, type ApproachResult } from '../../types/domain';
@@ -22,13 +22,6 @@ type ApproachMatrixGridProps = {
   onSelectCell?: (cell: ApproachResult) => void;
   /** The cell most recently drilled into, so coming back shows where you were. */
   selectedCell?: ApproachResult | null;
-  /**
-   * The dashed ✛ at the attempt-weighted mean finish. **Aggregate tab only** — a
-   * single round is seventeen approaches, which is an afternoon rather than a
-   * tendency (ui-primer §8, same reasoning that keeps per-club breakdowns off
-   * `round_stats`).
-   */
-  showCentroid?: boolean;
   /** The per-round matrix is drawn shorter; nine cells of one round are sparse. */
   compact?: boolean;
 };
@@ -63,19 +56,13 @@ const CENTRE_LABEL = matrixHeat.centreLabel;
 const COUNT_FILL = matrixHeat.count;
 
 /**
- * How far off-centre the mean finish has to sit before it counts as a lean.
+ * How far off-centre the attempt-weighted mean finish has to sit before the sentence
+ * under the grid calls it a lean. A fifth of a cell: below that it is noise, and
+ * "short and left" is a claim the data doesn't support.
  *
- * **Half a cell**, which is exactly the point at which the ✛ marker leaves the centre
- * cell. That is not a coincidence — it is the whole rule. Below it the marker would
- * be drawn *on top of the centre cell's percentage*, which is the one figure on this
- * chart you are meant to read off, and it would be marking a tendency too small to
- * name anyway: at 0.11 of a cell the sentence claimed "short and left" from a mean
- * that had not left the green.
- *
- * Both the marker and the sentence under the grid read from this one constant, so
- * they can never disagree about whether there is a lean to report.
+ * There is no marker any more — see `describeCentroid`. This governs wording only.
  */
-const CENTROID_LEAN = 0.5;
+const MEAN_LEAN = 0.2;
 
 const VIEW_WIDTH = 340;
 const GAP = 3;
@@ -90,8 +77,8 @@ const CELL_W = (VIEW_WIDTH - GAP * 2) / 3;
  *   Left         GREEN   Right
  *   Short-Left   Short   Short-Right
  *
- * Drawn in SVG so the cells can be tinted, outlined and overlaid with a centroid
- * without four nested Views per cell.
+ * Drawn in SVG so the cells can be tinted and outlined without four nested Views
+ * per cell.
  *
  * Two things this deliberately does **not** do:
  *
@@ -106,7 +93,6 @@ export function ApproachMatrixGrid({
   matrix,
   onSelectCell,
   selectedCell = null,
-  showCentroid = false,
   compact = false,
 }: ApproachMatrixGridProps) {
   const lookup = new Map(matrix.cells.map((cell) => [cell.cell, cell]));
@@ -139,8 +125,6 @@ export function ApproachMatrixGrid({
   const [busiest, runnerUp] = ranked;
   const dominant =
     busiest && runnerUp && busiest.cell.attempts > runnerUp.cell.attempts ? busiest : undefined;
-
-  const centroid = showCentroid ? centroidPoint(cells, cellH) : null;
 
   return (
     <View style={styles.wrap}>
@@ -204,29 +188,6 @@ export function ApproachMatrixGrid({
           );
         })}
 
-        {/*
-          Dispersion centroid — the attempt-weighted mean finish, over a translucent
-          white disc so it stays legible on any tint.
-        */}
-        {centroid ? (
-          <G>
-            <Circle cx={centroid.x} cy={centroid.y} r={8} fill={colors.surface} opacity={0.55} />
-            <Circle
-              cx={centroid.x}
-              cy={centroid.y}
-              r={8}
-              fill="none"
-              stroke={colors.text}
-              strokeWidth={1.3}
-              strokeDasharray="2.3 2.3"
-            />
-            <Path
-              d={`M${centroid.x} ${centroid.y - 4.6} V${centroid.y + 4.6} M${centroid.x - 4.6} ${centroid.y} H${centroid.x + 4.6}`}
-              stroke={colors.text}
-              strokeWidth={1.7}
-            />
-          </G>
-        ) : null}
       </Svg>
       ) : null}
 
@@ -384,56 +345,15 @@ function CentreContent({
 }
 
 /**
- * The attempt-weighted mean of the nine cells, in cell coordinates:
- * `left = −1, centre = 0, right = +1`; `long = −1, short = +1`. Scaled by the centre
- * cell's dimensions, so the marker lands where the average approach finishes.
+ * Where the average approach finishes, as a phrase for the sentence under the grid.
  *
- * Returns null for a distribution with no lean, for two reasons that happen to agree:
- * the marker exists to show a *tendency*, and an even spread has none; and a centroid
- * at dead centre lands squarely on top of the centre cell's percentage, which is the
- * one figure on this chart you are meant to read off (ui-primer §8). The sentence
- * under the grid still says "centred on the green" — the same threshold decides both.
+ * There is deliberately **no marker on the grid**. A ✛ at the weighted mean lands on
+ * the centre cell for any distribution that is even roughly balanced, which is
+ * exactly where the one figure you are meant to read off already sits — and a marker
+ * that has to be suppressed in the common case is not carrying its weight. The
+ * sentence says the same thing without covering a number to do it.
  */
-function centroidPoint(
-  cells: { cell: MatrixCell; row: number; col: number }[],
-  cellH: number,
-): { x: number; y: number } | null {
-  let total = 0;
-  let sumX = 0;
-  let sumY = 0;
-
-  for (const { cell, row, col } of cells) {
-    const n = cell.attempts;
-    if (n <= 0) continue;
-    total += n;
-    sumX += n * (col - 1);
-    sumY += n * (row - 1);
-  }
-
-  if (total === 0) return null;
-
-  const dx = sumX / total;
-  const dy = sumY / total;
-  if (Math.abs(dx) < CENTROID_LEAN && Math.abs(dy) < CENTROID_LEAN) return null;
-
-  const centreX = CELL_W + GAP + CELL_W / 2;
-  const centreY = cellH + GAP + cellH / 2;
-  return {
-    x: centreX + dx * (CELL_W + GAP),
-    y: centreY + dy * (cellH + GAP),
-  };
-}
-
-/**
- * Where the average approach finishes, for the sentence under the grid.
- *
- * `lean` says whether the grid is also drawing the ✛ marker, so the sentence can
- * carry the glyph only when there is a glyph to point at. Same `CENTROID_LEAN`
- * threshold as `centroidPoint`, for the same reason.
- */
-export function describeCentroid(
-  matrix: ApproachMatrix,
-): { lean: boolean; text: string } | null {
+export function describeCentroid(matrix: ApproachMatrix): string | null {
   let total = 0;
   let sumX = 0;
   let sumY = 0;
@@ -454,11 +374,11 @@ export function describeCentroid(
   const dy = sumY / total;
   // A tenth of a cell either way is not a tendency, it is noise; say "centred" and
   // let the reader move on rather than naming a direction the data doesn't support.
-  const lateral = Math.abs(dx) < CENTROID_LEAN ? null : dx < 0 ? 'left' : 'right';
-  const depth = Math.abs(dy) < CENTROID_LEAN ? null : dy < 0 ? 'long' : 'short';
+  const lateral = Math.abs(dx) < MEAN_LEAN ? null : dx < 0 ? 'left' : 'right';
+  const depth = Math.abs(dy) < MEAN_LEAN ? null : dy < 0 ? 'long' : 'short';
 
-  if (!lateral && !depth) return { lean: false, text: 'centred on the green' };
-  return { lean: true, text: [depth, lateral].filter(Boolean).join(' and ') };
+  if (!lateral && !depth) return 'centred on the green';
+  return [depth, lateral].filter(Boolean).join(' and ');
 }
 
 function HitCell({

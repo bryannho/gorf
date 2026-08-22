@@ -163,12 +163,12 @@ export function RoundDetailScreen({ navigation, route }: Props) {
           <Board>
             <View style={styles.summaryRow}>
               <View style={styles.summaryItem}>
-                <Text style={styles.summaryLabel}>To par</Text>
-                <Text style={styles.summaryValue}>{formatToPar(round.toPar)}</Text>
-              </View>
-              <View style={styles.summaryItem}>
                 <Text style={styles.summaryLabel}>Score</Text>
                 <Text style={styles.summaryValue}>{round.score ?? '—'}</Text>
+              </View>
+              <View style={styles.summaryItem}>
+                <Text style={styles.summaryLabel}>To par</Text>
+                <Text style={styles.summaryValue}>{formatToPar(round.toPar)}</Text>
               </View>
               <View style={styles.summaryItem}>
                 <Text style={styles.summaryLabel}>GIR</Text>
@@ -276,9 +276,10 @@ const styles = StyleSheet.create({
     color: colors.textInverseMuted,
     textTransform: 'uppercase',
   },
-  // All four at one size. A larger "to par" gave it primacy but also its own
-  // baseline, and four figures on three baselines reads as a mistake rather than as
-  // emphasis. Order carries the hierarchy instead — to par first, as on a card.
+  // All four at one size. A larger figure would give one of them primacy but also
+  // its own baseline, and four figures on two baselines reads as a mistake rather
+  // than as emphasis. Order carries the hierarchy instead: the score is what you
+  // shot, so it leads, and to par qualifies it.
   summaryValue: { ...typography.statValue, color: colors.textInverse },
   cardRule: {
     height: sizes.ruleWidth,

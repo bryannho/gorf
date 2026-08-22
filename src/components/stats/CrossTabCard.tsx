@@ -101,7 +101,7 @@ export function CrossTabCard({ rows, measureLabel, noun, pluralNoun }: CrossTabC
 }
 
 const styles = StyleSheet.create({
-  reading: { ...typography.serifLead, color: colors.textSecondary, marginTop: spacing.md },
-  swing: { ...typography.serifLead, color: colors.good },
+  reading: { ...typography.body, color: colors.textSecondary, marginTop: spacing.sm },
+  swing: { ...typography.bodyStrong, color: colors.good },
   note: { ...typography.body, color: colors.textMuted, marginTop: spacing.sm },
 });

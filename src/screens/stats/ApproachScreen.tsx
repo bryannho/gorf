@@ -149,9 +149,6 @@ export function ApproachScreen() {
                 matrix={matrix.data}
                 onSelectCell={openCell}
                 selectedCell={selectedCell}
-                // Aggregate tab only — across enough rounds the mean finish is a
-                // tendency rather than an afternoon (ui-primer §8).
-                showCentroid
               />
               <MissReading matrix={matrix.data} girPct={stats?.headline.girPct} />
             </>
@@ -302,11 +299,7 @@ function MissReading({
 
   return (
     <Text style={styles.reading}>
-      <Text style={styles.readingStrong}>
-        {/* The glyph only appears when the grid is actually drawing one. */}
-        {finish.lean ? '✛ ' : ''}
-        Your average approach finishes {finish.text}.
-      </Text>
+      <Text style={styles.readingStrong}>Your average approach finishes {finish}.</Text>
       {green && green.share.denominator > 0
         ? ` ${green.attempts} of ${green.share.denominator} found the green`
         : ''}
@@ -351,11 +344,8 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xl },
   retry: { marginTop: spacing.md, alignSelf: 'flex-start' },
   errorBlock: { gap: spacing.sm, paddingTop: spacing.lg },
-  // The one sentence on this screen that states a finding, so it gets the voice —
-  // all of it, at one size. A serif lead clause spliced onto a sans remainder gave
-  // the two halves different leading, which reads as a mistake rather than emphasis.
-  reading: { ...typography.serifLead, color: colors.textSecondary, marginTop: spacing.md },
-  readingStrong: { color: colors.text },
+  reading: { ...typography.body, color: colors.textSecondary, marginTop: spacing.sm },
+  readingStrong: { ...typography.bodyStrong, color: colors.text },
   note: { ...typography.body, color: colors.textMuted, marginTop: spacing.sm },
   caption: {
     ...typography.count,

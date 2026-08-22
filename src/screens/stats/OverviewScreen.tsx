@@ -279,10 +279,15 @@ export function OverviewScreen() {
                 emphasis
                 {...vs((c) => c.shortGame.upDownPct)}
               />
+              {/* "Putts / 18" wrapped to two lines in a four-column cell, which
+                  pushed its figure a line below every other figure in the row. The
+                  qualifier belongs on the detail line, where the neighbouring cells
+                  already carry theirs. */}
               <StatTile
-                label="Putts / 18"
+                label="Putts"
                 metric={data?.putting.puttsPerRound18}
                 format="decimal1"
+                detail="per 18"
                 {...vs((c) => c.putting.puttsPerRound18, 'lower')}
               />
               <StatTile
@@ -365,10 +370,8 @@ const styles = StyleSheet.create({
     paddingTop: spacing.sm,
     paddingBottom: spacing.md,
   },
-  // The wordmark is one of the three places green survives on chrome (§11.1). In the
-  // serif rather than the condensed display face: it reads as a club's name instead
-  // of as a metric, which is the whole reason the serif exists.
-  wordmark: { ...typography.wordmarkSerif, color: colors.good },
+  // The wordmark is one of the three places green survives on chrome (§11.1).
+  wordmark: { ...typography.wordmark, color: colors.good, textTransform: 'uppercase' },
   bannerWrap: { paddingHorizontal: spacing.lg },
   startButton: { marginHorizontal: spacing.lg, marginBottom: spacing.xs },
   cta: {
