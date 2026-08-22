@@ -30,7 +30,7 @@ Architecture follows the SipPing app (Expo + Supabase), with deliberate departur
 
 Mirrors SipPing except where noted:
 
-- **Expo SDK 54** / React Native 0.81 / React 19, managed workflow + `expo-dev-client`
+- **Expo SDK 54** / React Native 0.86 / React 19, managed workflow + `expo-dev-client`
 - **TypeScript** *(departure — SipPing is JS)*. Justified by the single wide `shots` table: a discriminated union on `purpose` makes invalid field combinations a compile error, and generated Supabase types keep 20+ analytics RPC shapes honest.
 - **React Navigation 7** — bottom tabs (Overview / Driving / Approach / Scoring / Rounds) + native stacks per tab, plus a full-screen modal stack for round tracking
 - **Supabase** — Postgres + RLS + Auth + Edge Functions (no Realtime; gorf is single-user-per-round, so polling on focus is sufficient) *(departure — SipPing leans on Realtime)*
@@ -38,8 +38,9 @@ Mirrors SipPing except where noted:
 - **NetInfo** — connectivity, reusing SipPing's `NetworkContext` + `NoConnectionBanner` pattern
 - **expo-haptics** — tap feedback on shot entry (matters a lot for eyes-up one-handed logging)
 - **expo-crypto** — client-generated shot UUIDs, so sync is idempotent
-- **react-native-svg** — trend sparklines and bar charts, hand-rolled. No chart library; the visualizations here are simple and a library costs more than it saves.
-- **@expo-google-fonts** — same font-loading pattern as SipPing
+- **react-native-svg** — trend sparklines, the approach matrix, the shot-shape fan and the tab icons, all hand-rolled. No chart library and no icon package; the visualizations here are simple and a library costs more than it saves.
+- **PanResponder** (RN core) — the drag-to-reorder club bag (`src/components/DragList.tsx`). Deliberately not `react-native-draggable-flatlist`, which would drag in `gesture-handler` and `reanimated` for one settings screen.
+- **@expo-google-fonts** — same loading pattern as SipPing, three families: `big-shoulders-display`, `instrument-sans`, `ibm-plex-mono`. See §13.
 
 ### 2.2 What is *not* carried over from SipPing
 
@@ -409,7 +410,7 @@ view where the miss pattern is most worth reading.
 | Scoring tab | Scoring |
 | Rounds tab | RoundsList → RoundDetail → ShotEdit, RoundDetail → RoundStats |
 | Round modal | CourseSearch → TeeSetSelect → RoundSetup → HoleTracker → RoundSummary |
-| Settings | Settings, ClubBag |
+| Settings | Settings, ClubBag (drag to reorder) |
 
 The round modal is presented full-screen over the tabs, so the tab bar can't be tapped mid-round.
 
@@ -503,6 +504,21 @@ Each phase ends in something runnable. Phases 3–4 are the heart of the app; ev
 - Haptics, loading/empty/error states, one-handed reachability pass on the tracker
 - `setup-eas-env.sh` for prod env vars; production build; `deploy-testflight.sh`; internal testers
 - **Done when:** a TestFlight build tracks a real round end-to-end on a course with no signal.
+
+### Phase 9 — The Yardage Book pass *(done)*
+
+A rendering pass over numbers that were already correct: no migration, no view, no
+RPC, no metric definition moved, and `supabase test db` passed untouched throughout.
+The direction and its reasoning live in [ui-primer.md](ui-primer.md); the visual
+source is [design/yardage-book.html](design/yardage-book.html). §13 below records
+what the app now actually looks like.
+
+- Fonts and tokens; the five structural primitives; the two charts
+- Every screen, not just the stats tabs — auth, settings and the round-setup flow
+  were swept too, so nothing reads half-migrated
+- **Done when:** all five spec views render in the new language from real rounds,
+  `—` still appears wherever a metric has no data, and the tracker's touch targets
+  are untouched.
 
 ---
 
@@ -618,13 +634,72 @@ should expect the centre cell to read higher than GIR %.
 
 ---
 
-## 12. Immediate next steps
+## 12. Where the build stands
 
-Done: GolfCourseAPI key obtained (caching confirmed permitted) and set as the
-`GOLF_COURSE_API_KEY` Supabase secret; Supabase project `gorf`
-(`fujyceiqhnvxaegoutpc`, us-east-2, Postgres 17) created, `.env` populated, CLI
-linked; Docker running.
+Phases 0–9 are done. The MVP tracks a round end to end, derives every metric in §10
+from raw shots, and renders all five spec views in the Yardage Book language.
 
-1. Review §3.3 decisions A–G — those are the ones expensive to reverse after Phase 4.
-2. Register a physical device for dev builds (`eas device:create`) — optional until Phase 3.
-3. Start Phase 0.
+Standing decisions worth re-reading before the next change: §3.3 A–G (the schema
+forks, expensive to reverse), §7.3 (attempts vs observations), and §13 (the UI
+system). Anything touching a view or a stats RPC still updates the pgTAP fixture.
+
+---
+
+## 13. UI system
+
+The **Yardage Book** direction. [ui-primer.md](ui-primer.md) carries the full
+reasoning and [design/yardage-book.html](design/yardage-book.html) the mockups; this
+is the short version, for orientation.
+
+### 13.1 The two ideas
+
+**Colour is the metric.** `GOOD / NEUTRAL / BAD / DISASTER` is painted with the ladder
+golfers already read — fairway green → rough olive → bunker ochre → hazard clay. Hue
+walks and luminance falls the whole way, so the order survives greyscale and
+colour-blindness. Chrome is drawn in **ink**, which is what keeps green meaning *good*
+rather than meaning *gorf*. Green survives on exactly three things: the Start-a-round
+CTA, the active tab, and the wordmark.
+
+**The display face announces; the mono reports.** Big Shoulders Display is the
+headline tier only — screen titles, the board hero, the top stat row, a round's score.
+Every figure that lives *inside a chart* is IBM Plex Mono. Instrument Sans carries
+every sentence. Keeping the display face out of the charts is what stops it becoming
+a texture.
+
+No dark mode, deliberately: the app is used at noon on an exposed tee box.
+
+### 13.2 The primitives
+
+All in `src/components/`. Check here before writing a new tile, bar or header.
+
+| Component | What it is |
+| --- | --- |
+| `StatGrid` / `StatGridCell` | The ruled stat grid. Four metrics in the height cards gave two. Rules are top+left on the container, right+bottom on cells |
+| `EyebrowRule` / `SectionHeader` | `SCORING ──────── 10 RDS · 174 HOLES`. One line, and the rule does what a card border used to |
+| `Board` | The inked leaderboard panel. **One per screen, maximum.** Content inside uses `onInk` colours and the `*OnInk` ramp |
+| `BarRow` / `MetricBar` | The one-line bar: label · track · value · count, 26pt |
+| `DistributionRibbon` | One stacked bar for an exhaustive distribution, plus a key |
+| `ScoreMarker` / `ScorecardStrip` | Golf's own notation. `xs` and `sm` draw the glyph alone |
+| `Sparkline` / `TrendCard` | Board-tier trend: axis anchored at even par, every point labelled, markers coloured by damage |
+| `ApproachMatrixGrid` | The 3×3, in SVG. Heat anchored to `HEAT_FULL_SHARE`, never to the largest cell |
+| `ClubRows` | The club breakdown, one row per club, expanding in place |
+| `DragList` | Drag-to-reorder on RN's `PanResponder`. Handles also expose an `adjustable` a11y role |
+| `shotTone` | The one place the analytics ramp reaches into entry — the tick beside a shot |
+
+### 13.3 Rules that are load-bearing
+
+1. **Missing data is never zero.** `—` in `rule2`, never a fabricated `0%`, never a
+   zero-width bar. Route through `hasValue()` / `metricText()` / `barFraction()`.
+2. **Density stops at the tracker.** The compression applies to the read-mostly
+   screens. Entry controls keep `hitSize` — 44pt minimum, 48 on panel chips — and the
+   empty space at the bottom of the panel is thumb room, not slack.
+3. **Sample size is shown, not enforced.** Distribution and cross-tab rows carry their
+   counts and a partial proximity average says so, but nothing is *withheld* for being
+   a thin sample. A golfer who filters to "Last round" knows how big it is; hiding the
+   reading told them nothing they had not already chosen.
+4. **Colour is never the only channel.** Every bar carries its figure and its count as
+   text; every marker shape carries the to-par relationship without its colour.
+5. **`sizes.ruleWidth` is `1`, not `hairlineWidth`.** At DPR 3 a hairline is a third
+   the weight and the grid structure disappears.
+6. **Display leading is never tighter than the font size.** CSS lets condensed glyphs
+   overflow their line box; RN clips, which renders `+6.0` as `+6.U`.

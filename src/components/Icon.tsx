@@ -1,8 +1,15 @@
-import Svg, { Circle, Path } from 'react-native-svg';
+import type { ReactNode } from 'react';
+import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 
 import { colors } from '../theme';
 
-export type IconName = 'gear';
+export type IconName =
+  | 'gear'
+  | 'target'
+  | 'drive'
+  | 'grid'
+  | 'scorecard'
+  | 'list';
 
 type IconProps = {
   name: IconName;
@@ -34,5 +41,66 @@ export function Icon({ name, size = 24, color = colors.textSecondary }: IconProp
           <Circle cx={12} cy={12} r={3} stroke={color} strokeWidth={1.8} />
         </Svg>
       );
+
+    // ── Tab glyphs. Each says what its tab is about rather than being decorative:
+    //    a target for the round as a whole, a ball flight for driving, the 3×3
+    //    matrix for approach, a scorecard's ruled columns for scoring, a list for
+    //    round history.
+    case 'target':
+      return (
+        <Stroke size={size} color={color}>
+          <Circle cx={12} cy={12} r={9} />
+          <Circle cx={12} cy={12} r={3.4} />
+        </Stroke>
+      );
+
+    case 'drive':
+      return (
+        <Stroke size={size} color={color}>
+          <Path d="M4 19 L14 5" />
+          <Path d="M14 5 l5 2 -4 2.6 z" fill={color} />
+        </Stroke>
+      );
+
+    case 'grid':
+      return (
+        <Stroke size={size} color={color}>
+          <Rect x={4} y={4} width={16} height={16} rx={2} />
+          <Path d="M9.3 4v16M14.7 4v16M4 9.3h16M4 14.7h16" />
+        </Stroke>
+      );
+
+    case 'scorecard':
+      return (
+        <Stroke size={size} color={color}>
+          <Path d="M9 4 7 20M17 4l-2 16M4 9h16M4 15h16" />
+        </Stroke>
+      );
+
+    case 'list':
+      return (
+        <Stroke size={size} color={color}>
+          <Path d="M5 6h14M5 12h14M5 18h14" />
+        </Stroke>
+      );
   }
+}
+
+/** Shared frame for the stroked line icons — one place for the weight and the caps. */
+function Stroke({
+  size,
+  color,
+  children,
+}: {
+  size: number;
+  color: string;
+  children: ReactNode;
+}) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <G stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+        {children}
+      </G>
+    </Svg>
+  );
 }

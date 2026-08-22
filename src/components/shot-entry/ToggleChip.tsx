@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
 
-import { colors, hitSize, radii, spacing, typography } from '../../theme';
+import { colors, hitSize, radii, sizes, spacing, typography } from '../../theme';
 import { tapFeedback } from './feedback';
 
 type ToggleChipProps = {
@@ -52,14 +52,17 @@ const styles = StyleSheet.create({
     minHeight: hitSize.min,
     justifyContent: 'center',
     paddingHorizontal: spacing.md,
-    borderRadius: radii.pill,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radii.sm,
+    borderWidth: sizes.ruleWidth,
   },
-  off: { backgroundColor: colors.surface, borderColor: colors.borderStrong },
+  // An inferred flag that is off reads as struck through rather than merely pale:
+  // these are values the app derived and the golfer is overriding, so "not this" has
+  // to be as legible as "this" (plan §6.2).
+  off: { backgroundColor: colors.transparent, borderColor: colors.borderStrong },
   onPositive: { backgroundColor: colors.goodSoft, borderColor: colors.good },
   onNegative: { backgroundColor: colors.disasterSoft, borderColor: colors.disaster },
-  text: { ...typography.captionStrong },
-  textOff: { color: colors.textMuted },
+  text: { ...typography.label, textTransform: 'uppercase' },
+  textOff: { color: colors.textMuted, textDecorationLine: 'line-through' },
   textOnPositive: { color: colors.good },
   textOnNegative: { color: colors.disaster },
   pressed: { opacity: 0.7 },

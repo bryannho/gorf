@@ -1,17 +1,19 @@
 import { BarRow } from '../BarRow';
 import type { Metric } from '../../types/stats';
-import { barFraction, metricText, shareText } from './statsDisplay';
+import { barFraction, compactShareText, metricText, shareText } from './statsDisplay';
 
 type MetricBarProps = {
   label: string;
   metric: Metric | null | undefined;
   /** Singular unit for the sample line: "drive", "hole", "putt". */
-  noun: string;
+  noun?: string;
   pluralNoun?: string;
   color?: string;
+  labelColor?: string;
   /**
-   * `share` reads "12 of 42 drives" — the count behind a distribution row, which is
-   * the point of one. `rate` prints no sample line at all.
+   * `share` prints the count behind a distribution row, which is the point of one —
+   * compressed to `12/42` for the 40pt slot at the end of the bar. `rate` prints no
+   * count at all.
    */
   sample?: 'rate' | 'share';
 };
@@ -23,18 +25,24 @@ type MetricBarProps = {
 export function MetricBar({
   label,
   metric,
-  noun,
+  noun = 'shot',
   pluralNoun,
   color,
+  labelColor,
   sample = 'rate',
 }: MetricBarProps) {
+  const share = sample === 'share';
   return (
     <BarRow
       label={label}
       fraction={barFraction(metric)}
       valueLabel={metricText(metric)}
-      sampleLabel={sample === 'share' ? shareText(metric, noun, pluralNoun) : undefined}
+      countLabel={share ? compactShareText(metric) : null}
+      // The bar shows `12/42`; a screen reader hears "12 of 42 drives". `noun` is
+      // still doing its old job — it just no longer has a line of its own on screen.
+      countSpoken={share ? shareText(metric, noun, pluralNoun) : null}
       color={color}
+      labelColor={labelColor}
     />
   );
 }

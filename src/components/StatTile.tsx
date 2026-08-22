@@ -1,6 +1,6 @@
-import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import type { ViewStyle } from 'react-native';
 
-import { colors, radii, spacing, typography } from '../theme';
+import { StatGridCell, type CellTone } from './StatGrid';
 
 /**
  * Structural shape of every metric the stats RPCs return (§7.3). Matches the
@@ -34,9 +34,9 @@ type StatTileProps = {
   metric: MetricLike | null | undefined;
   format?: StatFormat;
   /**
-   * A second reading of the same fact, drawn between the value and the sample
-   * line — typically the per-18 count beside a percentage ("11.4 per 18").
-   * Omitted entirely when null, so a tile with nothing extra to say stays quiet.
+   * A second reading of the same fact, drawn under the value — typically the per-18
+   * count beside a percentage ("11.4 per 18"). Omitted entirely when null, so a tile
+   * with nothing extra to say stays quiet.
    */
   detail?: string | null;
   /** Optional line under the value — a second fact, not a sample size. */
@@ -52,30 +52,37 @@ type StatTileProps = {
   betterWhen?: BetterWhen;
   onPress?: () => void;
   emphasis?: boolean;
+  /** `warn` and `bad` recolour the figure without tinting the cell. */
+  tone?: CellTone;
   style?: ViewStyle;
 };
 
-function formatValue(value: number, format: StatFormat): string {
+/**
+ * The value split into its figure and its unit, because the unit is drawn at roughly
+ * half the size as a nested `<Text>` (ui-primer §5.1). A bare "29%" in a 36pt
+ * condensed face gives the percent sign the same weight as the number.
+ */
+function formatValue(value: number, format: StatFormat): { text: string; suffix: string | null } {
   switch (format) {
     case 'percent':
-      return `${Math.round(value * 100)}%`;
+      return { text: `${Math.round(value * 100)}`, suffix: '%' };
     case 'decimal1':
-      return value.toFixed(1);
+      return { text: value.toFixed(1), suffix: null };
     case 'feet':
-      return `${Math.round(value)} ft`;
+      return { text: `${Math.round(value)}`, suffix: 'ft' };
     case 'toPar':
-      if (value === 0) return 'E';
-      return value > 0 ? `+${value.toFixed(1)}` : value.toFixed(1);
+      if (value === 0) return { text: 'E', suffix: null };
+      return { text: value > 0 ? `+${value.toFixed(1)}` : value.toFixed(1), suffix: null };
     // A single round's to-par is a whole number of strokes; the decimal `toPar`
     // carries is there for averages across rounds, and reads as false precision here.
     case 'toParWhole': {
       const strokes = Math.round(value);
-      if (strokes === 0) return 'E';
-      return strokes > 0 ? `+${strokes}` : `${strokes}`;
+      if (strokes === 0) return { text: 'E', suffix: null };
+      return { text: strokes > 0 ? `+${strokes}` : `${strokes}`, suffix: null };
     }
     case 'number':
     default:
-      return `${Math.round(value * 10) / 10}`;
+      return { text: `${Math.round(value * 10) / 10}`, suffix: null };
   }
 }
 
@@ -141,8 +148,12 @@ function computeDelta(
 }
 
 /**
- * Renders `—` when there's no data, never a fabricated 0% (CLAUDE.md principle 3),
- * and always shows the sample size beneath so weak evidence reads as weak.
+ * One metric, as a cell of the ruled grid (ui-primer §5.1). Callers wrap a row of
+ * these in a `<StatGrid columns={n}>`.
+ *
+ * Renders `—` when there's no data, never a fabricated 0% (CLAUDE.md principle 3).
+ * Tiles deliberately print no `n` line: sample size surfaces on distribution rows and
+ * on a partial proximity average, where it changes the reading (plan §7.3).
  */
 export function StatTile({
   label,
@@ -155,113 +166,59 @@ export function StatTile({
   betterWhen = 'higher',
   onPress,
   emphasis = false,
-  style,
+  tone,
 }: StatTileProps) {
   const observed = hasData(metric);
-  const display = observed ? formatValue(metric.value as number, format) : '—';
+  const display = observed
+    ? formatValue(metric.value as number, format)
+    : { text: '—', suffix: null };
 
   // Only drawn when a comparison is actually on *and* both windows observed the
   // metric. A tile with nothing to compare simply stays as it was.
   const delta = compareLabel === null ? null : computeDelta(metric, compare, format, betterWhen);
 
-  // No sample line unless a caller asks for one. These tiles used to print
-  // "n = 26" under every figure; it was noise on every screen that shows a dozen
-  // of them, and the `—` above already carries the "nothing measured" signal.
-  const sample = sampleLabel ?? null;
+  // The change wins the detail line when there is one — it is the more perishable
+  // fact, and the grid cell has room for exactly one line under the figure.
+  const deltaText = delta
+    ? `${delta.arrow ? `${delta.arrow} ` : ''}${delta.text}${
+        compareLabel ? ` ${compareLabel.replace(/^vs /, 'vs ')}` : ''
+      }`
+    : null;
 
-  const body = (
-    <View style={[styles.tile, emphasis && styles.emphasis, style]}>
-      <Text style={styles.label} numberOfLines={2}>
-        {label}
-      </Text>
-      <Text style={[styles.value, !observed && styles.valueEmpty, emphasis && styles.valueEmphasis]}>
-        {display}
-      </Text>
-      {detail ? <Text style={styles.detail}>{detail}</Text> : null}
-      {delta ? (
-        <>
-          {/* Two lines on purpose. As one string it broke wherever the tile ran
-              out of room — "13 pts vs / last 5" — and a tile three-across never
-              has room. Split at the meaning instead: the change, then what it is
-              measured against. */}
-          <Text style={[styles.delta, DELTA_TONE[delta.tone]]}>
-            {delta.arrow ? `${delta.arrow} ` : ''}
-            {delta.text}
-          </Text>
-          {compareLabel ? <Text style={styles.deltaLabel}>{compareLabel}</Text> : null}
-        </>
-      ) : null}
-      {sample ? <Text style={styles.sample}>{sample}</Text> : null}
-    </View>
-  );
-
-  if (!onPress) return body;
+  const line = deltaText ?? detail ?? sampleLabel ?? null;
 
   return (
-    <Pressable
+    <StatGridCell
+      label={label}
+      value={display.text}
+      suffix={display.suffix}
+      detail={line}
+      detailTone={delta ? DELTA_TONE[delta.tone] : 'default'}
+      tone={tone ?? (emphasis ? 'emphasis' : 'default')}
+      empty={!observed}
       onPress={onPress}
-      accessibilityRole="button"
       accessibilityLabel={[
-        label + ': ' + display,
-        detail,
+        `${label}: ${display.text}${display.suffix ?? ''}`,
         delta ? describeDelta(delta, compareLabel) : null,
-        sample,
+        detail,
+        sampleLabel,
       ]
         .filter(Boolean)
         .join(', ')}
-      style={({ pressed }) => [styles.pressWrap, style, pressed && styles.pressed]}
-    >
-      {body}
-    </Pressable>
+    />
   );
 }
 
 /** Spoken form of the delta — an arrow glyph reads as nothing to a screen reader. */
 function describeDelta(delta: Delta, compareLabel: string | null): string {
-  const direction = delta.tone === 'flat' ? 'no change' : `${delta.arrow === '▲' ? 'up' : 'down'} ${delta.text}`;
+  const direction =
+    delta.tone === 'flat' ? 'no change' : `${delta.arrow === '▲' ? 'up' : 'down'} ${delta.text}`;
   return [direction, compareLabel].filter(Boolean).join(' ');
 }
 
-/**
- * Tiles in a row are equal width, not content-width.
- *
- * `flexGrow: 1` alone sizes each tile to its text first and only then shares the
- * slack, so one long label made its card visibly wider than its neighbour for no
- * reason. A zero basis makes the split even; the label wraps to two lines instead of
- * stealing width. `minWidth` is the escape hatch — when a row holds too many tiles to
- * stay legible at an even split, they wrap to the next line rather than compress.
- */
-const styles = StyleSheet.create({
-  pressWrap: { flexGrow: 1, flexBasis: 0, minWidth: 80 },
-  tile: {
-    flexGrow: 1,
-    flexBasis: 0,
-    minWidth: 80,
-    gap: spacing.xxs,
-    padding: spacing.md,
-    borderRadius: radii.md,
-    backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  emphasis: { backgroundColor: colors.primaryLight, borderColor: colors.primaryBorder },
-  label: { ...typography.label, color: colors.textSecondary, textTransform: 'uppercase' },
-  value: { ...typography.title, color: colors.text },
-  valueEmphasis: { color: colors.primary },
-  valueEmpty: { color: colors.textMuted },
-  detail: { ...typography.captionStrong, color: colors.textSecondary },
-  delta: { ...typography.captionStrong },
-  deltaLabel: { ...typography.caption, color: colors.textMuted },
-  deltaGood: { color: colors.success },
-  deltaBad: { color: colors.danger },
-  deltaFlat: { color: colors.textMuted },
-  sample: { ...typography.caption, color: colors.textMuted },
-  pressed: { opacity: 0.7 },
-});
-
 /** Green for progress, red for regression, muted when the change rounds to nothing. */
 const DELTA_TONE = {
-  good: styles.deltaGood,
-  bad: styles.deltaBad,
-  flat: styles.deltaFlat,
+  good: 'good',
+  bad: 'bad',
+  flat: 'default',
 } as const;

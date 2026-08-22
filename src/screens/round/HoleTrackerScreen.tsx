@@ -25,7 +25,7 @@ import {
   defaultPurposeForNextShot,
   type ShotInput,
 } from '../../round/shotDefaults';
-import { colors, hitSize, radii, spacing, typography } from '../../theme';
+import { colors, hitSize, radii, sizes, spacing, typography } from '../../theme';
 import { CLUBS, type Club, type Shot, type ShotPurpose } from '../../types/domain';
 
 type Props = NativeStackScreenProps<RoundStackParamList, 'HoleTracker'>;
@@ -312,23 +312,28 @@ export function HoleTrackerScreen({ navigation }: Props) {
 
         <View style={styles.holeMeta}>
           <Text style={styles.holeMetaText}>
-            Par {hole.par}
-            {hole.yardage !== null ? ` · ${hole.yardage}y` : ''}
+            PAR {hole.par}
+            {hole.yardage !== null ? ` · ${hole.yardage}Y` : ''}
             {hole.handicap !== null ? ` · HCP ${hole.handicap}` : ''}
           </Text>
           <Text style={styles.holeStrokes}>
             {strokes === null
-              ? 'No score yet'
-              : `${strokes} ${strokes === 1 ? 'stroke' : 'strokes'}${
-                  putts !== null ? ` · ${putts} ${putts === 1 ? 'putt' : 'putts'}` : ''
+              ? 'NO SCORE YET'
+              : `${strokes} ${strokes === 1 ? 'STROKE' : 'STROKES'}${
+                  putts !== null ? ` · ${putts} ${putts === 1 ? 'PUTT' : 'PUTTS'}` : ''
                 }`}
           </Text>
         </View>
 
         <View style={styles.score}>
-          <Text style={styles.scoreValue}>{formatToPar(totals.toPar)}</Text>
+          {/* The running total wears the ramp as text — level is fairway, a bad day
+              is sand — so a glance at the header reads the same language as the
+              stats tabs. */}
+          <Text style={[styles.scoreValue, { color: toParTint(totals.toPar) }]}>
+            {formatToPar(totals.toPar)}
+          </Text>
           <Text style={styles.scoreLabel}>
-            {totals.holesScored > 0 ? `thru ${totals.holesScored}` : 'thru 0'}
+            {totals.holesScored > 0 ? `THRU ${totals.holesScored}` : 'THRU 0'}
           </Text>
         </View>
       </View>
@@ -437,18 +442,36 @@ export function HoleTrackerScreen({ navigation }: Props) {
           disabled={quick || shots.length === 0}
         />
         {nextHole === undefined ? (
-          <Button title="Finish round" onPress={onFinish} loading={finishing} />
+          <Button title="Finish round" onPress={onFinish} loading={finishing} variant="dark" />
         ) : (
-          <Button title="Next hole →" onPress={() => goToHole(nextHole)} />
+          <Button title="Next hole →" onPress={() => goToHole(nextHole)} variant="dark" />
         )}
       </View>
     </Screen>
   );
 }
 
+/** The running to-par, in the ramp. Colour reinforces the number; it never replaces it. */
+function toParTint(toPar: number | null): string {
+  if (toPar === null) return colors.textMuted;
+  if (toPar <= 0) return colors.good;
+  if (toPar <= 4) return colors.neutralInk;
+  if (toPar <= 10) return colors.badInk;
+  return colors.disaster;
+}
+
+/**
+ * Density stops here.
+ *
+ * The compression on the stats tabs is a reading optimisation, and this screen is
+ * not read — it is tapped, one-handed, in sunlight, between shots. Every entry
+ * control keeps `hitSize`: 44pt minimum, 48 on the panel chips. The empty space at
+ * the bottom of the panel is deliberate thumb room, not slack to be reclaimed.
+ * The tracker keeps its reach; it only changes its clothes.
+ */
 const styles = StyleSheet.create({
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.lg },
-  emptyTitle: { ...typography.subheading, color: colors.text },
+  emptyTitle: { ...typography.itemTitle, color: colors.text },
 
   topBar: {
     flexDirection: 'row',
@@ -456,13 +479,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: spacing.sm,
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xxl,
+    // `Screen safeTop` already reserves the notch; this only needs to clear it.
+    paddingTop: spacing.xs,
     paddingBottom: spacing.xs,
   },
   topAction: { minWidth: hitSize.min, minHeight: hitSize.min, justifyContent: 'center' },
-  topActionText: { ...typography.captionStrong, color: colors.primary },
+  topActionText: { ...typography.label, color: colors.text, textTransform: 'uppercase' },
   topActionRight: { textAlign: 'right' },
-  course: { ...typography.caption, color: colors.textSecondary, flex: 1, textAlign: 'center' },
+  course: { ...typography.count, color: colors.textMuted, flex: 1, textAlign: 'center' },
 
   header: {
     flexDirection: 'row',
@@ -470,6 +494,8 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.md,
+    borderBottomWidth: sizes.ruleWidth,
+    borderBottomColor: colors.border,
   },
   holeNav: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   navButton: {
@@ -477,17 +503,25 @@ const styles = StyleSheet.create({
     height: hitSize.min,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radii.md,
+    borderRadius: radii.sm,
+    backgroundColor: colors.surfaceAlt,
   },
   navDisabled: { opacity: 0.25 },
-  navText: { ...typography.title, color: colors.primary },
-  holeNumber: { ...typography.display, color: colors.text, minWidth: hitSize.min, textAlign: 'center' },
+  navText: { ...typography.statValueSm, color: colors.textSecondary },
+  holeNumber: {
+    ...typography.hero,
+    fontSize: 48,
+    lineHeight: 50,
+    color: colors.text,
+    minWidth: hitSize.min,
+    textAlign: 'center',
+  },
   holeMeta: { flex: 1, gap: spacing.xxs },
-  holeMetaText: { ...typography.captionStrong, color: colors.text },
-  holeStrokes: { ...typography.caption, color: colors.textMuted },
+  holeMetaText: { ...typography.label, color: colors.textMuted, textTransform: 'uppercase' },
+  holeStrokes: { ...typography.count, color: colors.textMuted, textTransform: 'uppercase' },
   score: { alignItems: 'flex-end' },
-  scoreValue: { ...typography.title, color: colors.primary },
-  scoreLabel: { ...typography.caption, color: colors.textMuted },
+  scoreValue: { ...typography.statValue, fontSize: 38, lineHeight: 40 },
+  scoreLabel: { ...typography.count, color: colors.textMuted, textTransform: 'uppercase' },
 
   bannerWrap: { paddingHorizontal: spacing.lg },
 
@@ -500,30 +534,28 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: spacing.md,
   },
-  editText: { ...typography.captionStrong, color: colors.primary },
+  editText: { ...typography.label, color: colors.text, textTransform: 'uppercase' },
 
   modeRow: { flexDirection: 'row' },
   modeChip: {
     minHeight: hitSize.min,
     justifyContent: 'center',
     paddingHorizontal: spacing.md,
-    borderRadius: radii.pill,
+    borderRadius: radii.sm,
     backgroundColor: colors.surfaceAlt,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
-  modeChipOn: { backgroundColor: colors.infoSoft, borderColor: colors.info },
-  modeText: { ...typography.captionStrong, color: colors.textMuted },
-  modeTextOn: { color: colors.neutral },
+  modeChipOn: { backgroundColor: colors.text },
+  modeText: { ...typography.label, color: colors.textSecondary, textTransform: 'uppercase' },
+  modeTextOn: { color: colors.textInverse },
 
   footer: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: spacing.md,
+    gap: spacing.sm,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: sizes.ruleWidth,
     borderTopColor: colors.border,
     backgroundColor: colors.surface,
   },

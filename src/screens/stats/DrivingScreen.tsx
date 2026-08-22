@@ -2,38 +2,41 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useCallback } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { Card } from '../../components/Card';
-import { SectionHeader } from '../../components/SectionHeader';
-import { StatTile } from '../../components/StatTile';
-import { ClubBreakdownSection } from '../../components/stats/ClubBreakdownSection';
+import { Board, BoardHero, BoardStat } from '../../components/Board';
+import { DistributionRibbon, type RibbonSegment } from '../../components/DistributionRibbon';
+import { EyebrowRule } from '../../components/EyebrowRule';
+import { ClubRows } from '../../components/stats/ClubRows';
 import { CrossTabCard, type CrossTabRow } from '../../components/stats/CrossTabCard';
-import { MetricBar } from '../../components/stats/MetricBar';
 import { MiniStat } from '../../components/stats/MiniStat';
+import { ShotShapeFan } from '../../components/stats/ShotShapeFan';
 import { StatsScaffold } from '../../components/stats/StatsScaffold';
 import {
-  DRIVE_DIRECTION_COLORS,
   DRIVE_QUALITY_COLORS,
   countText,
+  hasValue,
+  metricText,
 } from '../../components/stats/statsDisplay';
+import { StatGrid } from '../../components/StatGrid';
+import { StatTile } from '../../components/StatTile';
 import { compareBinder } from '../../components/stats/compareTile';
 import { useFilters } from '../../hooks/useFilters';
 import { useStatsDriving } from '../../hooks/useStats';
 import { colors, spacing, typography } from '../../theme';
-import {
-  CLUB_LONG_LABELS,
-  DRIVE_DIRECTION_LABELS,
-  DRIVE_QUALITY_LABELS,
-} from '../../types/domain';
+import { DRIVE_QUALITY_LABELS } from '../../types/domain';
+import type { DrivingClubBreakdown, Metric } from '../../types/stats';
 
 const DRIVE = 'drive';
 
 /**
  * The Driving tab (§19).
  *
- * Headline rates, then the cross-tab that is the whole point of the tab — *does my
- * bad drive actually cost me?* — then the distributions and the club breakdown that
- * explain it. Every figure carries the number of drives behind it, and a metric the
- * golfer never recorded reads as `—`, never as 0% (spec §13).
+ * The board carries Playable %, which is the rate that actually predicts the hole —
+ * a drive can miss the fairway and still leave you a shot. Under it: where the ball
+ * finished, the shot-shape fan, and the cross-tab that is the whole point of the tab
+ * (*does my bad drive actually cost me?*), then the club rows.
+ *
+ * Every figure carries the number of drives behind it, and a metric the golfer never
+ * recorded reads `—`, never 0% (spec §13).
  */
 export function DrivingScreen() {
   const { filters, isFiltered, compareFilters, compareLabel } = useFilters();
@@ -75,167 +78,159 @@ export function DrivingScreen() {
           color: DRIVE_QUALITY_COLORS[row.quality],
         }));
 
+        const qualitySegments: RibbonSegment[] = data.qualityDistribution.map((row) => ({
+          key: row.quality,
+          label: DRIVE_QUALITY_LABELS[row.quality],
+          fraction: hasValue(row.share) ? (row.share.value as number) : 0,
+          count: row.attempts,
+          color: DRIVE_QUALITY_COLORS[row.quality],
+        }));
+
+        const goodDelta = vs((c) => c.headline.goodDrivePct);
+
         return (
-          <>
-            <View style={styles.section}>
-              <SectionHeader
-                title="Off the tee"
-                subtitle={countText(data.teeShots, 'tracked tee shot')}
+          <View style={styles.body}>
+            <EyebrowRule title="Playable rate" count="the one that matters" />
+            <Board>
+              <BoardHero
+                label="Left me a shot"
+                value={boardPercent(data.headline.playablePct)}
+                suffix={hasValue(data.headline.playablePct) ? '%' : null}
+              >
+                <BoardStat
+                  label="Good drives"
+                  value={metricText(data.headline.goodDrivePct)}
+                  note={boardDelta(data.headline.goodDrivePct, goodDelta.compare, compareLabel)}
+                  noteTone={boardDeltaTone(data.headline.goodDrivePct, goodDelta.compare)}
+                />
+              </BoardHero>
+            </Board>
+
+            <EyebrowRule title="Where it finished" count={countText(data.teeShots, DRIVE)} />
+            <DistributionRibbon segments={qualitySegments} keyFormat="count" height={20} />
+
+            <EyebrowRule title="Shot shape" count="left / centre / right" />
+            <ShotShapeFan distribution={data.directionDistribution} />
+
+            <EyebrowRule title="The rest of it" count={countText(data.teeShots, DRIVE)} />
+            <StatGrid columns={3}>
+              <StatTile
+                label="Fairway"
+                metric={data.headline.fairwayPct}
+                {...vs((c) => c.headline.fairwayPct)}
               />
-              <View style={styles.tiles}>
-                <StatTile
-                  label="Playable"
-                  metric={data.headline.playablePct}
-                  emphasis
-                  {...vs((c) => c.headline.playablePct)}
-                />
-                <StatTile
-                  label="Good"
-                  metric={data.headline.goodDrivePct}
-                  {...vs((c) => c.headline.goodDrivePct)}
-                />
-              </View>
-              <View style={styles.tiles}>
-                <StatTile
-                  label="Fairway"
-                  metric={data.headline.fairwayPct}
-                  {...vs((c) => c.headline.fairwayPct)}
-                />
-                <StatTile
-                  label="GIR opportunity"
-                  metric={data.headline.girOpportunityPct}
-                  {...vs((c) => c.headline.girOpportunityPct)}
-                />
-                <StatTile
-                  label="Penalty"
-                  metric={data.headline.penaltyPct}
-                  {...vs((c) => c.headline.penaltyPct, 'lower')}
-                />
-              </View>
-            </View>
-
-            <View style={styles.section}>
-              <SectionHeader
-                title="Drive → Opportunity"
-                subtitle="Does the bad drive actually cost you? GIR opportunity, by how the tee shot came out."
+              <StatTile
+                label="GIR opp"
+                metric={data.headline.girOpportunityPct}
+                emphasis
+                {...vs((c) => c.headline.girOpportunityPct)}
               />
-              <CrossTabCard
-                rows={opportunityRows}
-                measureLabel="GIR opportunity"
-                noun={DRIVE}
+              <StatTile
+                label="Penalty"
+                metric={data.headline.penaltyPct}
+                tone="warn"
+                {...vs((c) => c.headline.penaltyPct, 'lower')}
               />
-            </View>
+            </StatGrid>
 
-            <View style={styles.section}>
-              <SectionHeader title="Drive quality" subtitle="Share of your tee shots" />
-              <Card>
-                {data.qualityDistribution.map((row) => (
-                  <MetricBar
-                    key={row.quality}
-                    label={DRIVE_QUALITY_LABELS[row.quality]}
-                    metric={row.share}
-                    noun={DRIVE}
-                    sample="share"
-                    color={DRIVE_QUALITY_COLORS[row.quality]}
-                  />
-                ))}
-              </Card>
-            </View>
+            <EyebrowRule title="Drive → opportunity" count="gir chance after" />
+            <CrossTabCard
+              rows={opportunityRows}
+              measureLabel="GIR opportunity"
+              noun={DRIVE}
+            />
 
-            <View style={styles.section}>
-              <SectionHeader title="Directionality" subtitle="Where the ball finished" />
-              <Card>
-                {data.directionDistribution.map((row) => (
-                  <MetricBar
-                    key={row.direction}
-                    label={DRIVE_DIRECTION_LABELS[row.direction]}
-                    metric={row.share}
-                    noun={DRIVE}
-                    sample="share"
-                    color={DRIVE_DIRECTION_COLORS[row.direction]}
-                  />
-                ))}
-              </Card>
-            </View>
-
-            <ClubBreakdownSection
+            <ClubRows
               title="By tee club"
               items={data.byClub}
               clubOf={(club) => club.club}
-              countLabel={(club) => countText(club.attempts, DRIVE)}
+              metricOf={(club) => club.playablePct}
+              attemptsOf={(club) => club.attempts}
+              colorOf={(club) => qualityTint(club.playablePct)}
+              measureLabel="playable"
+              renderDetail={(club) => <DrivingClubDetail club={club} />}
               empty={
-                <Card>
-                  <Text style={styles.note}>
-                    No club recorded on your tee shots yet, so there is nothing to compare.
-                    Picking a club on the tee fills this in.
-                  </Text>
-                </Card>
+                <Text style={styles.note}>
+                  No club recorded on your tee shots yet, so there is nothing to compare.
+                  Picking a club on the tee fills this in.
+                </Text>
               }
-              renderCard={(club) => (
-                <Card style={styles.clubCard}>
-                  <View style={styles.clubHeader}>
-                    <Text style={styles.clubName} numberOfLines={1}>
-                      {CLUB_LONG_LABELS[club.club]}
-                    </Text>
-                    <Text style={styles.clubAttempts}>{countText(club.attempts, DRIVE)}</Text>
-                  </View>
-                  <View style={styles.clubStats}>
-                    <MiniStat
-                      label="Playable"
-                      metric={club.playablePct}
-                      noun={DRIVE}
-                      style={styles.clubStat}
-                    />
-                    <MiniStat
-                      label="Good"
-                      metric={club.goodDrivePct}
-                      noun={DRIVE}
-                      style={styles.clubStat}
-                    />
-                    <MiniStat
-                      label="Fairway"
-                      metric={club.fairwayPct}
-                      noun={DRIVE}
-                      style={styles.clubStat}
-                    />
-                    <MiniStat
-                      label="GIR opp"
-                      metric={club.girOpportunityPct}
-                      noun={DRIVE}
-                      style={styles.clubStat}
-                    />
-                    <MiniStat
-                      label="Penalty"
-                      metric={club.penaltyPct}
-                      noun={DRIVE}
-                      style={styles.clubStat}
-                    />
-                  </View>
-                </Card>
-              )}
             />
-          </>
+            <Text style={styles.caption}>Playable % per club · tap a row for the rest</Text>
+          </View>
         );
       }}
     </StatsScaffold>
   );
 }
 
+/** The four figures a club row has no width for. */
+function DrivingClubDetail({ club }: { club: DrivingClubBreakdown }) {
+  return (
+    <View style={styles.clubStats}>
+      <MiniStat label="Good" metric={club.goodDrivePct} noun={DRIVE} style={styles.clubStat} />
+      <MiniStat label="Fairway" metric={club.fairwayPct} noun={DRIVE} style={styles.clubStat} />
+      <MiniStat label="GIR opp" metric={club.girOpportunityPct} noun={DRIVE} style={styles.clubStat} />
+      <MiniStat label="Penalty" metric={club.penaltyPct} noun={DRIVE} style={styles.clubStat} />
+    </View>
+  );
+}
+
+/**
+ * A club's bar takes its colour from how good the rate is, not from the club — so
+ * the ramp keeps meaning *outcome* here as it does everywhere else.
+ */
+function qualityTint(metric: Metric): string {
+  if (!hasValue(metric)) return colors.borderStrong;
+  const value = metric.value as number;
+  if (value >= 0.75) return colors.good;
+  if (value >= 0.5) return colors.neutral;
+  if (value >= 0.25) return colors.bad;
+  return colors.disaster;
+}
+
+function boardPercent(metric: Metric): string {
+  if (!hasValue(metric)) return '—';
+  return `${Math.round((metric.value as number) * 100)}`;
+}
+
+/**
+ * The board's supporting figure carries the same delta a tile would — and by the same
+ * rule: nothing is drawn unless *both* windows observed the metric, and percentages
+ * move in points (plan §8).
+ */
+function boardDelta(
+  metric: Metric,
+  compare: { value: number | null; denominator: number } | null,
+  compareLabel: string | null,
+): string | null {
+  if (!compareLabel || !compare || compare.value === null || compare.denominator === 0) return null;
+  if (!hasValue(metric)) return null;
+  const points = Math.round(((metric.value as number) - compare.value) * 100);
+  if (points === 0) return `no change ${compareLabel}`;
+  return `${points > 0 ? '▲' : '▼'} ${Math.abs(points)} pts ${compareLabel}`;
+}
+
+function boardDeltaTone(
+  metric: Metric,
+  compare: { value: number | null; denominator: number } | null,
+): 'good' | 'bad' | 'muted' {
+  if (!compare || compare.value === null || !hasValue(metric)) return 'muted';
+  const diff = (metric.value as number) - compare.value;
+  if (Math.round(diff * 100) === 0) return 'muted';
+  // Good drives want to rise.
+  return diff > 0 ? 'good' : 'bad';
+}
+
 const styles = StyleSheet.create({
-  section: { paddingHorizontal: spacing.lg, paddingTop: spacing.xl },
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.sm },
+  body: { paddingHorizontal: spacing.lg },
   note: { ...typography.body, color: colors.textSecondary },
-  clubCard: { marginBottom: spacing.sm, gap: spacing.md },
-  clubHeader: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
+  caption: {
+    ...typography.count,
+    color: colors.textMuted,
+    textTransform: 'uppercase',
+    marginTop: spacing.sm,
   },
-  clubName: { ...typography.subheading, color: colors.text, flex: 1 },
-  clubAttempts: { ...typography.caption, color: colors.textSecondary },
-  // A fixed three-column grid. These used to grow to fill their row, which left the
-  // final row's two stats stretched wide and floating under the gaps above them.
-  clubStats: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.sm, rowGap: spacing.md },
-  clubStat: { flexGrow: 0, flexShrink: 0, flexBasis: '31%' },
+  clubStats: { flexDirection: 'row', gap: spacing.sm },
+  clubStat: { flex: 1, flexBasis: 0 },
 });

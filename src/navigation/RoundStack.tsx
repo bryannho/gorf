@@ -59,5 +59,5 @@ export function RoundStack() {
 }
 
 const styles = StyleSheet.create({
-  cancel: { ...typography.body, color: colors.primary },
+  cancel: { ...typography.bodyStrong, color: colors.text },
 });

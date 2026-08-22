@@ -175,7 +175,7 @@ type RoundRow = {
   starting_nine: string | null;
   status: string;
   notes: string | null;
-  round_holes: { par: number; score: number | null; putts: number | null }[];
+  round_holes: { hole_number: number; par: number; score: number | null; putts: number | null }[];
 };
 
 function toRoundSummary(row: RoundRow): RoundSummary {
@@ -200,11 +200,18 @@ function toRoundSummary(row: RoundRow): RoundSummary {
     toPar: scored.length > 0 ? score - parPlayed : null,
     putts: puttRows.length > 0 ? putts : null,
     holesScored: scored.length,
+    // The rounds list draws each round as a scorecard strip, so it needs the shape of
+    // the round and not just its total. These rows were already being fetched to
+    // compute the total — carrying `hole_number` through costs one more column and no
+    // extra round trip.
+    holes: [...row.round_holes]
+      .sort((a, b) => a.hole_number - b.hole_number)
+      .map((h) => ({ holeNumber: h.hole_number, par: h.par, score: h.score })),
   };
 }
 
 const ROUND_SELECT =
-  'id, played_at, course_id, tee_set_id, course_name, tee_set_name, hole_count, starting_nine, status, notes, round_holes (par, score, putts)';
+  'id, played_at, course_id, tee_set_id, course_name, tee_set_name, hole_count, starting_nine, status, notes, round_holes (hole_number, par, score, putts)';
 
 export async function fetchRounds(limit = 50): Promise<RoundSummary[]> {
   const { data, error } = await supabase

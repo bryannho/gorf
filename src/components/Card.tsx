@@ -10,6 +10,14 @@ type CardProps = {
   padded?: boolean;
 };
 
+/**
+ * A genuinely raised surface.
+ *
+ * Retained deliberately for the few things that are actually raised — most of the
+ * old usages were deleted rather than restyled, which is where the whitespace on the
+ * stats tabs came from (ui-primer §6). Reach for `<EyebrowRule>` and a bare block
+ * before reaching for this.
+ */
 export function Card({ children, onPress, style, padded = true }: CardProps) {
   const content = (
     <View style={[styles.card, padded && styles.padded, style]}>{children}</View>

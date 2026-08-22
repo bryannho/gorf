@@ -34,8 +34,9 @@ export function MiniStat({ label, metric, noun, pluralNoun, format = 'percent', 
 
 const styles = StyleSheet.create({
   wrap: { gap: spacing.xxs },
-  label: { ...typography.label, color: colors.textSecondary, textTransform: 'uppercase' },
-  value: { ...typography.subheading, color: colors.text },
-  valueEmpty: { color: colors.textMuted },
-  sample: { ...typography.caption, color: colors.textMuted },
+  label: { ...typography.label, color: colors.textMuted, textTransform: 'uppercase' },
+  // Mono, not the display face: this figure lives inside a breakdown, and the
+  // display tier is reserved for the headline row (ui-primer §2).
+  value: { ...typography.figure, color: colors.text },
+  valueEmpty: { color: colors.borderStrong },
 });

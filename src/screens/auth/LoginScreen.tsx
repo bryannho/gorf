@@ -91,10 +91,11 @@ export function LoginScreen({ navigation }: Props) {
 const styles = StyleSheet.create({
   flex: { flex: 1, justifyContent: 'center', gap: spacing.xxl },
   header: { gap: spacing.xs },
-  wordmark: { ...typography.display, color: colors.primary },
-  tagline: { ...typography.body, color: colors.textSecondary },
+  // One of the two pieces of chrome that keep green (ui-primer §11.1).
+  wordmark: { ...typography.wordmark, fontSize: 56, lineHeight: 58, color: colors.good, textTransform: 'uppercase' },
+  tagline: { ...typography.bodyLg, color: colors.textSecondary },
   form: { gap: spacing.lg },
-  link: { ...typography.captionStrong, color: colors.primary },
+  link: { ...typography.bodyStrong, color: colors.good },
   footer: { flexDirection: 'row', gap: spacing.xs, alignItems: 'center' },
-  footerText: { ...typography.caption, color: colors.textSecondary },
+  footerText: { ...typography.body, color: colors.textSecondary },
 });

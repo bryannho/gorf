@@ -127,7 +127,7 @@ export function CourseSearchScreen({ navigation }: Props) {
         ListHeaderComponent={
           searching ? (
             <View style={styles.searching}>
-              <ActivityIndicator color={colors.primary} />
+              <ActivityIndicator color={colors.textMuted} />
               <Text style={styles.searchingText}>Searching…</Text>
             </View>
           ) : showingRecent ? (
@@ -179,7 +179,7 @@ const styles = StyleSheet.create({
   pressed: { backgroundColor: colors.surfaceAlt },
   rowText: { flex: 1, gap: spacing.xxs },
   rowTitle: { ...typography.bodyStrong, color: colors.text },
-  rowSubtitle: { ...typography.caption, color: colors.textSecondary },
+  rowSubtitle: { ...typography.body, color: colors.textSecondary },
   chevron: { ...typography.heading, color: colors.textMuted },
   separator: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
   searching: {
@@ -188,7 +188,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     padding: spacing.lg,
   },
-  searchingText: { ...typography.caption, color: colors.textSecondary },
+  searchingText: { ...typography.body, color: colors.textSecondary },
   sectionLabel: {
     ...typography.label,
     color: colors.textSecondary,

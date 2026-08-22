@@ -7,7 +7,12 @@
 Two documents govern this project — read both before non-trivial work:
 
 - [overview.md](overview.md) — the product spec (what and why). Section numbers referenced as §N throughout the code and docs point here.
-- [implementation_plan.md](implementation_plan.md) — the build plan (how). Architecture, schema, offline model, metric definitions, and the phased build order.
+- [implementation_plan.md](implementation_plan.md) — the build plan (how). Architecture, schema, offline model, metric definitions, the phased build order, and §13 the UI system.
+
+For UI work, add:
+
+- [ui-primer.md](ui-primer.md) — the **Yardage Book** direction in full, plus §14, which records where the built app departs from it.
+- [design/yardage-book.html](design/yardage-book.html) — the annotated mockups. Open it in a browser.
 
 Progress is tracked on the Notion page "Implementation plan". Report phase completion; don't try to edit the Notion checklist from code.
 
@@ -17,7 +22,7 @@ These come from the spec and are not negotiable without changing it first:
 
 1. **Raw shot data is the source of truth.** Statistics are derived, never stored independently (§16).
 2. **The user records events; the application calculates statistics.** If a value can be inferred from what the golfer already tapped, infer it (§26).
-3. **Missing data is never zero.** Every metric distinguishes *attempts* from *observations*, and the UI shows `—` plus the sample size rather than a fabricated 0% (§13).
+3. **Missing data is never zero.** Every metric distinguishes *attempts* from *observations*, and the UI shows `—` rather than a fabricated 0% (§13). Sample size is *shown* — counts on distribution and cross-tab rows, a note when a proximity average is partial — but never used to **withhold** a figure. A golfer who filters to one round knows how big it is.
 4. **1–3 taps per shot.** Any change that adds a tap to the common path needs a reason (§5).
 
 ## Architecture
@@ -52,15 +57,32 @@ These come from the spec and are not negotiable without changing it first:
 
 ### Styling
 
+The design language is **Yardage Book** — implementation_plan.md §13 is the short
+version, ui-primer.md the long one. The two ideas everything else follows from:
+
+- **Colour is the metric.** The `good / neutral / bad / disaster` ramp is fairway →
+  rough → bunker → hazard, and it means *outcome*. Chrome is ink. Green appears on
+  exactly three pieces of chrome — the Start-a-round CTA, the active tab, the
+  wordmark — and nowhere else.
+- **The display face announces; the mono reports.** `typography.hero` / `statValue` /
+  `screenTitle` (Big Shoulders) are the headline tier only. Every figure inside a
+  chart is the mono tier (`figure`, `figureLg`, `label`, `count`). Sentences are
+  Instrument Sans (`body`, `itemTitle`).
+
+Rules:
+
 - All colors, fonts, spacing, radii, and shadows come from `src/theme.ts`. **No inline hex values, no magic numbers** in `StyleSheet.create`.
 - `StyleSheet.create` at the bottom of the file, named `styles`.
-- Touch targets on in-round entry screens are at least 44×44pt, and reachable one-handed.
+- Rules and grid lines use `sizes.ruleWidth`, **not** `StyleSheet.hairlineWidth` — at DPR 3 a hairline is a third the weight and the structure disappears.
+- Display-tier `lineHeight` is never below its `fontSize`. RN clips text to the line box, so tighter leading docks the bottom off a figure.
+- Touch targets on in-round entry screens are at least 44×44pt, and reachable one-handed. **The density work stops at the tracker** — the empty space at the bottom of the entry panel is thumb room, not slack.
+- One `<Board>` per screen, maximum. Content inside it uses the `*OnInk` ramp.
 
 ### Components
 
 - Function components with named exports: `export function StatTile(...)`.
 - Screens take `{ navigation, route }` and are named `<Thing>Screen`.
-- Shared primitives live in `src/components/` — check there before writing a new picker, chip, or tile. The stats views must look like one app.
+- Shared primitives live in `src/components/` — check there before writing a new picker, chip, tile, bar, or header. The stats views must look like one app. The ones you are most likely to want: `StatGrid`/`StatGridCell`, `EyebrowRule`, `Board`, `BarRow`/`MetricBar`, `DistributionRibbon`, `ScoreMarker`/`ScorecardStrip`, `ClubRows`, `DragList`.
 
 ### Data rules
 
@@ -99,5 +121,5 @@ In `.env` (gitignored):
 - **Migrations are additive.** Applied migration files are immutable.
 - **Run `npx tsc --noEmit` before declaring anything done.** For SQL work, run `npx supabase test db`.
 - **Metric changes require a test.** Anything touching a view or stats RPC updates the pgTAP fixture assertions in `supabase/tests/`.
-- **Don't add dependencies** without a reason that survives "can we hand-roll this in 40 lines?" — the chart layer is deliberately hand-built.
+- **Don't add dependencies** without a reason that survives "can we hand-roll this in 40 lines?" — the chart layer, the tab icons and the drag-to-reorder list are all deliberately hand-built.
 - **Don't build anything from §28 Future Extensions** (GPS, strokes gained, coaching, social). Not in the MVP.

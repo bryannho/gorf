@@ -65,6 +65,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: spacing.md },
   item: { flex: 1, gap: spacing.xxs },
   label: { ...typography.label, color: colors.textMuted, textTransform: 'uppercase' },
-  value: { ...typography.bodyStrong, color: colors.text },
-  valueEmpty: { color: colors.textMuted },
+  // Mono: this sits inside a breakdown, and the display face stays in the headline
+  // tier (ui-primer §2).
+  value: { ...typography.figure, color: colors.text },
+  valueEmpty: { color: colors.borderStrong },
 });

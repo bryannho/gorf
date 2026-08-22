@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { colors, hitSize, radii, spacing, typography } from '../../theme';
+import { colors, hitSize, sizes, spacing, typography } from '../../theme';
+import { shotToneColor } from '../shotTone';
 import type { Shot } from '../../types/domain';
 import { warnFeedback } from './feedback';
 import { describeShot, shotClubLabel } from '../../round/shotDescription';
@@ -35,6 +36,9 @@ export function ShotList({
         const editing = shot.id === editingShotId;
         return (
           <View key={shot.id} style={[styles.row, editing && styles.rowEditing]}>
+            {/* The one place the analytics ramp reaches into entry — this is the
+                same green the Driving tab paints a good drive with. */}
+            <View style={[styles.tick, { backgroundColor: shotToneColor(shot) }]} />
             <Pressable
               onPress={() => onEdit(shot)}
               accessibilityRole="button"
@@ -70,35 +74,34 @@ export function ShotList({
 }
 
 const styles = StyleSheet.create({
-  list: { gap: spacing.xs },
-  empty: { ...typography.caption, color: colors.textMuted, paddingVertical: spacing.sm },
+  list: {},
+  empty: { ...typography.body, color: colors.textMuted, paddingVertical: spacing.sm },
   row: {
     flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: radii.md,
-    backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
+    alignItems: 'stretch',
+    gap: spacing.sm,
+    borderBottomWidth: sizes.ruleWidth,
+    borderBottomColor: colors.border,
   },
-  rowEditing: { backgroundColor: colors.primaryLight, borderColor: colors.primaryBorder },
+  rowEditing: { backgroundColor: colors.goodSoft },
+  tick: { width: 3, borderRadius: 2, marginVertical: spacing.sm },
   main: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
+    gap: spacing.sm,
     minHeight: hitSize.min,
-    paddingLeft: spacing.md,
     paddingVertical: spacing.sm,
   },
-  number: { ...typography.captionStrong, color: colors.textMuted, minWidth: spacing.lg },
-  club: { ...typography.bodyStrong, color: colors.text, minWidth: hitSize.min },
-  summary: { ...typography.caption, color: colors.textSecondary, flex: 1 },
+  number: { ...typography.count, color: colors.textMuted, minWidth: spacing.md },
+  club: { ...typography.statValueSm, fontSize: 21, color: colors.text, width: 56 },
+  summary: { ...typography.body, color: colors.textSecondary, flex: 1 },
   delete: {
     width: hitSize.min,
     minHeight: hitSize.min,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  deleteText: { ...typography.heading, color: colors.textMuted },
+  deleteText: { ...typography.statValueSm, color: colors.textMuted },
   pressed: { opacity: 0.6 },
 });

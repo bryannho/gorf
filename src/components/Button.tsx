@@ -9,7 +9,7 @@ import {
 
 import { colors, hitSize, radii, spacing, typography } from '../theme';
 
-type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
+type Variant = 'primary' | 'dark' | 'secondary' | 'ghost' | 'danger';
 type Size = 'sm' | 'md' | 'lg';
 
 type ButtonProps = {
@@ -67,9 +67,15 @@ export function Button({
   );
 }
 
+/**
+ * Primary stays fairway green — one of the two pieces of chrome that keep it
+ * (ui-primer §11.1), because there green reads as *go* and it never sits beside a
+ * figure it could be confused with. Secondary is an ink outline, not a green one.
+ */
 const textColors: Record<Variant, string> = {
   primary: colors.textOnPrimary,
-  secondary: colors.primary,
+  dark: colors.textInverse,
+  secondary: colors.text,
   ghost: colors.textSecondary,
   danger: colors.textOnPrimary,
 };
@@ -79,7 +85,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radii.md,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1.5,
     borderColor: colors.transparent,
     minHeight: hitSize.min,
   },
@@ -99,12 +105,18 @@ const sizeStyles = StyleSheet.create({
 const textSizeStyles = StyleSheet.create({
   sm: { ...typography.captionStrong },
   md: { ...typography.bodyStrong },
-  lg: { ...typography.subheading },
+  // The one green button on the app gets the display face, at the size the mockup's
+  // Start-a-round CTA carries it.
+  lg: { ...typography.statValueSm, textTransform: 'uppercase', letterSpacing: 0.8 },
 });
 
 const variantStyles = StyleSheet.create({
   primary: { backgroundColor: colors.primary },
-  secondary: { backgroundColor: colors.primaryLight, borderColor: colors.primaryBorder },
+  // The ink action. Everything that is merely *the* button on its screen uses this;
+  // `primary` green is reserved for Start-a-round, which is the app's one true CTA
+  // (ui-primer §11.1). Two greens on one screen and neither means "good" any more.
+  dark: { backgroundColor: colors.text },
+  secondary: { backgroundColor: colors.transparent, borderColor: colors.borderStrong },
   ghost: { backgroundColor: colors.transparent },
   danger: { backgroundColor: colors.danger },
 });

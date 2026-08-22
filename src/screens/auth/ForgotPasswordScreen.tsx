@@ -75,6 +75,6 @@ export function ForgotPasswordScreen({ navigation }: Props) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1, justifyContent: 'center', gap: spacing.lg },
-  title: { ...typography.title, color: colors.text },
+  title: { ...typography.screenTitle, color: colors.text, textTransform: 'uppercase' },
   body: { ...typography.body, color: colors.textSecondary },
 });

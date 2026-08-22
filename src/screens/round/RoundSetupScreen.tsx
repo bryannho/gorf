@@ -151,7 +151,7 @@ export function RoundSetupScreen({ navigation, route }: Props) {
 
 const styles = StyleSheet.create({
   summary: { gap: spacing.xs },
-  course: { ...typography.title, color: colors.text },
+  course: { ...typography.screenTitle, color: colors.text, textTransform: 'uppercase' },
   tee: { ...typography.body, color: colors.textSecondary },
   spacer: { height: spacing.xl },
   segment: { flexDirection: 'row', gap: spacing.md },
@@ -167,11 +167,11 @@ const styles = StyleSheet.create({
     borderColor: colors.borderStrong,
     minHeight: hitSize.panelButton,
   },
-  segmentActive: { backgroundColor: colors.primaryLight, borderColor: colors.primaryBorder },
+  segmentActive: { backgroundColor: colors.text, borderColor: colors.text },
   segmentDisabled: { opacity: 0.35 },
-  segmentText: { ...typography.title, color: colors.textSecondary },
-  segmentTextActive: { color: colors.primary },
-  segmentSub: { ...typography.caption, color: colors.textMuted },
+  segmentText: { ...typography.statValueSm, color: colors.textSecondary, textTransform: 'uppercase' },
+  segmentTextActive: { color: colors.textInverse },
+  segmentSub: { ...typography.body, color: colors.textMuted },
   footnote: {
     ...typography.caption,
     color: colors.textMuted,

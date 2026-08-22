@@ -5,7 +5,7 @@ import { colors, spacing, typography } from '../theme';
 export function LoadingView({ label }: { label?: string }) {
   return (
     <View style={styles.wrap}>
-      <ActivityIndicator color={colors.primary} />
+      <ActivityIndicator color={colors.textMuted} />
       {label ? <Text style={styles.label}>{label}</Text> : null}
     </View>
   );

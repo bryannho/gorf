@@ -9,18 +9,21 @@ import {
   type RoundDetail,
   type RoundDetailHole,
 } from '../../api/rounds';
+import { Board, BoardCaption, BoardHero, BoardStat } from '../../components/Board';
 import { Button } from '../../components/Button';
-import { Card } from '../../components/Card';
 import { ErrorText } from '../../components/ErrorText';
+import { EyebrowRule } from '../../components/EyebrowRule';
 import { LoadingView } from '../../components/LoadingView';
+import { ScorecardStrip } from '../../components/ScorecardStrip';
 import { ScoreMarker } from '../../components/ScoreMarker';
 import { Screen } from '../../components/Screen';
+import { shotToneColor } from '../../components/shotTone';
 import { useStatsInvalidation } from '../../hooks/useStatsInvalidation';
 import { describeError } from '../../lib/errors';
 import type { RoundsStackParamList } from '../../navigation/types';
 import { formatToPar } from '../../round/scoring';
 import { describeShot, shotClubLabel } from '../../round/shotDescription';
-import { colors, hitSize, radii, spacing, typography } from '../../theme';
+import { colors, hitSize, sizes, spacing, typography } from '../../theme';
 import { PURPOSE_LABELS, type Shot, type ShotPurpose } from '../../types/domain';
 
 /**
@@ -144,53 +147,53 @@ export function RoundDetailScreen({ navigation, route }: Props) {
   return (
     <Screen padded={false}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Card
-          style={styles.header}
+        <Pressable
           onPress={() => navigation.navigate('RoundStats', { roundId })}
+          accessibilityRole="button"
+          accessibilityLabel={`Full breakdown of this round. Score ${round.score ?? 'not recorded'}.`}
+          style={({ pressed }) => [pressed && styles.pressedBoard]}
         >
-          <View style={styles.headerRow}>
-            <View style={styles.headerText}>
-              <Text style={styles.date}>
+          <Board>
+            <BoardHero label="Score" value={round.score === null ? '—' : `${round.score}`}>
+              <BoardStat label="To par" value={formatToPar(round.toPar)} />
+              <BoardStat label="GIR" value={percentText(rates.girPct)} />
+              <BoardStat label="Playable" value={percentText(rates.playablePct)} />
+            </BoardHero>
+            {/* Markers switch to the on-ink ramp here — the base ramp is tuned for
+                paper and vanishes into the board (ui-primer §5.4). */}
+            <ScorecardStrip holes={holes} onInk style={styles.strip} />
+            <View style={styles.boardFooter}>
+              <BoardCaption>
                 {new Date(round.playedAt).toLocaleDateString(undefined, {
-                  weekday: 'short',
                   month: 'short',
                   day: 'numeric',
                   year: 'numeric',
                 })}
-              </Text>
-              <Text style={styles.tee}>
-                {round.teeSetName} tees{round.holeCount === 9 ? ' · 9 holes' : ''}
-              </Text>
+                {` · ${round.teeSetName} · ${round.holeCount} holes`}
+                {round.status === 'COMPLETED' ? '' : ' · in progress'}
+              </BoardCaption>
+              <BoardCaption>Full breakdown →</BoardCaption>
             </View>
-            <View style={styles.scoreBlock}>
-              <Text style={styles.score}>{round.score ?? '—'}</Text>
-              <Text style={styles.toPar}>{formatToPar(round.toPar)}</Text>
-            </View>
-          </View>
-          <View style={styles.headerStats}>
-            <Stat label="Holes" value={`${round.holesScored}`} />
-            <Stat label="Putts" value={round.putts === null ? '—' : `${round.putts}`} />
-            <Stat label="GIR" value={percentText(rates.girPct)} />
-            <Stat label="Playable" value={percentText(rates.playablePct)} />
-            <Stat label="Status" value={round.status === 'COMPLETED' ? 'Complete' : 'In progress'} />
-          </View>
-          <Text style={styles.breakdownCta}>Full breakdown →</Text>
-        </Card>
+          </Board>
+        </Pressable>
 
         <ErrorText message={error} />
 
         {holes.map((hole) => (
-          <Card key={hole.id} style={styles.holeCard} padded={false}>
+          <View key={hole.id} style={styles.holeBlock}>
             <View style={styles.holeHeader}>
-              <Text style={styles.holeTitle}>
-                Hole {hole.holeNumber} · Par {hole.par}
-              </Text>
-              <View style={styles.holeScoreBlock}>
+              <Text style={styles.holeNumber}>{hole.holeNumber}</Text>
+              <View style={styles.holeMeta}>
+                <Text style={styles.holeMetaText}>
+                  PAR {hole.par}
+                  {hole.yardage !== null ? ` · ${hole.yardage}Y` : ''}
+                  {hole.handicap !== null ? ` · HCP ${hole.handicap}` : ''}
+                </Text>
                 {hole.score !== null ? (
                   <Text style={styles.holeToPar}>{formatToPar(hole.score - hole.par)}</Text>
                 ) : null}
-                <ScoreMarker score={hole.score} par={hole.par} />
               </View>
+              <ScoreMarker score={hole.score} par={hole.par} />
             </View>
 
             {hole.trackingMode === 'QUICK' ? (
@@ -216,9 +219,12 @@ export function RoundDetailScreen({ navigation, route }: Props) {
                         })
                       }
                       accessibilityRole="button"
-                      accessibilityLabel={`Edit shot ${shot.shotNumber}`}
+                      accessibilityLabel={`Edit shot ${shot.shotNumber}, ${shotClubLabel(shot)}, ${describeShot(shot)}`}
                       style={({ pressed }) => [styles.shotRow, pressed && styles.pressed]}
                     >
+                      {/* Same tick as the tracker's shot list, so a shot reads the
+                          same way three months later as it did on the tee. */}
+                      <View style={[styles.tick, { backgroundColor: shotToneColor(shot) }]} />
                       <Text style={styles.shotNumber}>{shot.shotNumber}</Text>
                       <Text style={styles.shotClub}>{shotClubLabel(shot)}</Text>
                       <Text style={styles.shotDetail} numberOfLines={2}>
@@ -229,86 +235,56 @@ export function RoundDetailScreen({ navigation, route }: Props) {
                 </View>
               ))
             )}
-          </Card>
+          </View>
         ))}
 
-        <View style={styles.spacer} />
+        <EyebrowRule title="Manage" />
         <Button title="Delete round" onPress={confirmDelete} variant="ghost" fullWidth />
       </ScrollView>
     </Screen>
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.stat}>
-      <Text style={styles.statValue}>{value}</Text>
-      <Text style={styles.statLabel}>{label}</Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  content: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl },
-  header: { gap: spacing.lg },
-  headerRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
-  headerText: { flex: 1, gap: spacing.xxs },
-  date: { ...typography.subheading, color: colors.text },
-  tee: { ...typography.caption, color: colors.textSecondary },
-  scoreBlock: { alignItems: 'flex-end' },
-  score: { ...typography.display, color: colors.text },
-  toPar: { ...typography.caption, color: colors.textSecondary },
-  headerStats: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.lg, rowGap: spacing.md },
-  breakdownCta: { ...typography.captionStrong, color: colors.primary, marginTop: spacing.md },
-  stat: { gap: spacing.xxs },
-  statValue: { ...typography.subheading, color: colors.text },
-  statLabel: { ...typography.label, color: colors.textMuted, textTransform: 'uppercase' },
-  holeCard: { overflow: 'hidden' },
-  holeHeader: {
+  content: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xxl },
+  strip: { marginTop: spacing.md },
+  boardFooter: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'baseline',
     justifyContent: 'space-between',
-    padding: spacing.lg,
-    paddingBottom: spacing.md,
+    gap: spacing.sm,
   },
-  holeScoreBlock: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  holeTitle: { ...typography.subheading, color: colors.text },
-  holeScore: { ...typography.subheading, color: colors.primary },
-  holeToPar: { ...typography.caption, color: colors.textSecondary },
-  modeNote: {
-    ...typography.caption,
-    color: colors.textMuted,
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.lg,
+  pressedBoard: { opacity: 0.85 },
+
+  holeBlock: {
+    borderTopWidth: sizes.ruleWidth,
+    borderTopColor: colors.border,
+    paddingTop: spacing.md,
+    marginTop: spacing.lg,
   },
-  group: { paddingBottom: spacing.sm },
+  holeHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  holeNumber: { ...typography.statValue, color: colors.text, minWidth: 34 },
+  holeMeta: { flex: 1, gap: spacing.xxs },
+  holeMetaText: { ...typography.label, color: colors.textMuted, textTransform: 'uppercase' },
+  holeToPar: { ...typography.figure, color: colors.textSecondary },
+  modeNote: { ...typography.body, color: colors.textMuted, paddingTop: spacing.sm },
+  group: { paddingTop: spacing.sm },
   groupLabel: {
     ...typography.label,
     color: colors.textMuted,
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.xs,
+    textTransform: 'uppercase',
+    paddingBottom: spacing.xxs,
   },
   shotRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
+    gap: spacing.sm,
     paddingVertical: spacing.sm,
     minHeight: hitSize.min,
   },
   pressed: { backgroundColor: colors.surfaceAlt },
-  shotNumber: {
-    ...typography.caption,
-    color: colors.textMuted,
-    width: 16,
-    textAlign: 'center',
-  },
-  shotClub: {
-    ...typography.captionStrong,
-    color: colors.primary,
-    width: 48,
-  },
-  shotDetail: { ...typography.caption, color: colors.text, flex: 1 },
-  spacer: { height: spacing.md },
-  card: { borderRadius: radii.lg },
+  tick: { width: 3, alignSelf: 'stretch', borderRadius: 2, marginVertical: spacing.xxs },
+  shotNumber: { ...typography.count, color: colors.textMuted, width: 12 },
+  shotClub: { ...typography.statValueSm, fontSize: 21, color: colors.text, width: 56 },
+  shotDetail: { ...typography.body, color: colors.textSecondary, flex: 1 },
 });

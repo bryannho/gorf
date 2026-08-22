@@ -1,50 +1,55 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View, type ViewStyle } from 'react-native';
 
-import { Card } from '../Card';
 import { Sparkline, type SparkPoint } from '../Sparkline';
 import { colors, spacing, typography } from '../../theme';
 
 /**
- * Tall enough to show a shape and carry value labels without them colliding with the
- * line, short enough to sit above the fold with the tiles.
+ * Tall enough to show a shape and carry a label on every point without them
+ * colliding with the line.
  */
-const CHART_HEIGHT = spacing.xxxl * 2 + spacing.xl;
+const CHART_HEIGHT = 118;
 
 type TrendCardProps = {
   points: SparkPoint[];
   emptyLabel: string;
-  /** Dashed rule across the chart — par, for a to-par series. */
-  reference?: number | null;
+  /** Where the axis is anchored — even par for a to-par series. */
+  baseline?: number | null;
   /** Oldest-round and newest-round captions under the line. */
   axisLeft?: string;
   axisRight?: string;
   note?: string;
+  style?: ViewStyle;
 };
 
 /**
- * The §18 score trend. `<Sparkline>` needs an explicit width, so the card measures
- * itself rather than guessing at the device width minus padding.
+ * The §18 score trend, drawn for the ink board (ui-primer §5.4) rather than in a
+ * card of its own — the board is where a screen's one loud thing goes, and on
+ * Overview and Scoring that is the trend.
+ *
+ * `<Sparkline>` needs an explicit width, so this measures itself rather than guessing
+ * at the device width minus padding.
  */
 export function TrendCard({
   points,
   emptyLabel,
-  reference = null,
+  baseline = 0,
   axisLeft,
   axisRight,
   note,
+  style,
 }: TrendCardProps) {
   const [width, setWidth] = useState(0);
 
   return (
-    <Card>
+    <View style={style}>
       <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
         {width > 0 ? (
           <Sparkline
             points={points}
             width={width}
             height={CHART_HEIGHT}
-            reference={reference}
+            baseline={baseline}
             emptyLabel={emptyLabel}
           />
         ) : null}
@@ -56,12 +61,12 @@ export function TrendCard({
         </View>
       ) : null}
       {note ? <Text style={styles.note}>{note}</Text> : null}
-    </Card>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   axis: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm },
-  axisText: { ...typography.caption, color: colors.textMuted },
-  note: { ...typography.caption, color: colors.textSecondary, marginTop: spacing.sm },
+  axisText: { ...typography.count, color: colors.textInverseMuted },
+  note: { ...typography.count, color: colors.textInverseMuted, marginTop: spacing.xs },
 });
