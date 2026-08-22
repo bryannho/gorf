@@ -8,6 +8,6 @@ export const stackScreenOptions: NativeStackNavigationOptions = {
   headerShadowVisible: false,
   // Chrome is ink, not green (ui-primer §2). The back chevron included.
   headerTintColor: colors.text,
-  headerTitleStyle: { ...typography.itemTitle, color: colors.text },
+  headerTitleStyle: { ...typography.serifTitleSm, color: colors.text },
   contentStyle: { backgroundColor: colors.background },
 };

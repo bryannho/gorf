@@ -645,7 +645,49 @@ the round-setup flow, `ShotEdit` and `MatrixCellShots` were swept as well — th
 otherwise have inherited the palette and the fonts while keeping card-heavy layouts,
 which reads worse than either state on its own.
 
-### 14.7 Smaller things worth knowing
+### 14.7 A fourth face, and a larger data tier
+
+Two things the direction got wrong once it was on a phone rather than in a mockup.
+
+**The mono tier was too small.** `label` at 9.5pt and `count` at 9pt read fine on a
+desk and not at all on a tee box. The data tier moved up roughly a point across the
+board (`label` 10.5, `count` 10, `eyebrow` 11, `figure` 15) and `body` went 13 → 14.
+The fixed columns in `BarRow` and `ClubRows` widened to match. Standing rule: nothing
+in the data tier goes below 10pt.
+
+**Three faces read as an instrument panel.** Condensed numerals plus mono labels plus
+a flat green is a dashboard, and the app is meant to feel like a yardage book.
+**Instrument Serif** is the fourth tier — the companion face to Instrument Sans, from
+the same designers, so it sits with the interface tier rather than arguing with it. It
+takes the wordmark, screen titles, and the one sentence per screen that states a
+finding. It never carries a number: the figures stay in the display and mono tiers,
+where the density argument still holds.
+
+### 14.8 The centroid threshold is the centre cell's boundary
+
+§8's ✛ marker had a 0.1-cell lean threshold, which is not a threshold at all — a mean
+finish 0.11 of a cell off centre passed it, and the marker was then drawn *on top of
+the centre cell's percentage*, the one figure on the chart you are meant to read off.
+It also made the sentence claim "short and left" from a mean that had not left the
+green.
+
+`CENTROID_LEAN` is `0.5` now, which is exactly the point at which the marker leaves
+the centre cell. That is the whole rule, and the sentence reads from the same
+constant, so the two can never disagree about whether there is a lean to report.
+
+### 14.9 Round Detail is headed by a scorecard
+
+§9's screen note gave Round Detail a board carrying score / to-par / GIR and a
+`ScorecardStrip`. In use, that is the wrong object: Round Detail is the screen a
+golfer opens to *re-read the round*, and what they re-read is the card.
+
+`<ScorecardGrid>` heads it now — hole numbers along the top, each score in its
+notation box, OUT and IN totals at the end of each row, on the ink board. The three
+figures sit above it as a summary line, which is where a paper card puts them too.
+All four at one size: a larger "to par" gave it primacy but also its own baseline,
+and four figures on three baselines reads as a mistake rather than as emphasis.
+
+### 14.10 Smaller things worth knowing
 
 - **`RoundSummary` carries `holes`.** The rounds list draws a `ScorecardStrip` per row,
   which needs per-hole scores. The query already fetched `round_holes` to compute the

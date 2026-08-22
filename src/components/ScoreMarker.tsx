@@ -6,7 +6,7 @@ import { colors, radii, sizes, spacing, typography } from '../theme';
  * `xs` and `sm` draw the glyph alone — the score is illegible inside a 9pt shape, and
  * at strip scale the shape is the whole message. `md` and `lg` print the score inside.
  */
-export type ScoreMarkerSize = 'xs' | 'sm' | 'md' | 'lg';
+export type ScoreMarkerSize = 'xs' | 'sm' | 'card' | 'md' | 'lg';
 
 type ScoreMarkerProps = {
   score: number | null;
@@ -202,6 +202,14 @@ const XS = {
   text: { ...typography.count },
 } as const;
 
+/** Sized to fit nine across a board's inner width, score still legible inside. */
+const CARD = {
+  outer: 30,
+  inner: 24,
+  squareRadius: 2,
+  text: { ...typography.figure, fontSize: 14, lineHeight: 17 },
+} as const;
+
 const MD = {
   outer: 36,
   inner: 28,
@@ -216,7 +224,7 @@ const LG = {
   text: { ...typography.figureLg },
 } as const;
 
-const METRICS = { xs: XS, sm: SM, md: MD, lg: LG } as const;
+const METRICS = { xs: XS, sm: SM, card: CARD, md: MD, lg: LG } as const;
 
 const styles = StyleSheet.create({
   slot: { alignItems: 'center', justifyContent: 'center' },

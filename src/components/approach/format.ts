@@ -39,6 +39,20 @@ export function proximitySampleLabel(metric: Metric, noun = 'approaches'): strin
   return `from ${metric.observations} of ${metric.attempts} ${noun}`;
 }
 
+/**
+ * The same weak-evidence signal as `proximitySampleLabel`, compressed to `9 of 26`.
+ *
+ * The long form wraps to three lines in a four-column grid cell, which drags the
+ * whole row's height with it. Same rule: null when every shot carried a distance,
+ * because then there is nothing to warn about.
+ */
+export function proximitySampleShort(metric: Metric): string | null {
+  if (metric.attempts === 0) return 'none yet';
+  if (metric.observations === 0) return `0 of ${metric.attempts}`;
+  if (metric.observations >= metric.attempts) return null;
+  return `${metric.observations} of ${metric.attempts}`;
+}
+
 /** `14 approaches` / `1 approach`. */
 export function countLabel(count: number, singular: string, plural = `${singular}s`): string {
   return `${count} ${count === 1 ? singular : plural}`;

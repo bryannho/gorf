@@ -81,7 +81,7 @@ const styles = StyleSheet.create({
     ...typography.label,
     color: colors.textSecondary,
     textTransform: 'uppercase',
-    width: 74,
+    width: 82,
   },
   track: {
     flex: 1,
@@ -91,9 +91,9 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   fill: { height: '100%', borderRadius: 2 },
-  value: { ...typography.figure, color: colors.text, width: 44, textAlign: 'right' },
+  value: { ...typography.figure, color: colors.text, width: 48, textAlign: 'right' },
   valueEmpty: { color: colors.borderStrong },
-  count: { ...typography.count, color: colors.textMuted, width: 40, textAlign: 'right' },
+  count: { ...typography.count, color: colors.textMuted, width: 44, textAlign: 'right' },
   // Keeps the value column aligned across rows when some carry a count and some don't.
-  countGap: { width: 40 },
+  countGap: { width: 44 },
 });

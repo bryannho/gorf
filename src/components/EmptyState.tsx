@@ -25,7 +25,7 @@ export function EmptyState({ title, message, actionLabel, onAction }: EmptyState
 
 const styles = StyleSheet.create({
   wrap: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xxl },
-  title: { ...typography.subheading, color: colors.text, textAlign: 'center' },
+  title: { ...typography.serifTitleSm, color: colors.text, textAlign: 'center' },
   message: {
     ...typography.body,
     color: colors.textSecondary,

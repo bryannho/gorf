@@ -92,7 +92,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1, justifyContent: 'center', gap: spacing.xxl },
   header: { gap: spacing.xs },
   // One of the two pieces of chrome that keep green (ui-primer §11.1).
-  wordmark: { ...typography.wordmark, fontSize: 56, lineHeight: 58, color: colors.good, textTransform: 'uppercase' },
+  wordmark: { ...typography.wordmarkSerif, fontSize: 60, lineHeight: 66, color: colors.good },
   tagline: { ...typography.bodyLg, color: colors.textSecondary },
   form: { gap: spacing.lg },
   link: { ...typography.bodyStrong, color: colors.good },

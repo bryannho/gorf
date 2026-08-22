@@ -63,11 +63,19 @@ const CENTRE_LABEL = matrixHeat.centreLabel;
 const COUNT_FILL = matrixHeat.count;
 
 /**
- * How far off-centre the mean finish has to sit before it counts as a lean. A tenth
- * of a cell is noise, and both the ✛ marker and the sentence under the grid read
- * from this one constant so they can never disagree.
+ * How far off-centre the mean finish has to sit before it counts as a lean.
+ *
+ * **Half a cell**, which is exactly the point at which the ✛ marker leaves the centre
+ * cell. That is not a coincidence — it is the whole rule. Below it the marker would
+ * be drawn *on top of the centre cell's percentage*, which is the one figure on this
+ * chart you are meant to read off, and it would be marking a tendency too small to
+ * name anyway: at 0.11 of a cell the sentence claimed "short and left" from a mean
+ * that had not left the green.
+ *
+ * Both the marker and the sentence under the grid read from this one constant, so
+ * they can never disagree about whether there is a lean to report.
  */
-const CENTROID_LEAN = 0.1;
+const CENTROID_LEAN = 0.5;
 
 const VIEW_WIDTH = 340;
 const GAP = 3;
