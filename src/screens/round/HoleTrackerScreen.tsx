@@ -18,7 +18,14 @@ import { useClubBag } from '../../hooks/useClubBag';
 import { useNetwork } from '../../hooks/useNetwork';
 import { describeError } from '../../lib/errors';
 import type { RoundStackParamList } from '../../navigation/types';
-import { formatToPar, holePutts, holeScore, roundTotals } from '../../round/scoring';
+import {
+  convertibleNine,
+  formatToPar,
+  holePutts,
+  holeScore,
+  roundTotals,
+  unplayedHoleNumbers,
+} from '../../round/scoring';
 import {
   createShot,
   defaultGirOpportunity,
@@ -26,7 +33,7 @@ import {
   type ShotInput,
 } from '../../round/shotDefaults';
 import { colors, hitSize, radii, sizes, spacing, typography } from '../../theme';
-import { CLUBS, type Club, type Shot, type ShotPurpose } from '../../types/domain';
+import { CLUBS, type Club, type Nine, type Shot, type ShotPurpose } from '../../types/domain';
 
 type Props = NativeStackScreenProps<RoundStackParamList, 'HoleTracker'>;
 
@@ -156,36 +163,76 @@ export function HoleTrackerScreen({ navigation }: Props) {
     });
   }, [dispatch, hole]);
 
+  const runFinish = useCallback(
+    (convertToNine?: Nine) => {
+      setFinishing(true);
+      setFinishError(null);
+      finish({ convertToNine })
+        .then((roundId) => {
+          if (!roundId) {
+            // §5.4 — nothing is lost; the holes stay local and retryable.
+            setFinishError(
+              'Some holes could not be saved yet. Your round is safe on this phone — reconnect and tap Finish again.',
+            );
+            setFinishing(false);
+            return;
+          }
+          commitFeedback();
+          navigation.replace('RoundSummary', { roundId });
+        })
+        .catch((e: unknown) => {
+          setFinishError(describeError(e));
+          setFinishing(false);
+        });
+    },
+    [finish, navigation],
+  );
+
+  /**
+   * Finishing with holes still blank asks what the round *was* (phase 10 §2.1).
+   * Walking off after nine is normal golf, and the answer changes what every
+   * subsequent screen says about this round — so it is the golfer's call, made
+   * once, here, while they still remember.
+   *
+   * The 9-hole option only appears when the played holes genuinely are a nine.
+   * Thirteen holes gets the skip option alone, because there is no honest way to
+   * label it otherwise.
+   */
   const onFinish = useCallback(() => {
-    Alert.alert('Finish round?', 'Your scores are saved and the round is closed out.', [
-      { text: 'Keep playing', style: 'cancel' },
-      {
-        text: 'Finish',
-        style: 'default',
-        onPress: () => {
-          setFinishing(true);
-          setFinishError(null);
-          finish()
-            .then((roundId) => {
-              if (!roundId) {
-                // §5.4 — nothing is lost; the holes stay local and retryable.
-                setFinishError(
-                  'Some holes could not be saved yet. Your round is safe on this phone — reconnect and tap Finish again.',
-                );
-                setFinishing(false);
-                return;
-              }
-              commitFeedback();
-              navigation.replace('RoundSummary', { roundId });
-            })
-            .catch((e: unknown) => {
-              setFinishError(describeError(e));
-              setFinishing(false);
-            });
-        },
-      },
-    ]);
-  }, [finish, navigation]);
+    if (!round) return;
+
+    const unplayed = unplayedHoleNumbers(round);
+    if (unplayed.length === 0) {
+      Alert.alert('Finish round?', 'Your scores are saved and the round is closed out.', [
+        { text: 'Keep playing', style: 'cancel' },
+        { text: 'Finish', style: 'default', onPress: () => runFinish() },
+      ]);
+      return;
+    }
+
+    const nine = convertibleNine(round);
+    const skipLabel = `Finish · skip ${unplayed.length} hole${unplayed.length === 1 ? '' : 's'}`;
+
+    Alert.alert(
+      'Finish round?',
+      nine
+        ? `You have ${unplayed.length} hole${unplayed.length === 1 ? '' : 's'} left. Save this as a 9-hole round, or close it out with the rest skipped.`
+        : `You have ${unplayed.length} hole${unplayed.length === 1 ? '' : 's'} left. They will be marked as skipped.`,
+      [
+        { text: 'Keep playing', style: 'cancel' },
+        ...(nine
+          ? [
+              {
+                text: `Finish as a ${nine === 'FRONT' ? 'front' : 'back'} 9`,
+                style: 'default' as const,
+                onPress: () => runFinish(nine),
+              },
+            ]
+          : []),
+        { text: skipLabel, style: 'default' as const, onPress: () => runFinish() },
+      ],
+    );
+  }, [round, runFinish]);
 
   /** Back to the tabs without clearing local state — the Overview card resumes it (§5.4). */
   const exitToTabs = useCallback(() => {

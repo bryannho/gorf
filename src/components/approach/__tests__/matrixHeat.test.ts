@@ -34,7 +34,7 @@ describe('matrix cell states', () => {
     const c = cell('SHORT_RIGHT', 0, 0);
     expect(cellStatus(c)).toBe('NO_DATA');
     expect(cellSampleLabel(c)).toBe('no data');
-    expect(cellAccessibilityLabel(c)).toContain('no approach data yet');
+    expect(cellAccessibilityLabel(c)).toContain('no data yet');
     expect(heatLevel(c)).toBe(0);
   });
 

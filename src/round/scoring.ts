@@ -1,4 +1,4 @@
-import type { Shot } from '../types/domain';
+import type { Nine, Shot } from '../types/domain';
 import type { ActiveRound, LocalHole } from './types';
 
 /**
@@ -108,4 +108,49 @@ export function formatToPar(toPar: number | null): string {
 /** Penalty strokes across a hole, shown separately from the shot count. */
 export function holePenalties(shots: Shot[]): number {
   return shots.reduce((sum, s) => sum + s.penaltyStrokes, 0);
+}
+
+// --- a round cut short (phase 10 §2) -----------------------------------------
+
+/** A hole the golfer actually recorded something on. */
+function isPlayed(hole: LocalHole): boolean {
+  return hole.shots.length > 0 || hole.quickScore !== null;
+}
+
+/**
+ * Holes with nothing on them at all. These are the ones Finish offers to skip, and
+ * the only ones a 9-hole conversion is ever allowed to drop.
+ */
+export function unplayedHoleNumbers(round: ActiveRound): number[] {
+  return Object.values(round.holes)
+    .filter((hole) => !isPlayed(hole))
+    .map((hole) => hole.holeNumber)
+    .sort((a, b) => a - b);
+}
+
+/**
+ * The nine an 18-hole round could honestly be closed as, or null.
+ *
+ * Only when everything it played sits inside one nine. Thirteen holes is not a
+ * nine, and calling it one would either throw away four holes of shots or print a
+ * lie on the scorecard — so those rounds get the skip option alone.
+ *
+ * Takes the hole numbers rather than a round so the tracker (local state) and Round
+ * Detail (server state) decide this the same way, from the same function.
+ */
+export function nineFromPlayedHoles(holeCount: number, played: number[]): Nine | null {
+  if (holeCount !== 18) return null;
+  if (played.length === 0 || played.length === 18) return null;
+
+  if (played.every((n) => n >= 1 && n <= 9)) return 'FRONT';
+  if (played.every((n) => n >= 10 && n <= 18)) return 'BACK';
+  return null;
+}
+
+/** `nineFromPlayedHoles` for the round in progress. */
+export function convertibleNine(round: ActiveRound): Nine | null {
+  return nineFromPlayedHoles(
+    round.meta.holeCount,
+    Object.values(round.holes).filter(isPlayed).map((h) => h.holeNumber),
+  );
 }

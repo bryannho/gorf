@@ -108,8 +108,10 @@ export function ApproachScreen() {
 
   const stats = approach.data;
   const attempts = stats?.attempts ?? matrix.data?.attempts ?? 0;
+  // Holes, because a green can now be reached without an approach shot to its name.
+  const holes = stats?.holes ?? 0;
 
-  if (attempts === 0) {
+  if (attempts === 0 && holes === 0) {
     return (
       <View style={styles.root}>
         <FilterBar />
@@ -141,7 +143,7 @@ export function ApproachScreen() {
 
           <EyebrowRule
             title="Miss pattern"
-            count={`${countText(attempts, 'shot')} · tap a zone`}
+            count={`${countText(matrix.data?.attempts ?? 0, 'hole')} · tap a zone`}
           />
           {matrix.data && matrix.data.attempts > 0 ? (
             <>
@@ -150,7 +152,13 @@ export function ApproachScreen() {
                 onSelectCell={openCell}
                 selectedCell={selectedCell}
               />
-              <MissReading matrix={matrix.data} girPct={stats?.headline.girPct} />
+              <MissReading matrix={matrix.data} />
+              <Text style={styles.note}>
+                One hole, one place. The shot that had the last chance to reach the green
+                in regulation decides where the hole sits — so the nine zones and
+                &ldquo;no chance&rdquo; add up to every hole you tracked, and the centre
+                is your GIR %.
+              </Text>
             </>
           ) : (
             <EmptyState
@@ -161,10 +169,16 @@ export function ApproachScreen() {
 
           {stats ? (
             <>
-              <EyebrowRule title="Quality" count={countText(attempts, APPROACH, APPROACHES)} />
+              {/* Two bases in one grid: GIR counts holes, proximity and the error
+                  rates count approaches. The eyebrow names both rather than picking
+                  one and being wrong. */}
+              <EyebrowRule
+                title="Quality"
+                count={`${countText(stats.holes, 'hole')} · ${countText(attempts, APPROACH, APPROACHES)}`}
+              />
               <Quality stats={stats} vs={vs} />
 
-              <EyebrowRule title="Miss tendency" count="these overlap" />
+              <EyebrowRule title="Miss tendency" count="holes · these overlap" />
               <MetricBar
                 label="Short"
                 metric={stats.directionality.shortPct}
@@ -198,8 +212,8 @@ export function ApproachScreen() {
                 color={colors.neutral}
               />
               <Text style={styles.note}>
-                A short-left approach counts as both short and left, so these do not sum to
-                100%.
+                The grid, collapsed. A short-left hole counts as both short and left, so
+                these do not sum to 100% — and the greens you hit are in none of them.
               </Text>
 
               <EyebrowRule title="Decision vs. execution" count="every shot, once" />
@@ -226,7 +240,13 @@ export function ApproachScreen() {
               </Text>
             }
           />
-          <Text style={styles.caption}>GIR % per club · tap a row for the rest</Text>
+          {/* The one per-shot table on the tab: which club finds greens, not which
+              hole ended where. Its denominator is approaches, so it does not
+              reconcile with the grid above and is labelled to say so. */}
+          <Text style={styles.caption}>
+            Greens hit per club, over {stats?.regulationAttempts ?? 0} approaches played in
+            regulation · tap a row for the rest
+          </Text>
         </View>
       </Screen>
     </View>
@@ -269,21 +289,14 @@ function Quality({ stats, vs }: { stats: StatsApproach; vs: HeadlineCompare }) {
 }
 
 /**
- * The sentence that reads the matrix: where the average approach finishes, how many
- * found the green, and what the busiest miss cell is.
+ * The sentence that reads the matrix: where the average hole finishes, how many
+ * greens you reached, and what the busiest miss is.
  *
- * Worth stating in prose because the centre cell and GIR % *will* disagree and always
- * should — the cell counts every approach that finished on the putting surface, while
- * GIR scores it in regulation (plan §10.1). Naming both here is what stops that
- * looking like a bug.
+ * The centre cell and GIR % are the same number now (phase 10 §3.5), so this no
+ * longer has to explain a divergence — it reports the grid, and the "no chance"
+ * share is what stops the nine zones from looking like the whole round.
  */
-function MissReading({
-  matrix,
-  girPct,
-}: {
-  matrix: ApproachMatrixData;
-  girPct: Metric | undefined;
-}) {
+function MissReading({ matrix }: { matrix: ApproachMatrixData }) {
   const finish = describeCentroid(matrix);
   const green = matrix.cells.find((cell) => cell.cell === 'GIR');
   const misses = matrix.cells
@@ -299,11 +312,13 @@ function MissReading({
 
   return (
     <Text style={styles.reading}>
-      <Text style={styles.readingStrong}>Your average approach finishes {finish}.</Text>
+      <Text style={styles.readingStrong}>Your average hole finishes {finish}.</Text>
       {green && green.share.denominator > 0
-        ? ` ${green.attempts} of ${green.share.denominator} found the green`
+        ? ` You reached ${green.attempts} of ${green.share.denominator} greens in regulation`
         : ''}
-      {hasValue(girPct) ? `, ${metricText(girPct)} of them in regulation` : ''}
+      {matrix.noChance && matrix.noChance.attempts > 0
+        ? `, and had no shot at ${matrix.noChance.attempts} of them`
+        : ''}
       {worst
         ? `. ${APPROACH_RESULT_LABELS[worst.cell]} alone is ${metricText(worst.share)}.`
         : '.'}

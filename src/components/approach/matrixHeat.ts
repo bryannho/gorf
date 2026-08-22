@@ -7,16 +7,17 @@
  * 1. **Three cell states, not two.** A cell whose share metric has `denominator = 0`
  *    has *no data* — nothing has been measured, so it shows `—`. A cell with
  *    `attempts = 0` out of a real denominator is a *measured* zero: none of your 50
- *    approaches finished long-left, which is information. It reads `0%` but is
- *    recessed and inert so it can never be mistaken for a busy cell (CLAUDE.md
- *    principle 3, §13).
+ *    holes ended up long-left, which is information. It reads `0%` but is recessed
+ *    and inert so it can never be mistaken for a busy cell (CLAUDE.md principle 3,
+ *    §13).
  * 2. **The heat scale is anchored, not relative.** Shading a cell by its share of the
  *    *largest* cell makes every dataset look like it has a strong pattern — with three
- *    approaches, one miss would glow. Instead the ramp is pinned to a fixed share of
- *    all approaches (`HEAT_FULL_SHARE`), so a flat miss distribution renders flat and
- *    a real bias renders hot, at 30 approaches or 3,000. Below
- *    heat is anchored to a fixed share, never to the largest cell, so a flat
- *    distribution renders flat.
+ *    holes, one miss would glow. Instead the ramp is pinned to a fixed share of all
+ *    holes (`HEAT_FULL_SHARE`), so a flat miss distribution renders flat and a real
+ *    bias renders hot, at 30 holes or 3,000.
+ *
+ * Cells count **holes** since phase 10 §3.5 — each hole lands in one cell or in the
+ * "no chance" bucket beside the grid — but nothing about the scaling changed with it.
  */
 
 import { APPROACH_RESULT_LABELS } from '../../types/domain';
@@ -33,8 +34,8 @@ export const MATRIX_ROWS: readonly (readonly ApproachResult[])[] = [
 
 
 /**
- * The share of *all* approaches at which a miss cell is fully saturated. One direction
- * holding a fifth of every approach is a pronounced tendency; the §9 example
+ * The share of *all* holes at which a miss cell is fully saturated. One direction
+ * holding a fifth of every hole is a pronounced tendency; the §9 example
  * (short-right at 16%) lands just below full heat.
  */
 export const HEAT_FULL_SHARE = 0.2;
@@ -59,12 +60,12 @@ export function cellStatus(cell: MatrixCell): CellStatus {
 
 /** 0 (no shading) … 3 (fully saturated). Never shades a cell that has nothing in it. */
 /**
- * Shading follows a cell's share of all approaches, full stop.
+ * Shading follows a cell's share of all holes, full stop.
  *
- * It used to be gated on a 20-approach minimum, which meant a single round — never
- * more than 18 approaches — could never show a pattern at all, on the one screen
- * where the matrix is most worth reading. The scale is absolute rather than relative
- * to the largest cell, so a thin sample renders pale instead of misleadingly hot.
+ * It used to be gated on a 20-shot minimum, which meant a single round — never more
+ * than 18 holes — could never show a pattern at all, on the one screen where the
+ * matrix is most worth reading. The scale is absolute rather than relative to the
+ * largest cell, so a thin sample renders pale instead of misleadingly hot.
  */
 export function heatLevel(cell: MatrixCell): HeatLevel {
   if (cellStatus(cell) !== 'MEASURED') return 0;
@@ -88,7 +89,7 @@ export const HEAT_LEGEND: { level: HeatLevel; label: string }[] = [
   { level: 3, label: `${asPercentInt(LEVEL_3_SHARE)}%+` },
 ];
 
-/** The count line under a cell: `8 of 50`, `0 of 50`, or `no shots`. */
+/** The count line under a cell: `8 of 50`, `0 of 50`, or `no data`. */
 export function cellSampleLabel(cell: MatrixCell): string {
   switch (cellStatus(cell)) {
     case 'NO_DATA':
@@ -106,17 +107,18 @@ export function cellSampleLabel(cell: MatrixCell): string {
  */
 export function cellAccessibilityLabel(cell: MatrixCell): string {
   const name = APPROACH_RESULT_LABELS[cell.cell];
-  // Deliberately not "greens in regulation": the centre cell counts every approach
-  // that finished on the green, including ones that took too many strokes to be a GIR.
-  const qualifier = cell.cell === 'GIR' ? 'approaches finishing on the green' : 'approaches finishing there';
+  // The centre cell now *is* greens in regulation — same holes, same number as the
+  // GIR % tile above the grid (phase 10 §3.5).
+  const qualifier =
+    cell.cell === 'GIR' ? 'greens reached in regulation' : 'holes finishing there';
 
   switch (cellStatus(cell)) {
     case 'NO_DATA':
-      return `${name}: no approach data yet`;
+      return `${name}: no data yet`;
     case 'NONE':
-      return `${name}: none of ${cell.share.denominator} approaches`;
+      return `${name}: none of ${cell.share.denominator} holes`;
     default:
-      return `${name}: ${formatShare(cell.share)} of approaches, ${cell.attempts} of ${
+      return `${name}: ${formatShare(cell.share)} of holes, ${cell.attempts} of ${
         cell.share.denominator
       } ${qualifier}`;
   }

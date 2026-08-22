@@ -40,6 +40,7 @@ import type {
   DriveQuality,
   PuttBucket,
   ShortGameType,
+  ShotPurpose,
 } from '../types/domain';
 
 // --- wire shapes -------------------------------------------------------------
@@ -162,6 +163,9 @@ type DrivingRow = {
 
 type ApproachRow = {
   attempts: number;
+  /** Absent on a project one migration behind; both degrade to 0, never to a lie. */
+  regulation_attempts?: number;
+  holes?: number;
   headline: {
     gir_pct: MetricRow;
     gir_when_possible_pct: MetricRow;
@@ -175,6 +179,7 @@ type ApproachRow = {
     long_pct: MetricRow;
     left_pct: MetricRow;
     right_pct: MetricRow;
+    no_chance_pct?: MetricRow;
   };
   error_breakdown: { classification: ErrorClassification; metric: MetricRow }[];
 };
@@ -213,7 +218,9 @@ type ScoringRow = {
   }[];
 };
 
-type MatrixRow = { attempts: number; cells: MatrixCellRow[] };
+type NoChanceRow = { attempts: number; metric: MetricRow };
+/** `no_chance` is absent on a project one migration behind; it degrades to 0. */
+type MatrixRow = { attempts: number; cells: MatrixCellRow[]; no_chance?: NoChanceRow };
 
 type CountedShareRow<K extends string, V extends string> = {
   count: number;
@@ -242,6 +249,8 @@ type RoundStatsRow = {
   };
   approach: {
     attempts: number;
+    regulation_attempts?: number;
+    holes?: number;
     gir_pct: MetricRow;
     gir_when_playable_pct: MetricRow;
     /** Identical shape to approach_matrix(), so `toMatrixCell` reads both. */
@@ -273,6 +282,7 @@ type CellShotRow = {
   hole_number: number;
   par: number;
   shot_number: number;
+  purpose?: ShotPurpose;
   club: Club | null;
   approach_result: ApproachResult;
   proximity_feet: number | null;
@@ -434,6 +444,18 @@ function toMatrixCell(row: MatrixCellRow): MatrixCell {
   };
 }
 
+/** One mapper for both `approach_matrix()` and the matrix inside `round_stats()`. */
+function toMatrix(row: MatrixRow): ApproachMatrix {
+  return {
+    attempts: Number(row.attempts),
+    cells: row.cells.map(toMatrixCell),
+    noChance: {
+      attempts: Number(row.no_chance?.attempts ?? 0),
+      share: toMetric(row.no_chance?.metric),
+    },
+  };
+}
+
 function toCellShot(row: CellShotRow): MatrixCellShot {
   return {
     shotId: row.shot_id,
@@ -445,6 +467,9 @@ function toCellShot(row: CellShotRow): MatrixCellShot {
     par: row.par,
     shotNumber: row.shot_number,
     club: row.club,
+    // Defaulted, not required: a project one migration behind sends no purpose, and
+    // every shot the old RPC returned was an approach.
+    purpose: row.purpose ?? 'ATTACK_GREEN',
     approachResult: row.approach_result,
     proximityFeet: row.proximity_feet,
     girOpportunity: row.gir_opportunity,
@@ -557,6 +582,8 @@ export async function fetchStatsApproach(filters: StatsFilters = {}): Promise<St
 
   return {
     attempts: row.attempts,
+    regulationAttempts: Number(row.regulation_attempts ?? 0),
+    holes: Number(row.holes ?? 0),
     headline: {
       girPct: toMetric(row.headline.gir_pct),
       girWhenPossiblePct: toMetric(row.headline.gir_when_possible_pct),
@@ -573,6 +600,7 @@ export async function fetchStatsApproach(filters: StatsFilters = {}): Promise<St
       longPct: toMetric(row.directionality.long_pct),
       leftPct: toMetric(row.directionality.left_pct),
       rightPct: toMetric(row.directionality.right_pct),
+      noChancePct: toMetric(row.directionality.no_chance_pct),
     },
     errorBreakdown: row.error_breakdown.map((e) => ({
       classification: e.classification,
@@ -676,12 +704,11 @@ export async function fetchRoundStats(roundId: string): Promise<RoundStats> {
     },
     approach: {
       attempts: Number(row.approach.attempts),
+      regulationAttempts: Number(row.approach.regulation_attempts ?? 0),
+      holes: Number(row.approach.holes ?? 0),
       girPct: toMetric(row.approach.gir_pct),
       girWhenPlayablePct: toMetric(row.approach.gir_when_playable_pct),
-      matrix: {
-        attempts: Number(row.approach.matrix.attempts),
-        cells: row.approach.matrix.cells.map(toMatrixCell),
-      },
+      matrix: toMatrix(row.approach.matrix),
     },
     shortGame: {
       attempts: Number(row.short_game.attempts),
@@ -719,7 +746,7 @@ export async function fetchApproachMatrix(filters: StatsFilters = {}): Promise<A
   const { data, error } = await supabase.rpc('approach_matrix', rpcArgs(filters));
   if (error) throw error;
   const row = narrow<MatrixRow>(data, 'approach_matrix');
-  return { attempts: row.attempts, cells: row.cells.map(toMatrixCell) };
+  return toMatrix(row);
 }
 
 /** Approach performance per club (§20), busiest club first. */

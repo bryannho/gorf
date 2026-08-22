@@ -73,6 +73,12 @@ export function inferDriveOutcome(
  *
  * Decision A (§3.3 A): a par-3 tee shot is `ATTACK_GREEN`, never `TEE` — a shot's
  * purpose is its job, and counting wedge "drives" would poison every driving metric.
+ *
+ * A bad or disaster drive suggests `RECOVERY` (phase 10 §4): those are the tee shots
+ * `inferDriveOutcome` already refuses to call playable, and a ball that isn't playable
+ * isn't being aimed at the green. The cost is the OB re-tee — a disaster is often out
+ * of bounds, and the spec's own §13 example re-tees — which now takes one tap on the
+ * switcher to get back to TEE. Recovery is the commoner of the two outcomes.
  */
 export function defaultPurposeForNextShot(par: number, shots: Shot[]): ShotPurpose {
   const last = shots[shots.length - 1];
@@ -80,7 +86,9 @@ export function defaultPurposeForNextShot(par: number, shots: Shot[]): ShotPurpo
 
   switch (last.purpose) {
     case 'TEE':
-      return 'ATTACK_GREEN';
+      return last.driveQuality === 'BAD' || last.driveQuality === 'DISASTER'
+        ? 'RECOVERY'
+        : 'ATTACK_GREEN';
     case 'RECOVERY':
       return 'ATTACK_GREEN';
     case 'SHORT_GAME':

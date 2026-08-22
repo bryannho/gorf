@@ -192,10 +192,10 @@ export function RoundStatsScreen({ navigation, route }: Props) {
 
         <EyebrowRule
           title="Approach"
-          count={countText(approach.attempts, APPROACH, 'approaches')}
+          count={`${countText(approach.holes, 'hole')} · ${countText(approach.attempts, APPROACH, 'approaches')}`}
         />
-        {approach.attempts === 0 ? (
-          <Text style={styles.note}>No approach shots tracked in this round.</Text>
+        {approach.holes === 0 ? (
+          <Text style={styles.note}>No shots tracked in this round.</Text>
         ) : (
           <>
             <StatGrid columns={2}>
@@ -219,10 +219,10 @@ export function RoundStatsScreen({ navigation, route }: Props) {
               <ApproachMatrixGrid matrix={approach.matrix} compact />
             </View>
             <Text style={styles.note}>
-              The centre cell counts every approach that finished on the green; GIR % above
-              scores it in regulation, so the two differ on purpose (§10.1). No average-finish
-              marker on one round — {approach.attempts} approaches is an afternoon, not a
-              tendency.
+              One hole, one place: the shot that had the last chance to reach the green in
+              regulation decides where it sits, so the centre cell is the GIR % above. No
+              average-finish marker on one round — {approach.holes} holes is an afternoon,
+              not a tendency.
             </Text>
           </>
         )}

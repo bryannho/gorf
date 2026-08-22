@@ -34,6 +34,9 @@ const NO_METRIC: Metric = {
   attempts: 0,
 };
 
+/** Older payloads have no tenth bucket; render the grid without it rather than 0%. */
+const NO_CHANCE_FALLBACK = { attempts: 0, share: NO_METRIC };
+
 /** The RPC always returns nine cells; this only guards a truncated payload. */
 function fallbackCell(cell: ApproachResult): MatrixCell {
   return { cell, attempts: 0, share: NO_METRIC, avgProximity: NO_METRIC };
@@ -80,14 +83,15 @@ const CELL_W = (VIEW_WIDTH - GAP * 2) / 3;
  * Drawn in SVG so the cells can be tinted and outlined without four nested Views
  * per cell.
  *
- * Two things this deliberately does **not** do:
+ * Every cell is a **hole**, not a shot (phase 10 §3.5). Each hole that carries shots
+ * lands in exactly one cell — decided by the last non-putt shot played while a green
+ * in regulation was still possible — or in the **no chance** bucket under the grid,
+ * for holes where nothing was ever aimed at the green in time. The nine shares plus
+ * that one sum to 100%, and the centre cell is GIR % to the number.
  *
- * - The centre cell stays **plain**. An earlier draft drew a green with a flagstick
- *   behind the percentage; it fought the number, which is the one figure here you
- *   actually want to read off.
- * - The centre cell will read **higher than GIR %** and always should: it counts
- *   every approach that finished on the putting surface, while `is_gir` scores it
- *   (plan §10.1). The matrix describes dispersion; GIR % grades it.
+ * One thing this deliberately does **not** do: the centre cell stays **plain**. An
+ * earlier draft drew a green with a flagstick behind the percentage; it fought the
+ * number, which is the one figure here you actually want to read off.
  */
 export function ApproachMatrixGrid({
   matrix,
@@ -218,8 +222,16 @@ export function ApproachMatrixGrid({
       ) : null}
       </View>
 
+      {/*
+        The tenth bucket. It sits outside the grid because it is not a place on the
+        green — it is the holes that never got a shot at one — but it shares the
+        grid's denominator, which is what makes the nine cells plus this one read as
+        a whole round rather than a selection from it.
+      */}
+      <NoChanceRow noChance={matrix.noChance ?? NO_CHANCE_FALLBACK} total={matrix.attempts} />
+
       <View style={styles.legend} accessible accessibilityLabel={legendAccessibilityLabel()}>
-        <Text style={styles.legendTitle}>Share of approaches</Text>
+        <Text style={styles.legendTitle}>Share of holes</Text>
         {HEAT_LEGEND.map((entry) => (
           <View key={entry.level} style={styles.legendItem}>
             <View style={[styles.swatch, { backgroundColor: HEAT_FILL[entry.level] }]} />
@@ -227,6 +239,39 @@ export function ApproachMatrixGrid({
           </View>
         ))}
       </View>
+    </View>
+  );
+}
+
+/**
+ * Holes where nothing was ever aimed at the green while a green in regulation was
+ * still possible: a drive out of bounds, a punch-out, a lay-up.
+ *
+ * A line, not a bar and not a tenth cell. There is nowhere on a 3×3 grid of *places
+ * the ball finished* for "the ball was never hit at the green", and a bar would give
+ * the one figure that is not a direction more weight than the nine that are. The
+ * share carries the emphasis, with its count beside it the way every cell has one.
+ */
+function NoChanceRow({
+  noChance,
+  total,
+}: {
+  noChance: { attempts: number; share: Metric };
+  total: number;
+}) {
+  if (total <= 0) return null;
+
+  return (
+    <View
+      style={styles.noChance}
+      accessible
+      accessibilityLabel={`No chance at the green: ${formatShare(noChance.share)}, ${
+        noChance.attempts
+      } of ${total} holes. Nothing was aimed at the green while a green in regulation was still possible.`}
+    >
+      <Text style={styles.noChanceLabel}>NO CHANCE</Text>
+      <Text style={styles.noChanceValue}>{formatShare(noChance.share)}</Text>
+      <Text style={styles.noChanceCount}>{`${noChance.attempts} of ${total}`}</Text>
     </View>
   );
 }
@@ -407,11 +452,22 @@ function HitCell({
 
 function legendAccessibilityLabel(): string {
   const steps = HEAT_LEGEND.map((entry) => entry.label).join(', ');
-  return `Shading legend, share of approaches: ${steps}. Darker means more of your approaches finish there.`;
+  return `Shading legend, share of holes: ${steps}. Darker means more of your holes end up there.`;
 }
 
 const styles = StyleSheet.create({
   wrap: { gap: spacing.sm },
+  noChance: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
+  noChanceLabel: {
+    ...typography.label,
+    color: colors.textMuted,
+    textTransform: 'uppercase',
+    flex: 1,
+  },
+  // The chart tier's figure weight, in ink: this is a real share of the same holes
+  // the cells count, not an aside.
+  noChanceValue: { ...typography.figure, color: colors.text },
+  noChanceCount: { ...typography.count, color: colors.textMuted },
   // The hit layer covers the grid only — it must not reach the legend below it.
   gridWrap: { position: 'relative', width: '100%' },
   hitLayer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },

@@ -13,6 +13,7 @@ import type {
   DriveQuality,
   PuttBucket,
   ShortGameType,
+  ShotPurpose,
 } from './domain';
 
 // --- the metric object (§7.3) -----------------------------------------------
@@ -186,8 +187,15 @@ export type StatsOverview = {
     goodDrivePer18: Rate18;
   };
   approach: {
+    /**
+     * Holes, not approaches (phase 10 §3): greens reached in par-2 strokes over the
+     * holes that carry shots. A driven green counts here and cannot appear in the
+     * matrix, so the two are allowed to disagree.
+     */
     girPct: Metric;
+    /** Same numerator, over the holes whose tee shot recorded a chance at the green. */
     girWhenPossiblePct: Metric;
+    /** Over every approach played, in regulation or not. */
     avgProximity: Metric;
     decisionErrorPct: Metric;
     executionErrorPct: Metric;
@@ -231,9 +239,22 @@ export type StatsDriving = {
 
 // --- stats_approach (§20) ----------------------------------------------------
 
+/**
+ * Three populations live here, and mixing them up is the whole risk (phase 10 §3):
+ *
+ *   `holes`               — the GIR pair, the 3×3 grid, and the miss-tendency strip.
+ *   `regulationAttempts`  — the per-club table, which is a per-shot question.
+ *   `attempts`            — every approach: proximity, and the error rates with it.
+ */
 export type StatsApproach = {
+  /** Every approach played. */
   attempts: number;
+  /** Approaches played with a stroke still in hand — the club table's denominator. */
+  regulationAttempts: number;
+  /** Holes carrying shots — the denominator for GIR *and* for the matrix. */
+  holes: number;
   headline: {
+    /** Holes with the green reached in par-2 strokes, over `holes`. */
     girPct: Metric;
     girWhenPossiblePct: Metric;
     avgProximity: Metric;
@@ -246,11 +267,18 @@ export type StatsApproach = {
     decisionErrorPct: Metric;
     executionErrorPct: Metric;
   };
+  /**
+   * The grid collapsed, so these count the same holes it does. The four directions
+   * overlap (a short-left hole is both short and left); `noChancePct` does not
+   * overlap with any of them, and the four plus it do not sum to 100 either — the
+   * greens you hit are in neither.
+   */
   directionality: {
     shortPct: Metric;
     longPct: Metric;
     leftPct: Metric;
     rightPct: Metric;
+    noChancePct: Metric;
   };
   errorBreakdown: { classification: ErrorClassification; metric: Metric }[];
 };
@@ -333,12 +361,18 @@ export type RoundStats = {
     direction: CountedShare<'direction', DriveDirection>[];
   };
   approach: {
+    /** Every approach played. */
     attempts: number;
+    /** Approaches played with a stroke still in hand — what the matrix counts. */
+    regulationAttempts: number;
+    /** Holes carrying shots — the GIR denominator. */
+    holes: number;
+    /** Holes with the green reached in par-2 strokes, over `holes` (phase 10 §3). */
     girPct: Metric;
     /**
-     * GIR across the approaches you had a fair chance at: the par 3s, plus the holes
+     * GIR across the holes you had a fair chance at: the par 3s, plus the holes
      * whose drive left you playable. Cousin of `girWhenPossiblePct`, but keyed off
-     * the drive rather than the approach's own `gir_opportunity` flag.
+     * the drive rather than the recorded `gir_opportunity` flag.
      */
     girWhenPlayablePct: Metric;
     matrix: ApproachMatrix;
@@ -367,9 +401,17 @@ export type RoundStats = {
 // --- approach_matrix / approach_by_club / matrix_cell_shots (§9) -------------
 
 export type ApproachMatrix = {
+  /** Holes carrying shots. The same denominator as GIR % (phase 10 §3.5). */
   attempts: number;
   /** Always nine cells, in enum order, so an untouched cell renders as 0 of n. */
   cells: MatrixCell[];
+  /**
+   * Holes where nothing was ever aimed at the green while a green in regulation was
+   * still possible — a drive out of bounds, a punch-out, a lay-up. The tenth bucket:
+   * nine cells plus this one account for every hole exactly once, so the shares sum
+   * to 100% and the centre cell is GIR % exactly.
+   */
+  noChance: { attempts: number; share: Metric };
 };
 
 export type ApproachByClub = {
@@ -377,6 +419,14 @@ export type ApproachByClub = {
   clubs: ApproachClubBreakdown[];
 };
 
+/**
+ * The shot that put a hole in its cell (phase 10 §3.5). Usually an approach; in the
+ * centre cell it can be the drive that found the green or the pitch that reached it
+ * in regulation, which is what `purpose` is here to say.
+ *
+ * `approachResult` carries the *hole's* cell, so a driven green reads as the green
+ * it was rather than as a tee shot with no result.
+ */
 export type MatrixCellShot = {
   shotId: string;
   roundId: string;
@@ -386,6 +436,7 @@ export type MatrixCellShot = {
   holeNumber: number;
   par: number;
   shotNumber: number;
+  purpose: ShotPurpose;
   club: Club | null;
   approachResult: ApproachResult;
   proximityFeet: number | null;

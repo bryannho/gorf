@@ -493,6 +493,8 @@ export type Database = {
       v_hole_outcomes: {
         Row: {
           course_id: string | null
+          gir_opportunity: boolean | null
+          green_strokes: number | null
           has_penalty: boolean | null
           hole_count: number | null
           hole_number: number | null
@@ -500,12 +502,17 @@ export type Database = {
           is_bogey: boolean | null
           is_double_plus: boolean | null
           is_eagle_or_better: boolean | null
+          is_gir: boolean | null
           is_par: boolean | null
           one_putt: boolean | null
           par: number | null
           penalties: number | null
           played_at: string | null
           putts: number | null
+          regulation_cell: Database["public"]["Enums"]["approach_result"] | null
+          regulation_club: Database["public"]["Enums"]["club"] | null
+          regulation_proximity_feet: number | null
+          regulation_shot_id: string | null
           round_hole_id: string | null
           round_id: string | null
           score: number | null
@@ -572,6 +579,7 @@ export type Database = {
           played_at: string | null
           putt_holes: number | null
           putts_to_18: number | null
+          regulation_holes: number | null
           round_id: string | null
           score_to_18: number | null
           starting_nine: Database["public"]["Enums"]["nine"] | null
@@ -625,6 +633,7 @@ export type Database = {
           hole_count: number | null
           hole_number: number | null
           is_gir: boolean | null
+          is_regulation_approach: boolean | null
           made: boolean | null
           miss_left: boolean | null
           miss_long: boolean | null
@@ -644,6 +653,7 @@ export type Database = {
           shot_id: string | null
           shot_number: number | null
           status: Database["public"]["Enums"]["round_status"] | null
+          strokes_used: number | null
           tee_set_id: string | null
           tee_set_name: string | null
           tracking_mode: Database["public"]["Enums"]["hole_tracking"] | null
@@ -793,6 +803,15 @@ export type Database = {
         }
         Returns: string[]
       }
+      set_round_hole_count: {
+        Args: {
+          p_hole_count: number
+          p_round_id: string
+          p_starting_nine?: Database["public"]["Enums"]["nine"]
+        }
+        Returns: undefined
+      }
+      skip_unplayed_holes: { Args: { p_round_id: string }; Returns: number }
       start_round: {
         Args: {
           p_course_id: string
@@ -1111,3 +1130,4 @@ export const Constants = {
     },
   },
 } as const
+

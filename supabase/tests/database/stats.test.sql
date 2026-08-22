@@ -83,6 +83,15 @@ insert into public.rounds (id, user_id, course_id, tee_set_id, played_at, status
    'c0000000-0000-4000-8000-000000000001','7ee00000-0000-4000-8000-000000000001',
    '2026-06-15T15:00:00Z','COMPLETED',18,null,'Fixture Links','Blue');
 
+-- Tee-set holes. Only `set_round_hole_count` reads these — every round below
+-- snapshots its own holes directly — but a 9 → 18 conversion restores from here.
+insert into public.tee_set_holes (tee_set_id, hole_number, par)
+select '7ee00000-0000-4000-8000-000000000001'::uuid, v.hole, v.par
+from (values
+  (1,4),(2,4),(3,3),(4,5),(5,4),(6,4),(7,4),(8,3),(9,5),
+  (10,4),(11,4),(12,3),(13,5),(14,4),(15,4),(16,4),(17,3),(18,5)
+) v(hole, par);
+
 -- Holes. Par 72: 4,4,3,5,4,4,4,3,5 | 4,4,3,5,4,4,4,3,5
 insert into public.round_holes (round_id, hole_number, par, tracking_mode)
 select r.rid, v.hole, v.par, v.mode::public.hole_tracking
@@ -219,7 +228,7 @@ select pg_temp.load_shots('4d000000-0000-4000-8000-000000000001', array[
  ['13','4','PUTT'        ,'PUTTER'  ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'' ,'' ,''      ,'UNDER_3'  ,'t' ],
 
  ['14','1','TEE'         ,'DRIVER'  ,'LEFT'  ,'NEUTRAL' ,'f','t','f','0',''           ,''  ,'' ,'' ,''      ,''         ,''  ],
- ['14','2','ATTACK_GREEN','IRON_8'  ,''      ,''        ,'' ,'' ,'f','0','RIGHT'      ,'33','f','t',''      ,''         ,''  ],
+ ['14','2','ATTACK_GREEN','IRON_4'  ,''      ,''        ,'' ,'' ,'f','0','RIGHT'      ,'33','f','t',''      ,''         ,''  ],
  ['14','3','SHORT_GAME'  ,'WEDGE_54',''      ,''        ,'' ,'' ,'' ,'0',''           ,'5' ,'f','f','CHIP'  ,''         ,''  ],
  ['14','4','PUTT'        ,'PUTTER'  ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'' ,'' ,''      ,'FT_3_5'   ,'t' ],
 
@@ -311,7 +320,19 @@ select pg_temp.load_shots('4d000000-0000-4000-8000-000000000003', array[
  ['5','1','TEE'         ,'DRIVER','RIGHT' ,'DISASTER','f','f','f','1',''      ,''  ,'' ,'' ,''    ,'',''],
  ['5','2','ATTACK_GREEN','IRON_6',''      ,''    ,'' ,'' ,'f','0','GIR'       ,'25','f','f',''    ,'',''],
  ['5','3','PUTT'        ,'PUTTER',''      ,''    ,'' ,'' ,'' ,'0',''          ,''  ,'' ,'' ,''    ,'FT_21_30','f'],
- ['5','4','PUTT'        ,'PUTTER',''      ,''    ,'' ,'' ,'' ,'0',''          ,''  ,'' ,'' ,''    ,'UNDER_3','t']
+ ['5','4','PUTT'        ,'PUTTER',''      ,''    ,'' ,'' ,'' ,'0',''          ,''  ,'' ,'' ,''    ,'UNDER_3','t'],
+ -- Holes 6-7 are the two phase-10 §3 cases, and neither has an approach that can
+ -- speak for it — which is exactly the point.
+ --   hole 6, par 4: the green is DRIVEN. One stroke, regulation is 2, and there is
+ --   no ATTACK_GREEN row anywhere on the hole                                    ✓
+ ['6','1','TEE'         ,'DRIVER','CENTER','GOOD','t','t','t','0',''          ,''  ,'' ,'' ,''    ,'',''],
+ ['6','2','PUTT'        ,'PUTTER',''      ,''    ,'' ,'' ,'' ,'0',''          ,''  ,'' ,'' ,''    ,'UNDER_3','t'],
+ --   hole 7, par 4: the approach is recorded SHORT and the golfer putts from the
+ --   fringe. The putt must NOT be read as "the ball was on the green"            ✗
+ ['7','1','TEE'         ,'DRIVER','CENTER','GOOD','t','t','t','0',''          ,''  ,'' ,'' ,''    ,'',''],
+ ['7','2','ATTACK_GREEN','IRON_9',''      ,''    ,'' ,'' ,'t','0','SHORT'     ,'15','f','f',''    ,'',''],
+ ['7','3','PUTT'        ,'PUTTER',''      ,''    ,'' ,'' ,'' ,'0',''          ,''  ,'' ,'' ,''    ,'FT_11_20','f'],
+ ['7','4','PUTT'        ,'PUTTER',''      ,''    ,'' ,'' ,'' ,'0',''          ,''  ,'' ,'' ,''    ,'UNDER_3','t']
 ]);
 
 -- Golfer B — deliberately the opposite of golfer A on every axis.
@@ -519,9 +540,17 @@ select is(pg_temp.pick('driving_r1','{by_club}','club','IRON_7') -> 'fairway_pct
 
 select is(pg_temp.g('approach_r1', '{attempts}'), to_jsonb(15), '15 approaches in round 1');
 
-select pg_temp.mis( 'approach_r1', '{headline,gir_pct}', 5, 15, 'GIR % = 5/15');
-select pg_temp.mis( 'approach_r1', '{headline,gir_when_possible_pct}', 5, 11,
-                    'GIR When Possible % = 5/11 — denominator is approaches with gir_opportunity');
+-- GIR is a hole fact now (phase 10 §3): 8 of the 16 holes carrying shots reached
+-- the green in par-2 strokes. Three of those eight have no approach to their name —
+-- hole 12 is putted from the tee, holes 9 and 13 are reached with a short-game shot
+-- as the third on a par 5 — which is why this is 8/16 and the matrix below is 5/12.
+select pg_temp.mis( 'approach_r1', '{headline,gir_pct}', 8, 16, 'GIR % = 8/16 holes');
+select pg_temp.mis( 'approach_r1', '{headline,gir_when_possible_pct}', 8, 11,
+                    'GIR When Possible % = 8/11 — denominator is holes whose tee shot had gir_opportunity');
+select is(pg_temp.g('approach_r1', '{holes}'), to_jsonb(16::numeric),
+          'the GIR denominator is the 16 holes that carry shots');
+select is(pg_temp.g('approach_r1', '{regulation_attempts}'), to_jsonb(12::numeric),
+          '12 of the 15 approaches were played with a stroke still in hand');
 select pg_temp.mis4('approach_r1', '{headline,avg_proximity}', 436, 13, 13, 15,
                     'Avg proximity = 436 ft over 13 observations from 15 attempts');
 select pg_temp.mis4('approach_r1', '{headline,decision_error_pct}', 4, 25, 25, 25,
@@ -540,10 +569,14 @@ select is(pg_temp.g('approach_r1', '{headline,avg_proximity,observations}'), to_
           '… against only 13 observations (two approaches had no proximity recorded)');
 
 -- Directionality (§10 "Short / Long / Left / Right %")
-select pg_temp.mis('approach_r1', '{directionality,short_pct}', 5, 15, 'Short % = 5/15');
-select pg_temp.mis('approach_r1', '{directionality,long_pct}',  3, 15, 'Long % = 3/15');
-select pg_temp.mis('approach_r1', '{directionality,left_pct}',  3, 15, 'Left % = 3/15');
-select pg_temp.mis('approach_r1', '{directionality,right_pct}', 4, 15, 'Right % = 4/15');
+-- Dispersion collapses the grid, so it counts the same holes the grid does
+-- (phase 10 §3.5) and the strip beside it can never disagree.
+select pg_temp.mis('approach_r1', '{directionality,short_pct}', 3, 16, 'Short % = 3/16 holes');
+select pg_temp.mis('approach_r1', '{directionality,long_pct}',  1, 16, 'Long % = 1/16');
+select pg_temp.mis('approach_r1', '{directionality,left_pct}',  0, 16, 'Left % = 0/16');
+select pg_temp.mis('approach_r1', '{directionality,right_pct}', 3, 16, 'Right % = 3/16');
+select pg_temp.mis('approach_r1', '{directionality,no_chance_pct}', 3, 16,
+                   'No chance % = 3/16 — holes 5, 6 and 11 never had a shot at the green');
 
 -- Decision vs execution 2×2 (§10 of the spec, §20 of the plan)
 select is(pg_temp.pick('approach_r1','{error_breakdown}','classification','NO_ERROR')  -> 'metric',
@@ -559,33 +592,57 @@ select is(pg_temp.pick('approach_r1','{error_breakdown}','classification','BOTH'
 -- approach_matrix — all nine cells (§9)
 -- ============================================================================
 
-select is(pg_temp.g('matrix_r1', '{attempts}'), to_jsonb(15), 'matrix covers 15 approaches');
+-- Holes, not approach shots (phase 10 §3.5). Every hole carrying shots lands in
+-- exactly one of ten buckets — the nine cells or "no chance" — so the shares sum
+-- to 100% and the centre cell IS GIR %.
+select is(pg_temp.g('matrix_r1', '{attempts}'), to_jsonb(16), 'matrix covers all 16 holes with shots');
 select is(jsonb_array_length(pg_temp.g('matrix_r1', '{cells}')), 9,
           'all nine matrix cells are present even when unused');
 
-select is(pg_temp.pick('matrix_r1','{cells}','cell','LONG_LEFT')   -> 'metric', public.stat_metric(1, 15), 'matrix LONG_LEFT = 1/15');
-select is(pg_temp.pick('matrix_r1','{cells}','cell','LONG')        -> 'metric', public.stat_metric(1, 15), 'matrix LONG = 1/15');
-select is(pg_temp.pick('matrix_r1','{cells}','cell','LONG_RIGHT')  -> 'metric', public.stat_metric(1, 15), 'matrix LONG_RIGHT = 1/15');
-select is(pg_temp.pick('matrix_r1','{cells}','cell','LEFT')        -> 'metric', public.stat_metric(1, 15), 'matrix LEFT = 1/15');
-select is(pg_temp.pick('matrix_r1','{cells}','cell','GIR')         -> 'metric', public.stat_metric(5, 15), 'matrix GIR = 5/15');
-select is(pg_temp.pick('matrix_r1','{cells}','cell','RIGHT')       -> 'metric', public.stat_metric(1, 15), 'matrix RIGHT = 1/15');
-select is(pg_temp.pick('matrix_r1','{cells}','cell','SHORT_LEFT')  -> 'metric', public.stat_metric(1, 15), 'matrix SHORT_LEFT = 1/15');
-select is(pg_temp.pick('matrix_r1','{cells}','cell','SHORT')       -> 'metric', public.stat_metric(2, 15), 'matrix SHORT = 2/15');
-select is(pg_temp.pick('matrix_r1','{cells}','cell','SHORT_RIGHT') -> 'metric', public.stat_metric(2, 15), 'matrix SHORT_RIGHT = 2/15');
+select is(pg_temp.pick('matrix_r1','{cells}','cell','LONG_LEFT')   -> 'metric', public.stat_metric(0, 16), 'matrix LONG_LEFT = 0/16 (hole 6 never had a shot at the green)');
+select is(pg_temp.pick('matrix_r1','{cells}','cell','LONG')        -> 'metric', public.stat_metric(1, 16), 'matrix LONG = 1/16');
+select is(pg_temp.pick('matrix_r1','{cells}','cell','LONG_RIGHT')  -> 'metric', public.stat_metric(0, 16), 'matrix LONG_RIGHT = 0/16 (hole 9''s bunker shot reached the green in three)');
+select is(pg_temp.pick('matrix_r1','{cells}','cell','LEFT')        -> 'metric', public.stat_metric(0, 16), 'matrix LEFT = 0/16 (hole 11 never had a shot at the green)');
+select is(pg_temp.pick('matrix_r1','{cells}','cell','GIR')         -> 'metric', public.stat_metric(8, 16), 'matrix GIR = 8/16');
+select is(pg_temp.pick('matrix_r1','{cells}','cell','RIGHT')       -> 'metric', public.stat_metric(1, 16), 'matrix RIGHT = 1/16');
+select is(pg_temp.pick('matrix_r1','{cells}','cell','SHORT_LEFT')  -> 'metric', public.stat_metric(0, 16), 'matrix SHORT_LEFT = 0/16 (hole 13''s flop reached the green in three)');
+select is(pg_temp.pick('matrix_r1','{cells}','cell','SHORT')       -> 'metric', public.stat_metric(1, 16), 'matrix SHORT = 1/16 (hole 5 never had a shot at the green)');
+select is(pg_temp.pick('matrix_r1','{cells}','cell','SHORT_RIGHT') -> 'metric', public.stat_metric(2, 16), 'matrix SHORT_RIGHT = 2/16');
+select is(pg_temp.g('matrix_r1', '{no_chance,metric}'), public.stat_metric(3, 16),
+          'and "no chance" holds the 3 holes that never had a shot at the green');
 
+-- The whole point of the rebuild: the grid adds up, and its centre is GIR %.
+select is(
+  (select sum((c -> 'attempts')::numeric)
+   from jsonb_array_elements(pg_temp.g('matrix_r1', '{cells}')) c)
+  + (pg_temp.g('matrix_r1', '{no_chance,attempts}'))::numeric,
+  16::numeric,
+  'the nine cells plus "no chance" account for every hole exactly once');
+select is(
+  pg_temp.pick('matrix_r1','{cells}','cell','GIR') -> 'metric',
+  pg_temp.g('approach_r1', '{headline,gir_pct}'),
+  'and the centre cell is GIR %, to the same numerator and denominator');
+
+-- The determining shot's proximity: on hole 13 that is how close the *flop*
+-- finished, not how far the second shot missed by. Two of the eight greens were
+-- reached by a shot that carries no distance (a tee shot, a bunker shot).
 select is(pg_temp.pick('matrix_r1','{cells}','cell','GIR') -> 'avg_proximity',
-          public.stat_metric(126, 5, 5, 5), 'GIR cell average proximity = 126 ft / 5');
+          public.stat_metric(129, 6, 6, 8), 'GIR cell average proximity = 129 ft over 6 of 8');
 
 -- ============================================================================
 -- approach_by_club (§20)
 -- ============================================================================
 
-select is(pg_temp.pick('byclub_r1','{clubs}','club','IRON_8') -> 'attempts', to_jsonb(3),
-          '8-iron hit 3 approaches');
+-- Same population as the matrix (phase 10 §3.3), so a club's GIR % and the centre
+-- cell answer the same question.
+select is(pg_temp.pick('byclub_r1','{clubs}','club','IRON_8') -> 'attempts', to_jsonb(2),
+          '8-iron hit 2 regulation approaches');
 select is(pg_temp.pick('byclub_r1','{clubs}','club','IRON_8') -> 'gir_pct',
-          public.stat_metric(1, 3), '8-iron GIR % = 1/3');
+          public.stat_metric(1, 2), '8-iron GIR % = 1/2');
 select is(pg_temp.pick('byclub_r1','{clubs}','club','IRON_8') -> 'gir_when_possible_pct',
-          public.stat_metric(1, 1), '8-iron GIR When Possible % = 1/1 (two of the three had no opportunity)');
+          public.stat_metric(1, 1), '8-iron GIR When Possible % = 1/1 (one of the two had no opportunity)');
+select is(pg_temp.pick('byclub_r1','{clubs}','club','WEDGE_54'), null,
+          'the 54° never attacked a green in regulation, so it is not in the table at all');
 select is(pg_temp.pick('byclub_r1','{clubs}','club','IRON_6') -> 'avg_proximity',
           public.stat_metric(28, 1, 1, 2),
           '6-iron proximity averages one observation out of two attempts');
@@ -596,13 +653,13 @@ select is(pg_temp.pick('byclub_r1','{clubs}','club','WOOD_3') -> 'avg_proximity'
 -- ZERO DENOMINATOR — the whole point of §7.3 / CLAUDE.md principle 3.
 -- ============================================================================
 
-select is(pg_temp.pick('byclub_r1','{clubs}','club','WEDGE_54') -> 'gir_when_possible_pct' -> 'value',
+select is(pg_temp.pick('byclub_r1','{clubs}','club','IRON_4') -> 'gir_when_possible_pct' -> 'value',
           'null'::jsonb,
           'a club with no GIR opportunities returns value = null …');
-select isnt(pg_temp.pick('byclub_r1','{clubs}','club','WEDGE_54') -> 'gir_when_possible_pct' -> 'value',
+select isnt(pg_temp.pick('byclub_r1','{clubs}','club','IRON_4') -> 'gir_when_possible_pct' -> 'value',
             to_jsonb(0::numeric),
             '… and specifically NOT 0 (missing data is never zero)');
-select is(pg_temp.pick('byclub_r1','{clubs}','club','WEDGE_54') -> 'gir_when_possible_pct' -> 'denominator',
+select is(pg_temp.pick('byclub_r1','{clubs}','club','IRON_4') -> 'gir_when_possible_pct' -> 'denominator',
           to_jsonb(0::numeric), 'that metric still reports its zero denominator');
 
 select is(pg_temp.pick('scoring_r1','{make_pct_by_bucket}','bucket','OVER_30') -> 'make_pct' -> 'value',
@@ -712,7 +769,7 @@ select is(pg_temp.g('scoring_r1', '{tracked_holes}'), to_jsonb(16),
 select pg_temp.p18('overview_r1', '{driving,fairway_per_18}',     8, 16, 'Fairways per 18 = 8 over 16 tracked holes');
 select pg_temp.p18('overview_r1', '{driving,playable_per_18}',   12, 16, 'Playable drives per 18 = 12 over 16');
 select pg_temp.p18('overview_r1', '{driving,good_drive_per_18}',  7, 16, 'Good drives per 18 = 7 over 16');
-select pg_temp.p18('overview_r1', '{approach,gir_per_18}',        5, 16, 'GIR per 18 = 5 over 16');
+select pg_temp.p18('overview_r1', '{approach,gir_per_18}',        8, 16, 'GIR per 18 = 8 over 16');
 
 -- The arithmetic itself, spelled out once so the helper can't hide a scaling bug.
 select is(pg_temp.g('overview_r1', '{driving,fairway_per_18,value}'), to_jsonb(9.000000::numeric),
@@ -815,28 +872,37 @@ select is(pg_temp.pick('rstats_r1','{driving,direction}','direction','LEFT')   -
 select is(pg_temp.pick('rstats_r1','{driving,direction}','direction','RIGHT')  -> 'count', to_jsonb(3::numeric), 'RIGHT drives = 3');
 
 -- Approach.
-select is(pg_temp.g('rstats_r1', '{approach,gir_pct}'), public.stat_metric(5, 15),
-          'round_stats GIR = 5/15, the same 5/15 the Approach tab reports');
+select is(pg_temp.g('rstats_r1', '{approach,gir_pct}'), public.stat_metric(8, 16),
+          'round_stats GIR = 8/16, the same 8/16 the Approach tab reports');
+select is(pg_temp.g('rstats_r1', '{approach,attempts}'), to_jsonb(15::numeric),
+          'while its approach count still counts every approach played');
+select is(pg_temp.g('rstats_r1', '{approach,regulation_attempts}'), to_jsonb(12::numeric),
+          'and its matrix runs on the 12 regulation ones');
 
--- GIR when playable: every approach you had a fair chance at. Round 1 has 10
--- approaches after a playable drive plus the 2 par 3s that have no tee shot at all
--- (holes 3 and 8) — hole 12 has a TEE shot recorded on a par 3, so it is judged by
--- that drive like any other hole.
+-- GIR when playable: every hole you had a fair chance at. Round 1 has 11 holes
+-- whose drive was playable plus the 2 par 3s that have no tee shot at all (holes 3
+-- and 8) — hole 12 has a TEE shot recorded on a par 3, so it is judged by that
+-- drive like any other hole. Holes 5, 6 and 11 drop out.
 select is(pg_temp.g('rstats_r1', '{approach,gir_when_playable_pct}'),
-          public.stat_metric(5, 12, 12, 15),
-          'GIR when playable = 5/12, out of 15 approaches attempted');
+          public.stat_metric(8, 13, 13, 16),
+          'GIR when playable = 8/13, out of the 16 holes that carry shots');
 select isnt(pg_temp.g('rstats_r1', '{approach,gir_when_playable_pct}'),
             pg_temp.g('rstats_r1', '{approach,gir_pct}'),
             'and it is genuinely a different question from plain GIR %');
 select is(pg_temp.g('rstats_r1', '{approach,gir_when_playable_pct,denominator}'),
-          to_jsonb(12::numeric),
+          to_jsonb(13::numeric),
           'par 3s are chances, so they are inside the denominator, not dropped');
 
 -- The nine cells, same order and same shares as approach_matrix().
 select is(pg_temp.pick('rstats_r1','{approach,matrix,cells}','cell','GIR') -> 'metric',
-          public.stat_metric(5, 15), 'matrix GIR cell = 5/15');
+          public.stat_metric(8, 16), 'matrix GIR cell = 8/16');
 select is(pg_temp.pick('rstats_r1','{approach,matrix,cells}','cell','SHORT_RIGHT') -> 'metric',
-          public.stat_metric(2, 15), 'matrix short-right = 2/15');
+          public.stat_metric(2, 16), 'matrix short-right = 2/16');
+select is(pg_temp.g('rstats_r1', '{approach,matrix,no_chance,metric}'), public.stat_metric(3, 16),
+          'and the round view carries the same "no chance" bucket as the tab');
+select is(pg_temp.pick('rstats_r1','{approach,matrix,cells}','cell','GIR') -> 'metric',
+          pg_temp.g('rstats_r1', '{approach,gir_pct}'),
+          'one round, same identity: the centre cell is this round''s GIR %');
 -- The cell payload must stay key-for-key identical to approach_matrix(), because
 -- one client mapper reads both. This is the assertion that would have caught it.
 select set_eq(
@@ -850,7 +916,7 @@ select set_eq(
 select is(pg_temp.pick('rstats_r1','{approach,matrix,cells}','cell','LONG') -> 'avg_proximity' -> 'value',
           'null'::jsonb, 'a cell whose only shot had no proximity averages to null, not 0 ft');
 select is(pg_temp.pick('rstats_r1','{approach,matrix,cells}','cell','GIR') -> 'avg_proximity',
-          public.stat_metric(126, 5, 5, 5), 'GIR proximity = 126 ft over its 5 shots');
+          public.stat_metric(129, 6, 6, 8), 'GIR proximity = 129 ft over 6 of its 8 holes');
 
 -- Short game.
 select is(pg_temp.g('rstats_r1', '{short_game,attempts}'), to_jsonb(10::numeric), '10 short-game shots');
@@ -881,24 +947,24 @@ select is(pg_temp.g('rstats_r1', '{putting,short_putts,miss_pct}'), public.stat_
 select is(pg_temp.g('rstats_r3', '{putting,short_putts,missed}'), to_jsonb(0::numeric),
           'a round with no short misses reports 0 — an observed zero, not a missing one');
 select is(pg_temp.g('rstats_r3', '{putting,short_putts,miss_pct,value}'), to_jsonb(0.000000::numeric),
-          'and its miss rate is a real 0%, because both putts were observed');
+          'and its miss rate is a real 0%, because every one of them was observed');
 select is(pg_temp.g('rstats_r1', '{penalties,strokes}'), to_jsonb(2::numeric), 'round_stats penalty strokes = 2');
 select is(pg_temp.g('rstats_r1', '{penalties,holes}'),   to_jsonb(2::numeric), 'over 2 holes');
 
 -- Round 3 — the two-chip hole, and an IN_PROGRESS round answering at all.
-select is(pg_temp.g('rstats_r3', '{round,holes_scored}'), to_jsonb(5::numeric),
+select is(pg_temp.g('rstats_r3', '{round,holes_scored}'), to_jsonb(7::numeric),
           'round_stats works on an IN_PROGRESS round the aggregate RPCs exclude');
 select is(pg_temp.g('rstats_r3', '{short_game,multi_shot_holes,count}'), to_jsonb(1::numeric),
           'the chip-chip hole counts once as a hole, not twice as shots');
-select is(pg_temp.g('rstats_r3', '{short_game,multi_shot_holes,metric}'), public.stat_metric(1, 5),
-          'and it is a share of the 5 holes that carry shots');
+select is(pg_temp.g('rstats_r3', '{short_game,multi_shot_holes,metric}'), public.stat_metric(1, 7),
+          'and it is a share of the 7 holes that carry shots');
 select is(pg_temp.g('rstats_r3', '{short_game,attempts}'), to_jsonb(2::numeric),
           'both chips still count as two short-game shots');
 select is(pg_temp.g('rstats_r3', '{short_game,up_down_pct}'), public.stat_metric(0, 1),
           'chip-chip-putt is an opportunity but not an up & down');
 select is(pg_temp.g('rstats_r3', '{approach,gir_when_playable_pct}'),
-          public.stat_metric(2, 4, 4, 6),
-          'R3: 2 of the 4 chances converted; the two unplayable drives stay out');
+          public.stat_metric(3, 5, 5, 7),
+          'R3: 3 of the 5 chances converted; the two unplayable drives stay out');
 
 -- RLS: round_stats is SECURITY INVOKER and pins auth.uid(), so another golfer's
 -- round is not readable even when its id is known.
@@ -955,11 +1021,17 @@ select is(
   true,
   'but a par 5 reached with the third stroke is exactly regulation');
 
--- The matrix is dispersion, not scoring: its centre stays a superset of GIR.
-select cmp_ok(
-  (pg_temp.g('rstats_r3', '{approach,gir_pct,numerator}'))::numeric, '<=',
+-- The grid counts holes, so the driven green has a cell of its own to sit in:
+-- R3 reaches three greens in regulation, two by an approach and hole 6 off the
+-- tee, and all three are in the centre (phase 10 §3.5).
+select is(
   ((pg_temp.pick('rstats_r3','{approach,matrix,cells}','cell','GIR')) -> 'attempts')::numeric,
-  'the matrix GIR cell counts every approach that finished on the green, so it is never below is_gir');
+  3::numeric,
+  'all three of R3''s greens in regulation are in the centre cell, driven one included');
+select is(
+  pg_temp.pick('rstats_r3','{approach,matrix,cells}','cell','GIR') -> 'metric',
+  pg_temp.g('rstats_r3', '{approach,gir_pct}'),
+  'and the centre cell is R3''s GIR % exactly');
 
 -- ============================================================================
 -- v_hole_outcomes / v_shots_enriched — the derivations under the RPCs (§7.1)
@@ -1022,8 +1094,8 @@ select pg_temp.mis4('overview_all', '{driving,fairway_pct}', 15, 21, 21, 21,
                     'Fairway % across both rounds = (8 + 7) / (14 + 7)');
 select pg_temp.mis4('overview_all', '{driving,playable_pct}', 19, 22, 22, 22,
                     'Playable Drive % across both rounds = (12 + 7) / (15 + 7)');
-select pg_temp.mis( 'overview_all', '{approach,gir_pct}', 14, 24,
-                    'GIR % across both rounds = (5 + 9) / (15 + 9)');
+select pg_temp.mis( 'overview_all', '{approach,gir_pct}', 17, 25,
+                    'GIR % across both rounds = (8 + 9) holes / (16 + 9) holes');
 select pg_temp.mis4('overview_all', '{approach,avg_proximity}', 616, 22, 22, 24,
                     'Avg proximity across both rounds = 616 ft / 22 observations = 28 ft');
 select pg_temp.mis( 'overview_all', '{putting,putts_per_round}', 46, 2,
@@ -1051,20 +1123,23 @@ select is(pg_temp.g('trend_all', '{points,1,score_to_18}'),
 -- matrix_cell_shots — the §9 drill-down
 -- ============================================================================
 
-select is(pg_temp.g('cell_r1', '{metric}'), public.stat_metric(2, 15),
-          'SHORT_RIGHT holds 2 of 15 approaches');
+select is(pg_temp.g('cell_r1', '{metric}'), public.stat_metric(2, 16),
+          'SHORT_RIGHT holds 2 of the 16 holes, the same share the grid shows');
 select is(jsonb_array_length(pg_temp.g('cell_r1', '{shots}')), 2,
           'the drill-down returns both underlying shots');
+-- Per club, over the holes that club had the last shot at the green on — the
+-- three "no chance" holes are out, so the 7-iron punch-out on hole 6 is not judged
+-- for missing a green it was never aimed at.
 select is(pg_temp.pick('cell_r1','{by_club}','club','IRON_7') -> 'metric',
-          public.stat_metric(1, 2), '1 of 2 seven-iron approaches finished short-right');
+          public.stat_metric(1, 3), '1 of 3 holes decided by a 7-iron finished short-right');
 select is(pg_temp.pick('cell_r1','{by_club}','club','IRON_8') -> 'metric',
-          public.stat_metric(1, 3), '1 of 3 eight-iron approaches finished short-right');
+          public.stat_metric(1, 2), '1 of 2 eight-iron regulation approaches finished short-right');
 
 -- ============================================================================
 -- RLS — a second golfer must see none of the first's data (§3.4, §7.2)
 -- ============================================================================
 
-select is(pg_temp.g('visibility_a', '{enriched}'),      to_jsonb(123), 'golfer A sees their own 123 shots');
+select is(pg_temp.g('visibility_a', '{enriched}'),      to_jsonb(129), 'golfer A sees their own 129 shots');
 select is(pg_temp.g('visibility_a', '{hole_outcomes}'), to_jsonb(45),  'golfer A sees their own 45 holes');
 select is(pg_temp.g('visibility_a', '{round_summary}'), to_jsonb(3),   'golfer A sees their own 3 rounds');
 
@@ -1085,6 +1160,234 @@ select is(pg_temp.g('overview_b', '{scoring,avg_score}'), public.stat_metric(7, 
           'golfer B''s average score is their own 7, not golfer A''s 75');
 select is(pg_temp.g('overview_b', '{driving,fairway_pct}'), public.stat_metric(0, 1),
           'golfer B''s fairway % is their own 0/1');
+
+-- ============================================================================
+-- HOLE-BASED GIR (phase 10 §3) — the rule, hole by hole
+-- ============================================================================
+--
+-- Read straight off v_hole_outcomes, which is where the rule lives. Every hole
+-- below was worked out by hand from the scorecard at the top of this file.
+
+select set_eq(
+  $q$ select hole_number::int from public.v_hole_outcomes
+      where round_id = '4d000000-0000-4000-8000-000000000001' and is_gir $q$,
+  array[1, 4, 8, 9, 10, 12, 13, 18],
+  'round 1 reached 8 greens in regulation');
+
+-- The three that no approach can account for, and why each one counts.
+select is(
+  (select is_gir from public.v_hole_outcomes
+   where round_id = '4d000000-0000-4000-8000-000000000001' and hole_number = 12),
+  true,
+  'hole 12: a par 3 played from the tee and then putted — on the green in 1');
+select is(
+  (select green_strokes from public.v_hole_outcomes
+   where round_id = '4d000000-0000-4000-8000-000000000001' and hole_number = 9),
+  3,
+  'hole 9: the bunker shot is the third stroke on a par 5, and it finished on the green');
+select is(
+  (select is_gir from public.v_hole_outcomes
+   where round_id = '4d000000-0000-4000-8000-000000000001' and hole_number = 9),
+  true,
+  '…so a par 5 reached in three is a green in regulation however you got there');
+select is(
+  (select is_gir from public.v_hole_outcomes
+   where round_id = '4d000000-0000-4000-8000-000000000001' and hole_number = 18),
+  true,
+  'hole 18: a par 5 reached in two, the case that already worked and now stays pinned');
+
+-- And the ones that must not count.
+select is(
+  (select is_gir from public.v_hole_outcomes
+   where round_id = '4d000000-0000-4000-8000-000000000001' and hole_number = 2),
+  false,
+  'hole 2: the green was found with the third shot on a par 4');
+select is(
+  (select is_gir from public.v_hole_outcomes
+   where round_id = '4d000000-0000-4000-8000-000000000001' and hole_number = 5),
+  false,
+  'hole 5: the drive cost a penalty, so nothing after it can be in regulation');
+select is(
+  (select green_strokes from public.v_hole_outcomes
+   where round_id = '4d000000-0000-4000-8000-000000000001' and hole_number = 15),
+  null,
+  'hole 15: the chip was holed, so the ball never came to rest on the green');
+select is(
+  (select is_gir from public.v_hole_outcomes
+   where round_id = '4d000000-0000-4000-8000-000000000001' and hole_number = 16),
+  false,
+  'hole 16 is QUICK: a score with no shots can never be a green in regulation');
+
+-- Round 3's two purpose-built cases.
+select is(
+  (select is_gir from public.v_hole_outcomes
+   where round_id = '4d000000-0000-4000-8000-000000000003' and hole_number = 6),
+  true,
+  'R3 hole 6: the green was DRIVEN — one stroke on a par 4, and no approach shot at all');
+select is(
+  (select count(*)::int from public.v_shots_enriched
+   where round_id = '4d000000-0000-4000-8000-000000000003'
+     and hole_number = 6 and purpose = 'ATTACK_GREEN'),
+  0,
+  '…which is exactly why the matrix cannot show it: there is no approach row');
+select is(
+  (select is_gir from public.v_hole_outcomes
+   where round_id = '4d000000-0000-4000-8000-000000000003' and hole_number = 7),
+  false,
+  'R3 hole 7: an approach recorded SHORT is off the green, even though a putt follows it');
+select is(
+  (select green_strokes from public.v_hole_outcomes
+   where round_id = '4d000000-0000-4000-8000-000000000003' and hole_number = 7),
+  null,
+  '…so the fringe putt never reads as "the ball was on the green"');
+
+-- The opportunity flag, at hole level (§3.2).
+select set_eq(
+  $q$ select hole_number::int from public.v_hole_outcomes
+      where round_id = '4d000000-0000-4000-8000-000000000001'
+        and tracking_mode = 'FULL' and shot_count > 0 and not gir_opportunity $q$,
+  array[2, 5, 6, 11, 14],
+  'the five holes whose tee shot said "no chance" are the ones GIR When Possible drops');
+select is(
+  (select gir_opportunity from public.v_hole_outcomes
+   where round_id = '4d000000-0000-4000-8000-000000000001' and hole_number = 8),
+  true,
+  'a par 3 with no tee shot falls back to its approach''s own flag');
+
+-- The identity the whole grid rests on: two independent derivations of the same
+-- fact — `green_strokes <= par - 2`, and "the determining shot finished on the
+-- green" — must never disagree, on any hole in the fixture (phase 10 §3.5).
+select is(
+  (select count(*)::int from public.v_hole_outcomes
+   where is_gir <> coalesce(regulation_cell = 'GIR', false)),
+  0,
+  'is_gir and the centre cell are the same fact, hole for hole');
+
+-- What "no chance" holds, by name.
+select set_eq(
+  $q$ select hole_number::int from public.v_hole_outcomes
+      where round_id = '4d000000-0000-4000-8000-000000000001'
+        and tracking_mode = 'FULL' and shot_count > 0 and regulation_cell is null $q$,
+  array[5, 6, 11],
+  'no chance: the OB re-tee and the two holes that needed a punch-out first');
+select is(
+  (select regulation_cell::text from public.v_hole_outcomes
+   where round_id = '4d000000-0000-4000-8000-000000000001' and hole_number = 9),
+  'GIR',
+  'hole 9 sits in the centre, not in LONG_RIGHT: the bunker shot got there in three');
+select is(
+  (select regulation_proximity_feet from public.v_hole_outcomes
+   where round_id = '4d000000-0000-4000-8000-000000000001' and hole_number = 13),
+  3,
+  '…and hole 13 carries the flop''s 3 ft, not the second shot''s 60 ft');
+
+-- is_regulation_approach: the club table's population, per shot.
+select set_eq(
+  $q$ select hole_number::int from public.v_shots_enriched
+      where round_id = '4d000000-0000-4000-8000-000000000001'
+        and purpose = 'ATTACK_GREEN' and not is_regulation_approach $q$,
+  array[5, 6, 11],
+  'three approaches were played a stroke too late to be regulation attempts');
+
+-- ============================================================================
+-- ROUND LENGTH (phase 10 §2) — MUTATES DATA, so it runs last
+-- ============================================================================
+
+set local request.jwt.claims to
+  '{"sub":"a0000000-0000-4000-8000-000000000001","role":"authenticated"}';
+set local role authenticated;
+
+-- Round 3 carries shots on holes 1-7 only.
+select is(public.skip_unplayed_holes('4d000000-0000-4000-8000-000000000003'), 11,
+          'skip_unplayed_holes marks the 11 holes with neither shots nor a score');
+select is(
+  (select count(*)::int from public.round_holes
+   where round_id = '4d000000-0000-4000-8000-000000000003' and tracking_mode = 'SKIPPED'),
+  11,
+  '…and they read as SKIPPED rather than as an untracked hole');
+select is(public.skip_unplayed_holes('4d000000-0000-4000-8000-000000000003'), 0,
+          'calling it again changes nothing — a played hole is never skipped');
+
+-- A round whose played holes are not a nine cannot claim to be one.
+select throws_ok(
+  $q$ select public.set_round_hole_count(
+        '4d000000-0000-4000-8000-000000000001', 9::smallint, 'BACK') $q$,
+  null,
+  null,
+  'converting a round to a nine it did not play is refused, not silently destructive');
+select is(
+  (select count(*)::int from public.round_holes
+   where round_id = '4d000000-0000-4000-8000-000000000001'),
+  18,
+  'and the refused round still has all 18 of its holes');
+
+-- Round 3 played the front nine, so it converts.
+select lives_ok(
+  $q$ select public.set_round_hole_count(
+        '4d000000-0000-4000-8000-000000000003', 9::smallint, 'FRONT') $q$,
+  'a round cut short after the front nine converts to a 9-hole round');
+select results_eq(
+  $q$ select hole_count::int, starting_nine::text,
+             (select count(*)::int from public.round_holes
+              where round_id = '4d000000-0000-4000-8000-000000000003')
+      from public.rounds where id = '4d000000-0000-4000-8000-000000000003' $q$,
+  $q$ values (9, 'FRONT', 9) $q$,
+  'nine holes, a starting nine, and the unplayed rows are gone');
+
+-- …and back again, re-snapshotted from the tee set.
+select lives_ok(
+  $q$ select public.set_round_hole_count(
+        '4d000000-0000-4000-8000-000000000003', 18::smallint, null) $q$,
+  'and it converts back to 18');
+select results_eq(
+  $q$ select hole_count::int, starting_nine::text,
+             (select count(*)::int from public.round_holes
+              where round_id = '4d000000-0000-4000-8000-000000000003')
+      from public.rounds where id = '4d000000-0000-4000-8000-000000000003' $q$,
+  $q$ values (18, null::text, 18) $q$,
+  'the restored holes come back from the tee set, and the nine is cleared');
+select is(
+  (select count(*)::int from public.v_hole_outcomes
+   where round_id = '4d000000-0000-4000-8000-000000000003' and is_gir),
+  3,
+  'the holes that were actually played survived the round trip intact');
+
+reset role;
+
+-- A genuine 9-hole course, played as its back nine: round holes numbered 10-18
+-- against tee-set holes numbered 1-9. Restoring this to 18 would graft the same
+-- nine on as holes 1-9 and pass a naive count, so the RPC checks the tee set first.
+insert into public.tee_set_holes (tee_set_id, hole_number, par)
+select '7ee00000-0000-4000-8000-000000000002'::uuid, v.hole, 4
+from (values (1),(2),(3),(4),(5),(6),(7),(8),(9)) v(hole);
+
+insert into public.rounds (id, user_id, course_id, tee_set_id, played_at, status,
+                           hole_count, starting_nine, course_name, tee_set_name)
+values ('4d000000-0000-4000-8000-00000000000c','a0000000-0000-4000-8000-000000000001',
+        'c0000000-0000-4000-8000-000000000002','7ee00000-0000-4000-8000-000000000002',
+        '2026-05-01T15:00:00Z','COMPLETED',9,'BACK','Other Course','White');
+
+insert into public.round_holes (round_id, hole_number, par)
+select '4d000000-0000-4000-8000-00000000000c'::uuid, v.hole, 4
+from (values (10),(11),(12),(13),(14),(15),(16),(17),(18)) v(hole);
+
+set local request.jwt.claims to
+  '{"sub":"a0000000-0000-4000-8000-000000000001","role":"authenticated"}';
+set local role authenticated;
+
+select throws_ok(
+  $q$ select public.set_round_hole_count(
+        '4d000000-0000-4000-8000-00000000000c', 18::smallint, null) $q$,
+  null,
+  null,
+  'a nine played on a 9-hole tee set cannot be restored to 18, and says so');
+select is(
+  (select count(*)::int from public.round_holes
+   where round_id = '4d000000-0000-4000-8000-00000000000c'),
+  9,
+  'and the refused round keeps exactly its nine holes');
+
+reset role;
 
 select * from finish();
 rollback;

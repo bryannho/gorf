@@ -332,7 +332,7 @@ v_shots_enriched   -- shots ⋈ round_holes ⋈ rounds: adds user_id, played_at,
 v_hole_outcomes    -- one row per hole: score, to_par, is_birdie/par/bogey/double_plus,
                    -- putts, one_putt, three_putt, penalties,
                    -- tee_quality (for cross-tabs), ud_opportunity, ud_success
-v_round_summary    -- one row per round: total score, to_par, putts, fairways, GIR
+v_round_summary    -- one row per round: total score, to_par, putts, fairways, GIR (holes)
 ```
 
 **Up & Down derivation** (`v_hole_outcomes`): opportunity = the hole has ≥1 `SHORT_GAME` shot; success = the first short-game shot is followed by ≤1 putt and the hole is holed out. Encoded once in SQL, so the app never has to reason about it.
@@ -533,10 +533,12 @@ Reference for Phase 6. All denominators exclude `QUICK`/`SKIPPED` holes except t
 | Good Drive % | `TEE` shots, `drive_quality = 'GOOD'` | `TEE` shots |
 | GIR Opportunity % | `TEE` shots, `gir_opportunity = true` | `TEE` shots |
 | Penalty % (driving) | `TEE` shots, `penalty_strokes > 0` | `TEE` shots |
-| GIR % | `ATTACK_GREEN`, `approach_result = 'GIR'` **and reached in regulation** | `ATTACK_GREEN` shots |
-| GIR When Possible % | `ATTACK_GREEN`, `is_gir` | `ATTACK_GREEN`, `gir_opportunity = true` |
+| GIR % | holes with `is_gir` — the green reached in `par - 2` strokes | `FULL` holes carrying shots |
+| GIR When Possible % | holes with `is_gir` | holes with `gir_opportunity` (the tee shot's flag) |
 | Avg proximity | `SUM(proximity_feet)` | `ATTACK_GREEN` with non-null proximity |
-| Short / Long / Left / Right % | matching `approach_result` group | `ATTACK_GREEN` shots |
+| Matrix cell % | holes with that `regulation_cell` | `FULL` holes carrying shots |
+| No chance % | holes with `regulation_cell IS NULL` | same |
+| Short / Long / Left / Right % | holes whose `regulation_cell` is in that group | same |
 | Decision Error % | `decision_error = true` | shots where the field applies (approach + short game) |
 | Execution Error % | `execution_error = true` | same |
 | Up & Down % | holes with `ud_success` | holes with `ud_opportunity` |
@@ -578,13 +580,13 @@ what the drive cost you on that hole. Here the question is "what did I hit today
 so a re-tee after an OB is its own drive and both appear.
 
 **GIR when playable is a cousin of GIR When Possible, not the same metric.** The §8
-metric uses the approach's `gir_opportunity` flag, a judgement about the resulting
-position. This one keys off the drive instead, and counts every approach you had a
+metric uses the recorded `gir_opportunity` flag, a judgement about the resulting
+position. This one keys off the drive instead, and counts every hole you had a
 fair chance at: the holes whose tee shot left you playable, **plus the par 3s** — a
 par 3 is the most straightforward chance at a green there is, and excluding it for
 want of a drive reads backwards. A hole with a tee shot whose `playable` was never
 recorded stays out, unobserved. (A tee shot recorded on a par 3 is judged by that
-shot like any other hole.)
+shot like any other hole.) Both rates count holes now, not approaches.
 
 **Holes needing 2+ short-game shots counts holes, not shots**, over holes carrying
 shots. It is the companion to Up & Down %: a hole can fail an up-and-down with one
@@ -601,21 +603,60 @@ as false precision here.
 **No per-club breakdown.** One round is too few shots per club for a club rate to
 mean anything; the Approach tab does that across enough rounds to be worth reading.
 
-**Green in regulation** means the ball is on the putting surface in `par - 2`
-**strokes** — not shots. Penalties count, so a drive into a hazard makes the
-approach the third stroke on a par 4 and disqualifies the green. Encoded once, as
-`is_gir` in `v_shots_enriched`:
+**Green in regulation is a property of the hole, not of an approach shot**
+(phase 10 §3). The ball is on the putting surface in `par - 2` **strokes** — not
+shots. Penalties count, so a drive into a hazard makes the approach the third stroke
+on a par 4 and disqualifies the green. Encoded once, as `is_gir` in
+`v_hole_outcomes`:
 
-| Par | Regulation | Example that is *not* a GIR |
-| --- | --- | --- |
-| 3 | on in 1 | second approach finds the green |
-| 4 | on in 2 | drive → recovery → green (3 strokes) |
-| 5 | on in 3 | drive +1 penalty → lay-up → green (4 strokes) |
+| Par | Regulation | Counts | Does not count |
+| --- | --- | --- | --- |
+| 3 | on in 1 | tee shot on the green | second approach finds the green |
+| 4 | on in 2 | drive → green; driver → green | drive → recovery → green (3 strokes) |
+| 5 | on in 3 | drive → 3w → green; drive → lay-up → pitch on | drive +1 penalty → lay-up → green (4 strokes) |
 
-The 3×3 matrix is deliberately **not** subject to this rule: it records where each
-approach finished, so its centre cell means "on the green" and is a superset of
-`is_gir`. The matrix describes dispersion; `is_gir` scores it. Any view showing both
-should expect the centre cell to read higher than GIR %.
+"On the green" is read off the shots already recorded: an `ATTACK_GREEN` shot by its
+own result, anything else by the putt that follows it. That last clause is what
+counts the driven green — a hole where no `ATTACK_GREEN` row exists at all — for
+zero extra taps. An approach recorded as missing the green overrides the inference,
+so a putt from the fringe never steals a green.
+
+**The 3×3 matrix counts holes too, and its centre cell is GIR % exactly.** One rule
+places each hole:
+
+> The **last non-putt shot played within `par - 2` strokes** decides the hole.
+> Finished on the green → the centre cell. An approach that missed → its 3×3 cell.
+> Anything else, or no such shot at all → **no chance**.
+
+That tenth bucket — a drive out of bounds, a punch-out, a lay-up — is what lets the
+denominators match: every hole carrying shots lands in exactly one of ten places, so
+the nine shares plus the no-chance share sum to 100%. `v_hole_outcomes` exposes
+`regulation_cell` (NULL meaning no chance) alongside `is_gir`, and a pgTAP assertion
+pins `is_gir = (regulation_cell = 'GIR')` on every hole in the fixture so the two
+derivations can never drift.
+
+Two consequences, both deliberate:
+
+- A par 5 whose second finished short-left but whose *third* found the green is a
+  green in regulation, so it sits in the centre; that second shot's miss is not in
+  the grid. The grid asks how the hole ended up, not where every approach finished.
+- A cell's proximity is the *deciding* shot's proximity — on that par 5, how close
+  the pitch finished, not how far the second missed by.
+
+**Where the three populations apply.** Getting this wrong is the whole risk on the
+Approach tab:
+
+| Figure | Population |
+| --- | --- |
+| GIR %, GIR When Possible %, 3×3 matrix, its drill-down, Short/Long/Left/Right % | holes carrying shots |
+| Club table (`approach_by_club`) | regulation approaches — `is_regulation_approach` |
+| Avg proximity, Decision / Execution Error % | every approach (errors: + short game, §10) |
+
+The club table stays per-shot because "which club finds greens" is a per-shot
+question; it is labelled with its own denominator and does not reconcile with the
+grid. The error rates stay on every approach: a decision error on your third into a
+par 4 is still a decision error, and §10 fixes that denominator as approach + short
+game.
 
 **9-hole normalization:** per-round metrics (putts/round, score) are shown both raw and 18-hole-normalized, with 9-hole rounds visibly tagged in trends. A 9-hole round is one round for "last 5 rounds" purposes.
 

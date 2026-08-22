@@ -150,6 +150,19 @@ describe('defaultPurposeForNextShot', () => {
     expect(defaultPurposeForNextShot(4, [teeShot()])).toBe('ATTACK_GREEN');
   });
 
+  it('follows a bad or disaster drive with a recovery (phase 10 §4)', () => {
+    for (const driveQuality of ['BAD', 'DISASTER'] as const) {
+      expect(defaultPurposeForNextShot(4, [teeShot({ driveQuality })])).toBe('RECOVERY');
+      expect(defaultPurposeForNextShot(5, [teeShot({ driveQuality })])).toBe('RECOVERY');
+    }
+  });
+
+  it('still follows a good or neutral drive with an approach', () => {
+    for (const driveQuality of ['GOOD', 'NEUTRAL'] as const) {
+      expect(defaultPurposeForNextShot(4, [teeShot({ driveQuality })])).toBe('ATTACK_GREEN');
+    }
+  });
+
   it('follows a recovery with an approach', () => {
     expect(defaultPurposeForNextShot(4, [teeShot(), recoveryShot()])).toBe('ATTACK_GREEN');
   });
