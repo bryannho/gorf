@@ -13,7 +13,13 @@ import { useClubBag } from '../../hooks/useClubBag';
 import { useStatsInvalidation } from '../../hooks/useStatsInvalidation';
 import { describeError } from '../../lib/errors';
 import type { RoundsStackParamList } from '../../navigation/types';
-import { createShot, defaultGirOpportunity, type ShotInput } from '../../round/shotDefaults';
+import {
+  createShot,
+  defaultGirOpportunity,
+  defaultPurposeForNextShot,
+  type ShotInput,
+} from '../../round/shotDefaults';
+import { insertShotAfter, removeShot, replaceShot } from '../../round/shotList';
 import { describeShot, shotClubLabel } from '../../round/shotDescription';
 import { colors, spacing, typography } from '../../theme';
 import { CLUBS, type Shot, type ShotPurpose } from '../../types/domain';
@@ -24,11 +30,16 @@ type Props = NativeStackScreenProps<RoundsStackParamList, 'ShotEdit'>;
  * Post-round correction, through the exact panels used during the round (§6.3 —
  * "one implementation, two entry points").
  *
+ * Two modes on one screen (phase 10 §1.2): editing the shot named by `shotId`, or
+ * adding a forgotten one behind `insertAfter`. The difference is only which shots
+ * come *before* the one being entered, which is exactly what the defaults key off.
+ *
  * Saving replaces the hole's whole shot list via `sync_round_hole`, so the score
  * trigger recomputes `score`/`putts`; the client never writes them (§3.3 F).
  */
 export function ShotEditScreen({ navigation, route }: Props) {
-  const { roundId, holeNumber, shotId } = route.params;
+  const { roundId, holeNumber, shotId, insertAfter } = route.params;
+  const adding = shotId === undefined;
   const { clubs } = useClubBag();
 
   const [hole, setHole] = useState<RoundDetailHole | null>(null);
@@ -50,6 +61,15 @@ export function ShotEditScreen({ navigation, route }: Props) {
         if (cancelled || !detail) return;
         const found = detail.holes.find((h) => h.holeNumber === holeNumber) ?? null;
         setHole(found);
+
+        if (adding) {
+          // The suggestion is made from the shots that will precede this one, so
+          // inserting after a bad drive offers RECOVERY just as the tracker would.
+          const before = shotsBefore(found?.shots ?? [], insertAfter ?? null);
+          setPurpose(defaultPurposeForNextShot(found?.par ?? 4, before));
+          return;
+        }
+
         const target = found?.shots.find((s) => s.id === shotId) ?? null;
         setShot(target);
         setPurpose(target?.purpose ?? null);
@@ -59,20 +79,22 @@ export function ShotEditScreen({ navigation, route }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [roundId, holeNumber, shotId]);
+  }, [roundId, holeNumber, shotId, adding, insertAfter]);
 
-  /** What a re-classified approach would inherit — computed from the shots before it. */
+  /** What an approach here would inherit — computed from the shots before it. */
   const inheritedGirOpportunity = useMemo(() => {
-    if (!hole || !shot) return true;
+    if (!hole) return true;
+    if (adding) return defaultGirOpportunity(shotsBefore(hole.shots, insertAfter ?? null));
+    if (!shot) return true;
     const index = hole.shots.findIndex((s) => s.id === shot.id);
     return defaultGirOpportunity(index < 0 ? hole.shots : hole.shots.slice(0, index));
-  }, [hole, shot]);
+  }, [hole, shot, adding, insertAfter]);
 
   function onCommit(input: ShotInput) {
-    if (!shot) return;
-    // Keep the id so the sync stays idempotent and the row is updated, not churned.
-    const next = createShot(input, { id: shot.id });
-    setShot({ ...next, shotNumber: shot.shotNumber });
+    // Keep the id when editing so the sync stays idempotent and the row is updated,
+    // not churned. A new shot gets a fresh client-generated one.
+    const next = createShot(input, shot ? { id: shot.id } : undefined);
+    setShot(shot ? { ...next, shotNumber: shot.shotNumber } : next);
     setDirty(true);
     commitFeedback();
   }
@@ -89,8 +111,12 @@ export function ShotEditScreen({ navigation, route }: Props) {
     try {
       await saveRoundHoleShots(roundId, {
         holeNumber: hole.holeNumber,
-        trackingMode: hole.trackingMode,
-        shots: hole.shots.map((s) => (s.id === shot.id ? shot : s)),
+        // Adding a shot to a hole that was quick-scored or skipped is the golfer
+        // saying it is a tracked hole after all — the same call the reducer makes.
+        trackingMode: 'FULL',
+        shots: adding
+          ? insertShotAfter(hole.shots, shot, insertAfter ?? null)
+          : replaceShot(hole.shots, shot),
       });
       invalidate();
       navigation.goBack();
@@ -108,15 +134,11 @@ export function ShotEditScreen({ navigation, route }: Props) {
         text: 'Delete',
         style: 'destructive',
         onPress: () => {
-          const remaining = hole.shots
-            .filter((s) => s.id !== shot.id)
-            .map((s, index) => ({ ...s, shotNumber: index + 1 }));
-
           setSaving(true);
           saveRoundHoleShots(roundId, {
             holeNumber: hole.holeNumber,
             trackingMode: hole.trackingMode,
-            shots: remaining,
+            shots: removeShot(hole.shots, shot.id),
           })
             .then(() => {
               invalidate();
@@ -131,9 +153,9 @@ export function ShotEditScreen({ navigation, route }: Props) {
     ]);
   }
 
-  if (loading) return <LoadingView label="Loading shot" />;
+  if (loading) return <LoadingView label={adding ? 'Loading hole' : 'Loading shot'} />;
 
-  if (!hole || !shot || !purpose) {
+  if (!hole || !purpose || (!adding && !shot)) {
     return (
       <Screen>
         <ErrorText message={error ?? 'That shot is no longer part of this round.'} />
@@ -143,14 +165,20 @@ export function ShotEditScreen({ navigation, route }: Props) {
     );
   }
 
+  const position = adding
+    ? insertAfter === null || insertAfter === undefined
+      ? 'new first shot'
+      : `new shot ${insertAfter + 1}`
+    : `shot ${shot?.shotNumber}`;
+
   return (
     <Screen scroll>
       <Card style={styles.header}>
         <Text style={styles.holeLabel}>
-          Hole {hole.holeNumber} · Par {hole.par} · shot {shot.shotNumber}
+          Hole {hole.holeNumber} · Par {hole.par} · {position}
         </Text>
         <Text style={styles.current}>
-          {shotClubLabel(shot)} — {describeShot(shot)}
+          {shot ? `${shotClubLabel(shot)} — ${describeShot(shot)}` : 'Pick a club and an outcome.'}
         </Text>
       </Card>
 
@@ -174,21 +202,46 @@ export function ShotEditScreen({ navigation, route }: Props) {
       />
 
       <View style={styles.spacer} />
-      <ShotFlagsBar shot={shot} onChange={onFlagsChange} editing />
+      <ShotFlagsBar shot={shot} onChange={onFlagsChange} editing={!adding} />
 
       <View style={styles.spacer} />
       <ErrorText message={error} />
       <Button
-        title={dirty ? 'Save changes' : 'Saved'}
+        title={adding ? 'Add shot' : dirty ? 'Save changes' : 'Saved'}
         onPress={onSave}
         disabled={!dirty || saving}
         loading={saving}
         fullWidth
       />
-      <View style={styles.gap} />
-      <Button title="Delete shot" onPress={onDelete} variant="ghost" disabled={saving} fullWidth />
+
+      {adding ? null : (
+        <>
+          <View style={styles.gap} />
+          <Button
+            title="Insert a shot after this one"
+            onPress={() =>
+              navigation.replace('ShotEdit', {
+                roundId,
+                holeNumber,
+                insertAfter: shot?.shotNumber ?? null,
+              })
+            }
+            variant="secondary"
+            disabled={saving || dirty}
+            fullWidth
+          />
+          <View style={styles.gap} />
+          <Button title="Delete shot" onPress={onDelete} variant="ghost" disabled={saving} fullWidth />
+        </>
+      )}
     </Screen>
   );
+}
+
+/** The shots that will precede a shot inserted after `afterShotNumber`. */
+function shotsBefore(shots: Shot[], afterShotNumber: number | null): Shot[] {
+  if (afterShotNumber === null) return [];
+  return shots.filter((s) => s.shotNumber <= afterShotNumber);
 }
 
 const styles = StyleSheet.create({

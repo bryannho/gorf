@@ -32,7 +32,19 @@ export type RoundsStackParamList = {
   RoundsList: undefined;
   RoundDetail: { roundId: string };
   RoundStats: { roundId: string };
-  ShotEdit: { roundId: string; holeNumber: number; shotId: string };
+  HoleEdit: { roundId: string; holeNumber: number };
+  /**
+   * Editing an existing shot (`shotId`) or adding a forgotten one (`insertAfter`,
+   * the shot number to splice in behind — null puts it first). One screen, two
+   * modes; passing neither is a programming error the screen reports rather than
+   * crashes on.
+   */
+  ShotEdit: {
+    roundId: string;
+    holeNumber: number;
+    shotId?: string;
+    insertAfter?: number | null;
+  };
 };
 
 export type AppTabParamList = {

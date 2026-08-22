@@ -10,7 +10,13 @@ import {
 } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 
-import { completeRound as completeRoundApi, deleteRound, startRound } from '../api/rounds';
+import {
+  completeRound as completeRoundApi,
+  deleteRound,
+  setRoundHoleCount,
+  skipUnplayedHoles,
+  startRound,
+} from '../api/rounds';
 import { fetchTeeSetHoles } from '../api/courses';
 import {
   activeRoundReducer,
@@ -40,6 +46,15 @@ type StartRoundInput = {
   startingNine: Nine | null;
 };
 
+export type FinishOptions = {
+  /**
+   * Close the round as a 9-hole round on this nine, dropping the holes that were
+   * never played. Only legitimate when the played holes *are* that nine — the RPC
+   * refuses otherwise rather than discarding shots (phase 10 §2.2).
+   */
+  convertToNine?: Nine;
+};
+
 type ActiveRoundContextValue = {
   round: ActiveRound | null;
   /** True until AsyncStorage has been read — gates the Resume card. */
@@ -49,7 +64,7 @@ type ActiveRoundContextValue = {
   failedHoles: number[];
   syncing: boolean;
   begin: (input: StartRoundInput) => Promise<string>;
-  finish: () => Promise<string | null>;
+  finish: (options?: FinishOptions) => Promise<string | null>;
   /**
    * Cancels the round outright. Resolves `true` when the server copy was deleted
    * too, `false` when only the local copy could be dropped.
@@ -233,11 +248,17 @@ export function ActiveRoundProvider({ children }: { children: ReactNode }) {
   );
 
   /**
-   * Completes the round: flush every dirty hole, mark COMPLETED, and only then
-   * drop the local key (§5.4). Returns the round id, or null if the flush failed —
-   * in which case the round stays local and nothing is lost.
+   * Completes the round: flush every dirty hole, settle what the round *was*, mark
+   * COMPLETED, and only then drop the local key (§5.4). Returns the round id, or
+   * null if the flush failed — in which case the round stays local and nothing is
+   * lost.
+   *
+   * `convertToNine` is the walked-off-after-nine case (phase 10 §2): passing a nine
+   * turns the round into a real 9-hole round, and passing nothing closes it at its
+   * original length with the unplayed holes marked SKIPPED. Both run *after* the
+   * flush, so they only ever see holes the golfer has finished with.
    */
-  const finish = useCallback(async () => {
+  const finish = useCallback(async (options: FinishOptions = {}) => {
     const current = roundRef.current;
     if (!current) return null;
 
@@ -255,6 +276,14 @@ export function ActiveRoundProvider({ children }: { children: ReactNode }) {
         });
         return null;
       }
+    }
+
+    if (options.convertToNine) {
+      await setRoundHoleCount(current.roundId, 9, options.convertToNine);
+    } else {
+      // Untouched holes read as "No shots recorded", which looks like data loss.
+      // SKIPPED says the golfer meant it, and every denominator already excludes it.
+      await skipUnplayedHoles(current.roundId);
     }
 
     await completeRoundApi(current.roundId);

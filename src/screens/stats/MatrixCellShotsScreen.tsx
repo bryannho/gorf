@@ -36,15 +36,19 @@ function parseCell(value: string): ApproachResult | null {
 }
 
 /**
- * A cell's underlying shots (§9).
+ * A cell's underlying holes (§9).
  *
  *   Short-Right
- *   16% of approaches
+ *   16% of holes
  *   7i → 21%   6i → 18%   5H → 11%   PW → 7%
  *
  * Same filter set as the tab behind it — the drill-down is a zoom, not a new question.
  * The per-club figures answer "how often does *this club* finish here", which is what
  * makes the list actionable; the cell's own share sits above it for context.
+ *
+ * Each row is the shot that decided its hole (phase 10 §3.5) — the last one played
+ * while a green in regulation was still possible. In the centre cell that is
+ * sometimes a drive or a pitch rather than an approach, and the row says so.
  */
 export function MatrixCellShotsScreen({ navigation, route }: Props) {
   const cell = parseCell(route.params.cell);
@@ -113,8 +117,8 @@ export function MatrixCellShotsScreen({ navigation, route }: Props) {
           }
           ListEmptyComponent={
             <EmptyState
-              title="No shots here yet"
-              message="No approach finished in this cell in the rounds you're filtering to."
+              title="No holes here yet"
+              message="No hole finished in this zone in the rounds you're filtering to."
             />
           }
           ListFooterComponent={
@@ -161,13 +165,13 @@ function Header({
         <Text style={styles.sample}>
           {detail.share.denominator === 0
             ? 'not enough data'
-            : `${shots} of ${detail.share.denominator} approaches finished here`}
+            : `${shots} of ${detail.share.denominator} holes finished here`}
         </Text>
         {proximity ? (
           <Text style={styles.proximity}>
             {[
               `Average proximity ${formatFeet(proximity)}`,
-              proximitySampleLabel(proximity, 'shots in this cell'),
+              proximitySampleLabel(proximity, 'holes in this zone'),
             ]
               .filter(Boolean)
               .join(' · ')}
@@ -177,7 +181,7 @@ function Header({
 
       <EyebrowRule title="By club" count="share that finish here" />
       {detail.byClub.length === 0 ? (
-        <Text style={styles.note}>No club was recorded on these shots.</Text>
+        <Text style={styles.note}>No club was recorded on the deciding shots.</Text>
       ) : (
         detail.byClub.map((row) => (
           <BarRow
@@ -186,9 +190,9 @@ function Header({
             fraction={row.metric.value}
             valueLabel={formatShare(row.metric)}
             countLabel={compactShareText(row.metric)}
-            countSpoken={`${row.metric.numerator} of ${row.metric.denominator} ${
+            countSpoken={`${row.metric.numerator} of ${row.metric.denominator} holes decided by a ${
               CLUB_LABELS[row.club]
-            } approaches`}
+            }`}
             color={colors.bad}
           />
         ))
@@ -199,10 +203,22 @@ function Header({
   );
 }
 
+/**
+ * How a hole got here when the deciding shot wasn't an approach — a par 4 driven, a
+ * par 5 reached with a pitch. Without it those rows read as approaches that finished
+ * on the green, which is the one thing they are not.
+ */
+const PURPOSE_NOTE: Partial<Record<MatrixCellShot['purpose'], string>> = {
+  TEE: 'off the tee',
+  RECOVERY: 'out of trouble',
+  SHORT_GAME: 'from around the green',
+};
+
 function ShotRow({ shot }: { shot: MatrixCellShot }) {
   const asShot = toApproachShot(shot);
   const club = shot.club ? shotClubLabel(asShot) : '—';
-  const description = describeShot(asShot);
+  const note = PURPOSE_NOTE[shot.purpose];
+  const description = [describeShot(asShot), note].filter(Boolean).join(' · ');
 
   return (
     <View

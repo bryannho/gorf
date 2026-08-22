@@ -151,6 +151,36 @@ export async function completeRound(roundId: string): Promise<void> {
   if (error) throw error;
 }
 
+/**
+ * Marks every hole with no shots and no score as SKIPPED (phase 10 §2.3).
+ * Resolves to the number of holes that changed.
+ */
+export async function skipUnplayedHoles(roundId: string): Promise<number> {
+  const { data, error } = await supabase.rpc('skip_unplayed_holes', { p_round_id: roundId });
+  if (error) throw error;
+  return data ?? 0;
+}
+
+/**
+ * Converts a round between 9 and 18 holes (phase 10 §2.2). The RPC refuses to drop
+ * a hole carrying shots or a score, so a bad call fails loudly rather than quietly
+ * deleting a nine the golfer played.
+ */
+export async function setRoundHoleCount(
+  roundId: string,
+  holeCount: HoleCount,
+  startingNine: Nine | null,
+): Promise<void> {
+  const { error } = await supabase.rpc('set_round_hole_count', {
+    p_round_id: roundId,
+    p_hole_count: holeCount,
+    // Same reason as start_round: the generated arg type is optional rather than
+    // nullable, so omitting it lets the function's own `default null` apply.
+    p_starting_nine: startingNine ?? undefined,
+  });
+  if (error) throw error;
+}
+
 export async function deleteRound(roundId: string): Promise<void> {
   const { error } = await supabase.from('rounds').delete().eq('id', roundId);
   if (error) throw error;

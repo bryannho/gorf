@@ -9,6 +9,7 @@ import { MatrixCellShotsScreen } from '../screens/stats/MatrixCellShotsScreen';
 import { DrivingScreen } from '../screens/stats/DrivingScreen';
 import { OverviewScreen } from '../screens/stats/OverviewScreen';
 import { ScoringScreen } from '../screens/stats/ScoringScreen';
+import { HoleEditScreen } from '../screens/rounds/HoleEditScreen';
 import { RoundDetailScreen } from '../screens/rounds/RoundDetailScreen';
 import { RoundStatsScreen } from '../screens/rounds/RoundStatsScreen';
 import { RoundsListScreen } from '../screens/rounds/RoundsListScreen';
@@ -82,6 +83,7 @@ function RoundsStack() {
       <RoundsNav.Screen name="RoundsList" component={RoundsListScreen} options={{ title: 'Rounds' }} />
       <RoundsNav.Screen name="RoundDetail" component={RoundDetailScreen} options={{ title: 'Round' }} />
       <RoundsNav.Screen name="RoundStats" component={RoundStatsScreen} options={{ title: 'Round stats' }} />
+      <RoundsNav.Screen name="HoleEdit" component={HoleEditScreen} options={{ title: 'Edit hole' }} />
       <RoundsNav.Screen name="ShotEdit" component={ShotEditScreen} options={{ title: 'Edit shot' }} />
     </RoundsNav.Navigator>
   );

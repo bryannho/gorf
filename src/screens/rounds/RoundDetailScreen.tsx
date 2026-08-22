@@ -1,13 +1,13 @@
-import { useFocusEffect } from '@react-navigation/native';
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp, NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useLayoutEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import {
   deleteRound,
   fetchRoundDetail,
+  setRoundHoleCount,
   type RoundDetail,
-  type RoundDetailHole,
 } from '../../api/rounds';
 import { Board, BoardCaption } from '../../components/Board';
 import { Button } from '../../components/Button';
@@ -18,60 +18,22 @@ import { ScorecardGrid } from '../../components/ScorecardGrid';
 import { ScoreMarker } from '../../components/ScoreMarker';
 import { Screen } from '../../components/Screen';
 import { shotToneColor } from '../../components/shotTone';
+import { useActiveRound } from '../../hooks/useActiveRound';
 import { useStatsInvalidation } from '../../hooks/useStatsInvalidation';
 import { describeError } from '../../lib/errors';
-import type { RoundsStackParamList } from '../../navigation/types';
-import { formatToPar } from '../../round/scoring';
+import type { RootStackParamList, RoundsStackParamList } from '../../navigation/types';
+import { roundShotRates } from '../../round/greenInRegulation';
+import { formatToPar, nineFromPlayedHoles } from '../../round/scoring';
 import { describeShot, shotClubLabel } from '../../round/shotDescription';
 import { colors, hitSize, sizes, spacing, typography } from '../../theme';
-import { PURPOSE_LABELS, type Shot, type ShotPurpose } from '../../types/domain';
-
-/**
- * The two shot-quality rates worth seeing on a single round, derived here rather
- * than fetched: this screen already holds every shot, so a round's own numbers need
- * no RPC and stay correct the instant a shot is edited.
- *
- * Returns `null` for a rate with nothing behind it — a round with no tracked tee
- * shots has no playable-drive percentage, and 0% would be a lie (spec §13).
- */
-function roundShotRates(holes: RoundDetailHole[]): { girPct: number | null; playablePct: number | null } {
-  let approaches = 0;
-  let girs = 0;
-  let tees = 0;
-  let playable = 0;
-
-  for (const hole of holes) {
-    if (hole.trackingMode !== 'FULL') continue;
-
-    // Strokes played through each shot, so a green can be scored against
-    // regulation. Mirrors `is_gir` in v_shots_enriched — par - 2 STROKES, which
-    // means penalties count: a drive into a hazard makes the approach the third.
-    let strokes = 0;
-    for (const shot of hole.shots) {
-      strokes += 1 + shot.penaltyStrokes;
-
-      if (shot.purpose === 'ATTACK_GREEN') {
-        approaches += 1;
-        if (shot.approachResult === 'GIR' && strokes <= hole.par - 2) girs += 1;
-      } else if (shot.purpose === 'TEE') {
-        tees += 1;
-        // `playable` is nullable — a drive logged without it is not a miss.
-        if (shot.playable === true) playable += 1;
-      }
-    }
-  }
-
-  return {
-    girPct: approaches > 0 ? girs / approaches : null,
-    playablePct: tees > 0 ? playable / tees : null,
-  };
-}
+import { PURPOSE_LABELS, type Nine, type Shot, type ShotPurpose } from '../../types/domain';
 
 function percentText(value: number | null): string {
   return value === null ? '—' : `${Math.round(value * 100)}%`;
 }
 
 type Props = NativeStackScreenProps<RoundsStackParamList, 'RoundDetail'>;
+type RootNav = NativeStackNavigationProp<RootStackParamList>;
 
 /** Shots grouped by purpose, in the order they were played (§22 layout). */
 function groupByPurpose(shots: Shot[]): { purpose: ShotPurpose; shots: Shot[] }[] {
@@ -84,8 +46,26 @@ function groupByPurpose(shots: Shot[]): { purpose: ShotPurpose; shots: Shot[] }[
   return groups;
 }
 
+/** The row itself, so a read-only round renders the same thing without a Pressable. */
+function ShotRowBody({ shot }: { shot: Shot }) {
+  return (
+    <>
+      {/* Same tick as the tracker's shot list, so a shot reads the same way three
+          months later as it did on the tee. */}
+      <View style={[styles.tick, { backgroundColor: shotToneColor(shot) }]} />
+      <Text style={styles.shotNumber}>{shot.shotNumber}</Text>
+      <Text style={styles.shotClub}>{shotClubLabel(shot)}</Text>
+      <Text style={styles.shotDetail} numberOfLines={2}>
+        {describeShot(shot)}
+      </Text>
+    </>
+  );
+}
+
 export function RoundDetailScreen({ navigation, route }: Props) {
   const { roundId } = route.params;
+  const rootNavigation = useNavigation<RootNav>();
+  const { round: activeRound } = useActiveRound();
   const [detail, setDetail] = useState<RoundDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -112,6 +92,37 @@ export function RoundDetailScreen({ navigation, route }: Props) {
   useLayoutEffect(() => {
     if (detail) navigation.setOptions({ title: detail.round.courseName });
   }, [detail, navigation]);
+
+  /**
+   * Changing what the round *was*, after the fact (phase 10 §2.4). The same choice
+   * Finish offered, for the golfer who tapped the wrong one at the 19th hole.
+   *
+   * The RPC refuses to drop a hole carrying shots or a score, so the worst this can
+   * do is fail with a message — never quietly delete a nine that was played.
+   */
+  function changeLength(nine: Nine | null) {
+    const to18 = nine === null;
+    Alert.alert(
+      to18 ? 'Restore to 18 holes?' : `Save as a ${nine === 'FRONT' ? 'front' : 'back'} 9?`,
+      to18
+        ? 'The holes you never played come back, blank. Nothing you recorded changes.'
+        : 'The holes you never played are dropped and the round is recorded as a 9-hole round.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: to18 ? 'Restore' : 'Save as 9',
+          onPress: () => {
+            setRoundHoleCount(roundId, to18 ? 18 : 9, nine)
+              .then(() => {
+                invalidate();
+                void load();
+              })
+              .catch((e: unknown) => setError(describeError(e)));
+          },
+        },
+      ],
+    );
+  }
 
   function confirmDelete() {
     Alert.alert('Delete this round?', 'Every hole and shot goes with it. This cannot be undone.', [
@@ -143,6 +154,22 @@ export function RoundDetailScreen({ navigation, route }: Props) {
 
   const { round, holes } = detail;
   const rates = roundShotRates(holes);
+
+  /*
+    Corrections are for finished rounds only (phase 10 §1.1). While a round is in
+    progress the copy in AsyncStorage is authoritative, and anything written here
+    would be overwritten by that round's next hole sync — silently, which is the
+    worst way to lose an edit. The tracker is where an in-progress round is fixed.
+  */
+  const editable = round.status === 'COMPLETED';
+  const isActiveHere = activeRound?.roundId === roundId;
+
+  // Offered only when the round genuinely is one nine, by the same rule the Finish
+  // sheet uses — one function, so the two can never disagree.
+  const playedHoles = holes
+    .filter((h) => h.shots.length > 0 || h.score !== null)
+    .map((h) => h.holeNumber);
+  const convertibleNine = editable ? nineFromPlayedHoles(round.holeCount, playedHoles) : null;
 
   return (
     <Screen padded={false}>
@@ -216,6 +243,19 @@ export function RoundDetailScreen({ navigation, route }: Props) {
                 ) : null}
               </View>
               <ScoreMarker score={hole.score} par={hole.par} />
+              {editable ? (
+                <Pressable
+                  onPress={() =>
+                    navigation.navigate('HoleEdit', { roundId, holeNumber: hole.holeNumber })
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel={`Change how hole ${hole.holeNumber} is tracked`}
+                  hitSlop={spacing.sm}
+                  style={({ pressed }) => [styles.holeEdit, pressed && styles.pressed]}
+                >
+                  <Text style={styles.holeEditText}>EDIT</Text>
+                </Pressable>
+              ) : null}
             </View>
 
             {hole.trackingMode === 'QUICK' ? (
@@ -230,37 +270,97 @@ export function RoundDetailScreen({ navigation, route }: Props) {
               groupByPurpose(hole.shots).map((group, groupIndex) => (
                 <View key={`${group.purpose}-${groupIndex}`} style={styles.group}>
                   <Text style={styles.groupLabel}>{PURPOSE_LABELS[group.purpose].toUpperCase()}</Text>
-                  {group.shots.map((shot) => (
-                    <Pressable
-                      key={shot.id}
-                      onPress={() =>
-                        navigation.navigate('ShotEdit', {
-                          roundId,
-                          holeNumber: hole.holeNumber,
-                          shotId: shot.id,
-                        })
-                      }
-                      accessibilityRole="button"
-                      accessibilityLabel={`Edit shot ${shot.shotNumber}, ${shotClubLabel(shot)}, ${describeShot(shot)}`}
-                      style={({ pressed }) => [styles.shotRow, pressed && styles.pressed]}
-                    >
-                      {/* Same tick as the tracker's shot list, so a shot reads the
-                          same way three months later as it did on the tee. */}
-                      <View style={[styles.tick, { backgroundColor: shotToneColor(shot) }]} />
-                      <Text style={styles.shotNumber}>{shot.shotNumber}</Text>
-                      <Text style={styles.shotClub}>{shotClubLabel(shot)}</Text>
-                      <Text style={styles.shotDetail} numberOfLines={2}>
-                        {describeShot(shot)}
-                      </Text>
-                    </Pressable>
-                  ))}
+                  {group.shots.map((shot) =>
+                    editable ? (
+                      <Pressable
+                        key={shot.id}
+                        onPress={() =>
+                          navigation.navigate('ShotEdit', {
+                            roundId,
+                            holeNumber: hole.holeNumber,
+                            shotId: shot.id,
+                          })
+                        }
+                        accessibilityRole="button"
+                        accessibilityLabel={`Edit shot ${shot.shotNumber}, ${shotClubLabel(shot)}, ${describeShot(shot)}`}
+                        style={({ pressed }) => [styles.shotRow, pressed && styles.pressed]}
+                      >
+                        <ShotRowBody shot={shot} />
+                      </Pressable>
+                    ) : (
+                      <View key={shot.id} style={styles.shotRow}>
+                        <ShotRowBody shot={shot} />
+                      </View>
+                    ),
+                  )}
                 </View>
               ))
             )}
+
+            {/*
+              A forgotten shot goes in from here (phase 10 §1.2). Appending is the
+              common case; inserting mid-sequence is offered on the shot itself,
+              which is also how a hole logged out of order gets fixed.
+            */}
+            {editable && hole.trackingMode !== 'SKIPPED' ? (
+              <Pressable
+                onPress={() =>
+                  navigation.navigate('ShotEdit', {
+                    roundId,
+                    holeNumber: hole.holeNumber,
+                    insertAfter: hole.shots[hole.shots.length - 1]?.shotNumber ?? null,
+                  })
+                }
+                accessibilityRole="button"
+                accessibilityLabel={`Add a shot to hole ${hole.holeNumber}`}
+                style={({ pressed }) => [styles.addShot, pressed && styles.pressed]}
+              >
+                <Text style={styles.addShotText}>+ Add shot</Text>
+              </Pressable>
+            ) : null}
           </View>
         ))}
 
         <EyebrowRule title="Manage" />
+        {editable ? null : (
+          <Text style={styles.modeNote}>
+            This round is still in progress. Finish it and its shots become editable here.
+          </Text>
+        )}
+        {convertibleNine ? (
+          <>
+            <View style={styles.manageGap} />
+            <Button
+              title={`Save as a ${convertibleNine === 'FRONT' ? 'front' : 'back'} 9`}
+              onPress={() => changeLength(convertibleNine)}
+              variant="secondary"
+              fullWidth
+            />
+          </>
+        ) : null}
+        {editable && round.holeCount === 9 ? (
+          <>
+            <View style={styles.manageGap} />
+            <Button
+              title="Restore to 18 holes"
+              onPress={() => changeLength(null)}
+              variant="secondary"
+              fullWidth
+            />
+          </>
+        ) : null}
+        {!editable && isActiveHere ? (
+          <>
+            <View style={styles.manageGap} />
+            <Button
+              title="Resume round"
+              onPress={() => rootNavigation.navigate('Round', { screen: 'HoleTracker' })}
+              variant="dark"
+              fullWidth
+            />
+          </>
+        ) : null}
+        <View style={styles.manageGap} />
         <Button title="Delete round" onPress={confirmDelete} variant="ghost" fullWidth />
       </ScrollView>
     </Screen>
@@ -327,4 +427,14 @@ const styles = StyleSheet.create({
   shotNumber: { ...typography.count, color: colors.textMuted, width: 12 },
   shotClub: { ...typography.statValueSm, fontSize: 21, color: colors.text, width: 56 },
   shotDetail: { ...typography.body, color: colors.textSecondary, flex: 1 },
+
+  holeEdit: { paddingHorizontal: spacing.xs, paddingVertical: spacing.xxs },
+  holeEditText: { ...typography.label, color: colors.textMuted },
+  addShot: {
+    justifyContent: 'center',
+    minHeight: hitSize.min,
+    marginTop: spacing.xs,
+  },
+  addShotText: { ...typography.label, color: colors.textSecondary, textTransform: 'uppercase' },
+  manageGap: { height: spacing.sm },
 });
