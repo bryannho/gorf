@@ -1,6 +1,6 @@
 /** Approach analytics pieces (§9, §20). Shared by the Approach tab and its drill-down. */
 export { ApproachClubCard } from './ApproachClubCard';
-export { ApproachMatrixGrid } from './ApproachMatrixGrid';
+export { ApproachMatrixGrid, describeCentroid } from './ApproachMatrixGrid';
 export { DirectionalityStrip, type DirectionalitySet } from './DirectionalityStrip';
 export { ErrorMix } from './ErrorMix';
 export {

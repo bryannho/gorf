@@ -51,21 +51,20 @@ export function PurposeSwitcher({ value, onChange, suggested = null }: PurposeSw
 }
 
 const styles = StyleSheet.create({
-  row: { gap: spacing.sm, paddingRight: spacing.lg },
+  row: { gap: spacing.xs, paddingRight: spacing.lg },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
     minHeight: hitSize.min,
     paddingHorizontal: spacing.md,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surfaceAlt,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
+    borderRadius: radii.sm,
+    backgroundColor: colors.transparent,
   },
-  chipSelected: { backgroundColor: colors.surfaceInverse, borderColor: colors.primaryDark },
-  text: { ...typography.captionStrong, color: colors.textSecondary },
+  chipSelected: { backgroundColor: colors.text },
+  text: { ...typography.label, color: colors.textMuted, textTransform: 'uppercase' },
   textSelected: { color: colors.textInverse },
-  dot: { width: spacing.xs, height: spacing.xs, borderRadius: radii.pill, backgroundColor: colors.primary },
+  // Marks the purpose the app inferred, which is not always the selected one.
+  dot: { width: spacing.xs, height: spacing.xs, borderRadius: radii.pill, backgroundColor: colors.good },
   pressed: { opacity: 0.7 },
 });

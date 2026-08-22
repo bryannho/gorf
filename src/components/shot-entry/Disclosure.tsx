@@ -50,8 +50,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     minHeight: hitSize.min,
   },
-  title: { ...typography.captionStrong, color: colors.primary },
-  badge: { ...typography.caption, color: colors.textMuted },
+  title: { ...typography.label, color: colors.text, textTransform: 'uppercase' },
+  badge: { ...typography.count, color: colors.textMuted },
   body: { gap: spacing.md },
   pressed: { opacity: 0.6 },
 });

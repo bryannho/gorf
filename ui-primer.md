@@ -1,7 +1,14 @@
 # gorf — UI Primer
 
-Context for revamping the app UI to the **Yardage Book** direction. Read this
-alongside [overview.md](overview.md) (what and why) and
+> **Status: landed.** This document planned the **Yardage Book** pass; the pass is
+> built and in the app. It is kept because the *reasoning* is still the reference for
+> anything that touches the UI — but where it describes work to be done, read it in
+> the past tense, and read **§14** for the handful of places the built app
+> deliberately departs from what is written here. `implementation_plan.md` §13 is the
+> short orientation; this is the long one.
+
+Context for the **Yardage Book** direction. Read this alongside
+[overview.md](overview.md) (what and why) and
 [implementation_plan.md](implementation_plan.md) (how the data works). Nothing here
 overrides those; §N references point at `overview.md` as usual.
 
@@ -318,7 +325,7 @@ followed by a wrapping key row of `swatch + label + count`. Replaces four separa
 | `Card` | Retained only for the few genuinely raised surfaces. **Most current usages should be deleted, not restyled** — that is where the whitespace is. | unchanged |
 | `Sparkline` | Gains axis ticks anchored at a baseline, a label on every point, and per-point marker colour. See §7. | + `markerColor?: (v) => string`, `baseline?: number` |
 | `TrendCard` | Renders inside the board rather than a `Card`. | unchanged |
-| `CrossTabCard` | Rows become one-line bars. Keeps the `MIN_COMPARE_SAMPLE` swing sentence and its guard. | unchanged |
+| `CrossTabCard` | Rows become one-line bars, and the swing sentence moves *below* them. The `MIN_COMPARE_SAMPLE` guard is gone — see §14.4. | unchanged |
 | `ApproachMatrixGrid` | Repainted (§8). Keeps `cellStatus` / `heatLevel` / `HEAT_LEGEND` untouched. | unchanged |
 | `MiniStat` | Value → `figure` (mono), label → `label`. | unchanged |
 | `FilterBar` | Chips: `paper2` background, `label` role; selected chip is `ink` + `onInk`, **not green**. Comparison chip is a dashed `rule2` outline. | unchanged |
@@ -461,8 +468,8 @@ The mockup is HTML. Watch these when translating:
 - **`font-variant-numeric: tabular-nums`** → `fontVariant: ['tabular-nums']` on
   `<Text>` (iOS; partial on Android). Mostly moot — IBM Plex Mono is monospaced, so
   every column in a chart aligns for free. That is a reason the mono tier exists.
-- **`gap` works** in RN flex containers (the repo is on RN 0.86.2 — note that
-  `implementation_plan.md` §2.1 still says 0.81). Use it; don't hand-roll margins.
+- **`gap` works** in RN flex containers (the repo is on RN 0.86). Use it; don't
+  hand-roll margins.
 - **SVG text needs the resolved family name.** In `react-native-svg`,
   `<Text fontFamily="IBMPlexMono_600SemiBold">` — never a CSS stack, never a
   separate `fontWeight`.
@@ -548,12 +555,106 @@ Each step ends somewhere runnable, and steps 1–2 do most of the visual work.
 
 ### Verifying
 
+Still the checklist for any later UI change:
+
 - `npx tsc --noEmit` before declaring anything done.
-- `npx supabase test db` should pass **untouched**. If it doesn't, the change went
-  out of scope.
-- The existing Jest suites (`round/__tests__`, `sync/__tests__`,
+- `npx supabase test db` should pass **untouched** (227 assertions). If it doesn't,
+  the change went out of scope.
+- The Jest suites (`round/__tests__`, `sync/__tests__`,
   `approach/__tests__/matrixHeat.test.ts`) should also pass untouched — none of them
   assert on styling.
 - Check each screen against its mockup frame in the simulator. The two things to
   look at hardest: that `—` still appears where a metric has no data, and that the
   rules in the stat grid are actually visible (§10, first bullet).
+
+---
+
+## 14. What landed, and where it departs from this document
+
+The pass is built. Six deliberate departures, each with its reason — this section is
+the authority where it disagrees with anything above.
+
+### 14.1 The club breakdown became rows, not cards
+
+`ClubBreakdownSection` and its dropdown-plus-modal are **deleted**. §6 assumed
+`ApproachClubCard` stayed a card behind a picker; in practice one card at a time hid
+the comparison that is the entire point of a club breakdown, and the modal put ten
+near-identical blocks behind two taps.
+
+`<ClubRows>` replaces it: every club as a compact row — badge, bar, rate, count,
+dominant miss — with the row expanding **in place** to reveal that club's proximity,
+miss tendency and error rates. Nothing was dropped to get the density; the detail
+moved from one modal away to one tap away. Driving and Approach share it, so the two
+breakdowns cannot drift apart.
+
+### 14.2 The matrix centre cell is left-aligned
+
+The mockup centres it. Built and looked at on a phone, nine cells with eight
+left-aligned and one centred read as a different kind of thing sitting inside the same
+grid — an indent, not a hero. Every cell now runs label → figure → count off the same
+left margin. The centre keeps its larger figure and its green, which is what makes it
+the cell your eye lands on; it no longer needs the indent to do it.
+
+### 14.3 Display leading is looser than the mockup's
+
+§4.3's `lineHeight` values were the mockup's CSS ratios converted directly, and they
+are *tighter than the font size*. CSS renders that by letting glyphs overflow their
+box; RN **clips** to it, which docks the bottom off a figure and renders `+6.0` as
+`+6.U`. Every Big Shoulders role now carries leading at or just above its size. These
+are single-line figures, so it looks identical and simply stops cutting them.
+
+### 14.4 Minimum-sample gates are gone
+
+§12.2 is intact — counts still appear on distribution and cross-tab rows, proximity
+still says when it is partial. What went is anything that **withheld a reading** for
+being a thin sample:
+
+- `MIN_COMPARE_SAMPLE` (five per group, in `CrossTabCard`). Two observed groups is now
+  the whole requirement.
+- The 25% floor before a club's dominant miss was named.
+- `Sparkline`'s two-point minimum, and the two-round minimum on the trend's date
+  captions.
+
+All four made "Last round" the one window that answered a question with a lecture
+about sample size. The golfer chose that window and every bar already prints its own
+count; suppressing the number told them nothing they had not already decided.
+
+Two things that look like gates and are **not**, so they stayed: the matrix outlines a
+dominant miss only when one cell genuinely beats the rest (six cells tied at 8% have no
+winner to name), and the ✛ centroid is suppressed when the distribution has no lean —
+which is also what stops it landing on top of the centre cell's percentage.
+
+### 14.5 The club bag reorders by drag
+
+Not in this document at all. The ↑/↓ buttons cost one round trip per step — moving a
+wedge six places was six taps and six writes. `<DragList>` is hand-rolled on RN's
+`PanResponder` rather than adding `draggable-flatlist` + `gesture-handler` +
+`reanimated` for one settings screen.
+
+Two things that are easy to get wrong: the handle must **capture** the responder, and
+on iOS that is still not enough — the scroll view's pan is native and outside the JS
+responder system, so `DragList` raises `onDragChange` and `Screen` takes a
+`scrollEnabled` prop. And a drag says nothing to a screen reader, so every handle is
+also an `adjustable` control: VoiceOver swipe-up/down moves a row one slot, which is
+the capability the arrows had.
+
+### 14.6 The sweep covered every screen
+
+§1 scoped this to the stats tabs, the rounds screens and the tracker. Auth, Settings,
+the round-setup flow, `ShotEdit` and `MatrixCellShots` were swept as well — they would
+otherwise have inherited the palette and the fonts while keeping card-heavy layouts,
+which reads worse than either state on its own.
+
+### 14.7 Smaller things worth knowing
+
+- **`RoundSummary` carries `holes`.** The rounds list draws a `ScorecardStrip` per row,
+  which needs per-hole scores. The query already fetched `round_holes` to compute the
+  total, so this is one more column and no extra round trip — not a new read.
+- **The tab bar is drawn, not glyphs.** Five SVG icons in `Icon.tsx`; the old text
+  glyphs rendered as tofu wherever the loaded face had no character for them.
+- **`Button` gained a `dark` variant.** Anything that is merely *the* button on its
+  screen uses ink. `primary` green is reserved for Start-a-round.
+- **The matrix tints live in `theme.ts`** (`matrixHeat`), not in the component — every
+  colour in the app comes from one file (CLAUDE.md "Styling"). The *scale* that maps a
+  share onto a level stays in `matrixHeat.ts`, where its reasoning is.
+- **Inter is uninstalled.** The finished state has no Inter in it, as §3 said.

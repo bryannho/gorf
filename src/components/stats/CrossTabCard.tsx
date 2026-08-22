@@ -1,15 +1,15 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-import { Card } from '../Card';
-import { colors, radii, spacing, typography } from '../../theme';
+import { BarRow } from '../BarRow';
+import { colors, spacing, typography } from '../../theme';
 import type { Metric } from '../../types/stats';
 import {
-  MIN_COMPARE_SAMPLE,
   barFraction,
-  countText,
+  compactShareText,
   hasValue,
   metricText,
   percentPoints,
+  rampTextColor,
   shareText,
 } from './statsDisplay';
 
@@ -33,22 +33,28 @@ type CrossTabCardProps = {
  * The §19 "Drive → Opportunity" / §21 "Double+ by drive quality" cross-tab.
  *
  * Both tabs ask the same question — *does the bad drive actually cost me?* — so both
- * get the same shape: one bar per drive quality, the figure large enough to read at a
- * glance, and a swing sentence that only appears once each end of the comparison has
- * enough shots to support it. Groups with nothing observed still render, as `—` with
- * their real sample, rather than dropping out or reading as 0%.
+ * get the same shape: one bar per drive quality, in the ramp colour that quality
+ * carries everywhere else in the app, and a swing sentence that only appears once
+ * each end of the comparison has enough shots to support it.
+ *
+ * Rows are one-line bars now (ui-primer §5.2), which takes the block from most of a
+ * screen to a third of one. The swing sentence moved *below* the bars: it is a
+ * reading of them, and a conclusion printed above its own evidence reads as a claim.
+ *
+ * Groups with nothing observed still render — as `—` with their real sample — rather
+ * than dropping out or reading as 0%.
  */
 export function CrossTabCard({ rows, measureLabel, noun, pluralNoun }: CrossTabCardProps) {
   const observed = rows.filter((row) => hasValue(row.metric));
   const first = observed[0];
   const last = observed[observed.length - 1];
 
-  const comparable =
-    !!first &&
-    !!last &&
-    first !== last &&
-    first.metric.denominator >= MIN_COMPARE_SAMPLE &&
-    last.metric.denominator >= MIN_COMPARE_SAMPLE;
+  // Two observed groups is the whole requirement. There used to be a five-per-group
+  // minimum here, which meant a single round — where no group ever reaches five —
+  // showed a lecture about sample size instead of its own numbers. The golfer picked
+  // "Last round"; they know how many drives are in it, and every bar already prints
+  // its count. Withholding the reading told them nothing they hadn't chosen.
+  const comparable = !!first && !!last && first !== last;
 
   const swing =
     comparable && first && last
@@ -56,88 +62,46 @@ export function CrossTabCard({ rows, measureLabel, noun, pluralNoun }: CrossTabC
       : null;
 
   return (
-    <Card>
+    <View>
+      {rows.map((row) => (
+        <BarRow
+          key={row.key}
+          label={row.label}
+          // The label wears the row's own ramp colour — in a cross-tab the category
+          // *is* the finding, so "Disaster" reading clay is doing real work.
+          labelColor={rampTextColor(row.color)}
+          fraction={barFraction(row.metric)}
+          valueLabel={metricText(row.metric)}
+          countLabel={compactShareText(row.metric)}
+          countSpoken={shareText(row.metric, noun, pluralNoun)}
+          color={row.color}
+        />
+      ))}
+
+      {/*
+        Deliberately phrased as a swing between the ends rather than as "a good drive
+        is worth N points of X". The directional wording only reads correctly when
+        more of the measure is better — on the Scoring tab the same sentence would
+        claim a good drive buys you extra double bogeys. One phrasing, both tabs.
+      */}
       {comparable && first && last ? (
-        <View style={styles.callout}>
-          <Text style={styles.calloutHead}>
-            {first.label} {metricText(first.metric)} → {last.label} {metricText(last.metric)}
-          </Text>
-          <Text style={styles.calloutNote}>
-            {swing}-point swing in {measureLabel}
-          </Text>
-        </View>
+        <Text style={styles.reading}>
+          {first.label} {metricText(first.metric)} → {last.label} {metricText(last.metric)} ·{' '}
+          <Text style={styles.swing}>{swing}-point swing</Text> in {measureLabel}.
+        </Text>
       ) : (
-        <View style={styles.callout}>
-          <Text style={styles.calloutNote}>
-            Two groups need at least {countText(MIN_COMPARE_SAMPLE, noun, pluralNoun)} each before
-            this comparison means anything.
-          </Text>
-        </View>
+        <Text style={styles.note}>
+          {observed.length === 0
+            ? `No ${pluralNoun ?? `${noun}s`} recorded yet.`
+            : `Only one group has ${pluralNoun ?? `${noun}s`} in it, so there is nothing to compare against.`}
+        </Text>
       )}
-
-      {rows.map((row) => {
-        const fraction = barFraction(row.metric);
-        const width: `${number}%` =
-          fraction === null ? '0%' : `${Math.max(0, Math.min(1, fraction)) * 100}%`;
-        const value = metricText(row.metric);
-        // The count, not an "n =" line: a cross-tab is a comparison, and a group's
-        // size is what tells you whether its bar is worth believing.
-        const sample = shareText(row.metric, noun, pluralNoun);
-
-        return (
-          <View
-            key={row.key}
-            style={styles.row}
-            accessible
-            accessibilityLabel={`${row.label}: ${measureLabel} ${value}, ${sample}`}
-          >
-            <View style={styles.rowHeader}>
-              <View style={styles.rowLabelWrap}>
-                <View style={[styles.dot, { backgroundColor: row.color }]} />
-                <Text style={styles.rowLabel} numberOfLines={1}>
-                  {row.label}
-                </Text>
-              </View>
-              <Text style={[styles.rowValue, fraction === null && styles.rowValueEmpty]}>
-                {value}
-              </Text>
-            </View>
-            <View style={styles.track}>
-              {fraction === null ? null : (
-                <View style={[styles.fill, { width, backgroundColor: row.color }]} />
-              )}
-            </View>
-            <Text style={styles.sample}>{sample}</Text>
-          </View>
-        );
-      })}
-    </Card>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  callout: {
-    gap: spacing.xxs,
-    paddingBottom: spacing.md,
-    marginBottom: spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-  },
-  calloutHead: { ...typography.heading, color: colors.text },
-  calloutNote: { ...typography.caption, color: colors.textSecondary },
-  row: { gap: spacing.xs, paddingVertical: spacing.sm },
-  rowHeader: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.sm },
-  rowLabelWrap: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flex: 1 },
-  dot: { width: spacing.sm, height: spacing.sm, borderRadius: radii.pill },
-  rowLabel: { ...typography.bodyStrong, color: colors.text, flex: 1 },
-  rowValue: { ...typography.heading, color: colors.text },
-  rowValueEmpty: { color: colors.textMuted },
-  track: {
-    height: spacing.md,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surfaceAlt,
-    overflow: 'hidden',
-  },
-  fill: { height: '100%', borderRadius: radii.pill },
-  sample: { ...typography.caption, color: colors.textMuted },
+  reading: { ...typography.body, color: colors.textSecondary, marginTop: spacing.sm },
+  swing: { ...typography.bodyStrong, color: colors.good },
+  note: { ...typography.body, color: colors.textMuted, marginTop: spacing.sm },
 });

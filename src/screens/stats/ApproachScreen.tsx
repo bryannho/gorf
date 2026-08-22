@@ -7,41 +7,50 @@ import {
   ApproachClubCard,
   ApproachMatrixGrid,
   ErrorMix,
-  formatShare,
+  describeCentroid,
   proximitySampleLabel,
 } from '../../components/approach';
-import { BarRow } from '../../components/BarRow';
 import { Button } from '../../components/Button';
-import { Card } from '../../components/Card';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorText } from '../../components/ErrorText';
+import { EyebrowRule } from '../../components/EyebrowRule';
 import { FilterBar } from '../../components/FilterBar';
 import { LoadingView } from '../../components/LoadingView';
 import { Screen } from '../../components/Screen';
-import { SectionHeader } from '../../components/SectionHeader';
+import { StatGrid } from '../../components/StatGrid';
 import { StatTile } from '../../components/StatTile';
-import { ClubBreakdownSection } from '../../components/stats/ClubBreakdownSection';
-import { countText } from '../../components/stats/statsDisplay';
+import { ClubRows } from '../../components/stats/ClubRows';
+import { MetricBar } from '../../components/stats/MetricBar';
+import { countText, hasValue, metricText } from '../../components/stats/statsDisplay';
 import { compareBinder, type TileComparison } from '../../components/stats/compareTile';
 import { useFilters } from '../../hooks/useFilters';
 import { useApproachByClub, useApproachMatrix, useStatsApproach } from '../../hooks/useStats';
 import type { ApproachStackParamList } from '../../navigation/types';
 import { colors, spacing, typography } from '../../theme';
-import type { ApproachResult } from '../../types/domain';
-import type { Metric, StatsApproach } from '../../types/stats';
+import { APPROACH_RESULT_LABELS, type ApproachResult } from '../../types/domain';
+import type {
+  ApproachClubBreakdown,
+  ApproachMatrix as ApproachMatrixData,
+  Metric,
+  StatsApproach,
+} from '../../types/stats';
 
 type ApproachNav = NativeStackNavigationProp<ApproachStackParamList, 'Approach'>;
 
+const APPROACH = 'approach';
+const APPROACHES = 'approaches';
+
 /**
- * The Approach tab (§20).
+ * The Approach tab (§20) — the signature screen.
  *
  * Three RPCs feed it — headline metrics, the nine matrix cells, and the per-club
  * breakdown — and they share one filter set, so the matrix, the club rows, and the
  * drill-down behind a cell are always describing the same rounds.
  *
- * The layout puts the two GIR rates first because §8 makes GIR When Possible a
- * primary KPI that must never appear without GIR % beside it, then the miss pattern,
- * which is the reason this tab exists.
+ * The miss pattern leads, because it is the reason this tab exists. Then the sentence
+ * that reads it, then the quality grid, then the bag. §8 makes GIR When Possible a
+ * primary KPI that must never appear without GIR % beside it, and the grid keeps them
+ * adjacent.
  */
 export function ApproachScreen() {
   const navigation = useNavigation<ApproachNav>();
@@ -121,95 +130,107 @@ export function ApproachScreen() {
   return (
     <View style={styles.root}>
       <FilterBar />
-      <Screen scroll footerInset={spacing.xl} contentStyle={styles.content}>
-        {error !== null ? (
-          <View style={styles.errorBlock}>
-            <ErrorText message={error} />
-            <Button title="Try again" onPress={retry} variant="ghost" size="sm" />
-          </View>
-        ) : null}
+      <Screen scroll padded={false} footerInset={spacing.xl}>
+        <View style={styles.body}>
+          {error !== null ? (
+            <View style={styles.errorBlock}>
+              <ErrorText message={error} />
+              <Button title="Try again" onPress={retry} variant="ghost" size="sm" />
+            </View>
+          ) : null}
 
-        {stats ? <Headline stats={stats} vs={vs} /> : null}
-
-        <View>
-          <SectionHeader
+          <EyebrowRule
             title="Miss pattern"
-            subtitle="Where your approaches finish. Tap a cell for the shots behind it."
+            count={`${countText(attempts, 'shot')} · tap a zone`}
           />
-          <Card>
-            {matrix.data && matrix.data.attempts > 0 ? (
+          {matrix.data && matrix.data.attempts > 0 ? (
+            <>
               <ApproachMatrixGrid
                 matrix={matrix.data}
                 onSelectCell={openCell}
                 selectedCell={selectedCell}
+                // Aggregate tab only — across enough rounds the mean finish is a
+                // tendency rather than an afternoon (ui-primer §8).
+                showCentroid
               />
-            ) : (
-              <EmptyState
-                title="No matrix yet"
-                message="Your nine-cell miss pattern appears once approach shots are logged."
+              <MissReading matrix={matrix.data} girPct={stats?.headline.girPct} />
+            </>
+          ) : (
+            <EmptyState
+              title="No matrix yet"
+              message="Your nine-cell miss pattern appears once approach shots are logged."
+            />
+          )}
+
+          {stats ? (
+            <>
+              <EyebrowRule title="Quality" count={countText(attempts, APPROACH, APPROACHES)} />
+              <Quality stats={stats} vs={vs} />
+
+              <EyebrowRule title="Miss tendency" count="these overlap" />
+              <MetricBar
+                label="Short"
+                metric={stats.directionality.shortPct}
+                noun={APPROACH}
+                pluralNoun={APPROACHES}
+                sample="share"
+                color={colors.bad}
               />
-            )}
-          </Card>
+              <MetricBar
+                label="Long"
+                metric={stats.directionality.longPct}
+                noun={APPROACH}
+                pluralNoun={APPROACHES}
+                sample="share"
+                color={colors.neutral}
+              />
+              <MetricBar
+                label="Left"
+                metric={stats.directionality.leftPct}
+                noun={APPROACH}
+                pluralNoun={APPROACHES}
+                sample="share"
+                color={colors.neutral}
+              />
+              <MetricBar
+                label="Right"
+                metric={stats.directionality.rightPct}
+                noun={APPROACH}
+                pluralNoun={APPROACHES}
+                sample="share"
+                color={colors.neutral}
+              />
+              <Text style={styles.note}>
+                A short-left approach counts as both short and left, so these do not sum to
+                100%.
+              </Text>
+
+              <EyebrowRule title="Decision vs. execution" count="every shot, once" />
+              <ErrorMix breakdown={stats.errorBreakdown} />
+              <Text style={styles.note}>
+                Every approach and short-game shot lands in exactly one of these four (§10).
+              </Text>
+            </>
+          ) : null}
+
+          <ClubRows
+            title="By club"
+            items={byClub.data?.clubs ?? []}
+            clubOf={(club) => club.club}
+            metricOf={(club) => club.girPct}
+            attemptsOf={(club) => club.attempts}
+            colorOf={(club) => girTint(club.girPct)}
+            noteOf={(club) => dominantMiss(club)}
+            measureLabel="GIR"
+            renderDetail={(club) => <ApproachClubCard breakdown={club} />}
+            empty={
+              <Text style={styles.note}>
+                Approach shots recorded without a club don&apos;t show up here.
+              </Text>
+            }
+          />
+          <Text style={styles.caption}>GIR % per club · tap a row for the rest</Text>
         </View>
-
-        {stats ? (
-          <>
-            <View>
-              <SectionHeader
-                title="Miss tendency"
-                subtitle="These overlap — a short-left approach counts as both short and left."
-              />
-              <Card>
-                <TendencyRow
-                  label="Short"
-                  metric={stats.directionality.shortPct}
-                  color={colors.chart[0]}
-                />
-                <TendencyRow
-                  label="Long"
-                  metric={stats.directionality.longPct}
-                  color={colors.chart[1]}
-                />
-                <TendencyRow
-                  label="Left"
-                  metric={stats.directionality.leftPct}
-                  color={colors.chart[2]}
-                />
-                <TendencyRow
-                  label="Right"
-                  metric={stats.directionality.rightPct}
-                  color={colors.chart[3]}
-                />
-              </Card>
-            </View>
-
-            <View>
-              <SectionHeader
-                title="Decision vs. execution"
-                subtitle="Every approach and short-game shot lands in exactly one of these four."
-              />
-              <Card>
-                <ErrorMix breakdown={stats.errorBreakdown} />
-              </Card>
-            </View>
-          </>
-        ) : null}
-
-        <ClubBreakdownSection
-          title="By club"
-          items={byClub.data?.clubs ?? []}
-          clubOf={(club) => club.club}
-          countLabel={(club) => countText(club.attempts, 'approach', 'approaches')}
-          empty={
-            <Card>
-              <EmptyState
-                title="No club data yet"
-                message="Approach shots recorded without a club don't show up here."
-              />
-            </Card>
-          }
-          renderCard={(club) => <ApproachClubCard breakdown={club} />}
-        />
       </Screen>
     </View>
   );
@@ -221,81 +242,120 @@ type HeadlineCompare = (
 ) => TileComparison;
 
 /** §20 headline metrics. The two GIR rates sit together, by spec. */
-function Headline({ stats, vs }: { stats: StatsApproach; vs: HeadlineCompare }) {
+function Quality({ stats, vs }: { stats: StatsApproach; vs: HeadlineCompare }) {
   return (
-    <View style={styles.headline}>
-      <View style={styles.tileRow}>
-        <StatTile
-          label="GIR %"
-          metric={stats.headline.girPct}
-          style={styles.tile}
-          {...vs((c) => c.headline.girPct)}
-        />
-        <StatTile
-          label="GIR when possible"
-          metric={stats.headline.girWhenPossiblePct}
-          emphasis
-          style={styles.tile}
-          {...vs((c) => c.headline.girWhenPossiblePct)}
-        />
-      </View>
-
+    <StatGrid columns={4}>
+      <StatTile label="GIR" metric={stats.headline.girPct} {...vs((c) => c.headline.girPct)} />
       <StatTile
-        label="Average proximity"
+        label="Possible"
+        metric={stats.headline.girWhenPossiblePct}
+        emphasis
+        {...vs((c) => c.headline.girWhenPossiblePct)}
+      />
+      <StatTile
+        label="Prox"
         metric={stats.headline.avgProximity}
         format="feet"
         sampleLabel={proximitySampleLabel(stats.headline.avgProximity)}
         {...vs((c) => c.headline.avgProximity, 'lower')}
       />
-
-      <View style={styles.tileRow}>
-        <StatTile
-          label="Decision error"
-          metric={stats.headline.decisionErrorPct}
-          style={styles.tile}
-          {...vs((c) => c.headline.decisionErrorPct, 'lower')}
-        />
-        <StatTile
-          label="Execution error"
-          metric={stats.headline.executionErrorPct}
-          style={styles.tile}
-          {...vs((c) => c.headline.executionErrorPct, 'lower')}
-        />
-      </View>
-    </View>
+      <StatTile
+        label="Exec err"
+        metric={stats.headline.executionErrorPct}
+        tone="warn"
+        {...vs((c) => c.headline.executionErrorPct, 'lower')}
+      />
+    </StatGrid>
   );
 }
 
-function TendencyRow({
-  label,
-  metric,
-  color,
+/**
+ * The sentence that reads the matrix: where the average approach finishes, how many
+ * found the green, and what the busiest miss cell is.
+ *
+ * Worth stating in prose because the centre cell and GIR % *will* disagree and always
+ * should — the cell counts every approach that finished on the putting surface, while
+ * GIR scores it in regulation (plan §10.1). Naming both here is what stops that
+ * looking like a bug.
+ */
+function MissReading({
+  matrix,
+  girPct,
 }: {
-  label: string;
-  metric: Metric;
-  color: string | undefined;
+  matrix: ApproachMatrixData;
+  girPct: Metric | undefined;
 }) {
+  const finish = describeCentroid(matrix);
+  const green = matrix.cells.find((cell) => cell.cell === 'GIR');
+  const misses = matrix.cells
+    .filter((cell) => cell.cell !== 'GIR' && cell.attempts > 0)
+    .sort((a, b) => b.attempts - a.attempts);
+  // Named only when it is actually the busiest. With six cells tied there is no
+  // "your miss", and calling one of them out would invent a pattern — the same rule
+  // the grid uses to decide whether to outline a dominant cell.
+  const [busiest, runnerUp] = misses;
+  const worst = busiest && (!runnerUp || busiest.attempts > runnerUp.attempts) ? busiest : null;
+
+  if (!finish) return null;
+
   return (
-    <BarRow
-      label={label}
-      fraction={metric.value}
-      valueLabel={formatShare(metric)}
-      sampleLabel={
-        metric.denominator === 0
-          ? 'not enough data'
-          : `${metric.numerator} of ${metric.denominator} approaches`
-      }
-      color={color}
-    />
+    <Text style={styles.reading}>
+      <Text style={styles.readingStrong}>
+        {/* The glyph only appears when the grid is actually drawing one. */}
+        {finish.lean ? '✛ ' : ''}
+        Your average approach finishes {finish.text}.
+      </Text>
+      {green && green.share.denominator > 0
+        ? ` ${green.attempts} of ${green.share.denominator} found the green`
+        : ''}
+      {hasValue(girPct) ? `, ${metricText(girPct)} of them in regulation` : ''}
+      {worst
+        ? `. ${APPROACH_RESULT_LABELS[worst.cell]} alone is ${metricText(worst.share)}.`
+        : '.'}
+    </Text>
   );
+}
+
+/** The bar takes its colour from the rate, so the ramp keeps meaning *outcome*. */
+function girTint(metric: Metric): string {
+  if (!hasValue(metric)) return colors.borderStrong;
+  const value = metric.value as number;
+  if (value >= 0.4) return colors.good;
+  if (value >= 0.25) return colors.neutral;
+  return colors.bad;
+}
+
+/** The club's busiest miss — the one thing a row has width for beyond its rate. */
+function dominantMiss(club: ApproachClubBreakdown): string | null {
+  const candidates: [string, Metric][] = [
+    ['short', club.shortPct],
+    ['long', club.longPct],
+    ['left', club.leftPct],
+    ['right', club.rightPct],
+  ];
+  const observed = candidates.filter(([, metric]) => hasValue(metric));
+  if (observed.length === 0) return null;
+  // No floor: the row already prints the club's attempt count beside this, so a
+  // thin sample is visible rather than silently blanked. A golfer filtering to one
+  // round is asking what happened in that round.
+  const [label] = observed.sort(
+    (a, b) => (b[1].value as number) - (a[1].value as number),
+  )[0] as [string, Metric];
+  return label;
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
-  content: { gap: spacing.xl },
+  body: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xl },
   retry: { marginTop: spacing.md, alignSelf: 'flex-start' },
-  errorBlock: { gap: spacing.sm },
-  headline: { gap: spacing.md },
-  tileRow: { flexDirection: 'row', gap: spacing.md },
-  tile: { flexBasis: 0 },
+  errorBlock: { gap: spacing.sm, paddingTop: spacing.lg },
+  reading: { ...typography.body, color: colors.textSecondary, marginTop: spacing.sm },
+  readingStrong: { ...typography.bodyStrong, color: colors.text },
+  note: { ...typography.body, color: colors.textMuted, marginTop: spacing.sm },
+  caption: {
+    ...typography.count,
+    color: colors.textMuted,
+    textTransform: 'uppercase',
+    marginTop: spacing.sm,
+  },
 });

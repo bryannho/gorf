@@ -2,10 +2,12 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useCallback } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { Card } from '../../components/Card';
-import { SectionHeader } from '../../components/SectionHeader';
-import { StatTile } from '../../components/StatTile';
+import { Board, BoardCaption } from '../../components/Board';
+import { EyebrowRule } from '../../components/EyebrowRule';
+import { ScoreMarker } from '../../components/ScoreMarker';
 import type { SparkPoint } from '../../components/Sparkline';
+import { StatGrid, StatGridCell } from '../../components/StatGrid';
+import { StatTile } from '../../components/StatTile';
 import { compareBinder } from '../../components/stats/compareTile';
 import { CrossTabCard, type CrossTabRow } from '../../components/stats/CrossTabCard';
 import { MetricBar } from '../../components/stats/MetricBar';
@@ -13,15 +15,15 @@ import { StatsScaffold } from '../../components/stats/StatsScaffold';
 import { TrendCard } from '../../components/stats/TrendCard';
 import {
   DRIVE_QUALITY_COLORS,
-  SCORE_BUCKET_COLORS,
   countText,
+  hasValue,
   per18Text,
 } from '../../components/stats/statsDisplay';
 import { useFilters } from '../../hooks/useFilters';
 import { useScoreTrend, useStatsScoring } from '../../hooks/useStats';
 import { colors, spacing, typography } from '../../theme';
 import { DRIVE_QUALITY_LABELS, PUTT_BUCKET_LABELS } from '../../types/domain';
-import { SCORE_BUCKET_LABELS } from '../../types/stats';
+import type { Metric, Rate18 } from '../../types/stats';
 
 const HOLE = 'hole';
 const ROUND = 'round';
@@ -33,9 +35,13 @@ function shortDate(iso: string): string {
 /**
  * The Scoring tab (§21).
  *
- * Scores, the shape of those scores, the trend, and the cross-tab that connects them
- * back to the tee: *how often does each kind of drive turn into a double bogey?*
- * Sample sizes are attached to every figure, and an unobserved metric reads `—`.
+ * Scores, the shape of those scores in golf's own notation, the trend, and the
+ * cross-tab that connects them back to the tee: *how often does each kind of drive
+ * turn into a double bogey?*
+ *
+ * The putting figures sit **above** the chart, and the board holds the trend alone —
+ * a board carrying both a hero figure and a graph ends up carrying neither
+ * (ui-primer §9).
  */
 export function ScoringScreen() {
   const { filters, isFiltered, compareFilters, compareLabel } = useFilters();
@@ -68,16 +74,25 @@ export function ScoringScreen() {
     partial: point.isNine,
   }));
 
-  // Only labelled once the line actually exists — a single round is a dot, not a trend.
-  const oldestRound = trendRounds.length > 1 ? trendRounds[0] : undefined;
-  const newestRound = trendRounds.length > 1 ? trendRounds[trendRounds.length - 1] : undefined;
+  // Both captions are drawn from the first round; with only one they collapse onto
+  // the same date, which is the honest label for a one-round window.
+  const oldestRound = trendRounds[0];
+  const newestRound = trendRounds[trendRounds.length - 1];
 
   const trendEmptyLabel =
     trend.data === null && trend.loading
       ? 'Loading your trend…'
       : trend.error && trend.data === null
         ? "Trend couldn't load — pull down to try again"
-        : 'Two rounds needed before a trend means anything';
+        : 'No scored rounds in this window';
+
+  // The best round in the window — the one figure on this screen a golfer looks for
+  // before any rate. Null rather than 0 when nothing qualifies (spec §13).
+  const best = trendRounds.reduce<{ score: number; playedAt: string } | null>((low, point) => {
+    const score = point.scoreTo18;
+    if (score === null) return low;
+    return low === null || score < low.score ? { score, playedAt: point.playedAt } : low;
+  }, null);
 
   return (
     <StatsScaffold
@@ -104,182 +119,209 @@ export function ScoringScreen() {
         }));
 
         return (
-          <>
-            <View style={styles.section}>
-              <SectionHeader
-                title="Scoring"
-                subtitle={`${countText(data.rounds, ROUND)} · ${countText(
-                  data.holesScored,
-                  HOLE,
-                )} scored`}
-              />
-              <View style={styles.tiles}>
+          <View style={styles.body}>
+            <View style={styles.top}>
+              <StatGrid columns={3}>
                 <StatTile
-                  label="Avg score"
-                  metric={data.avgScore}
-                  format="decimal1"
-                  emphasis
-                  {...vs((c) => c.avgScore, 'lower')}
-                />
-                <StatTile
-                  label="Avg score (18)"
+                  label="Avg · 18"
                   metric={data.avgScorePer18}
                   format="decimal1"
+                  emphasis
                   {...vs((c) => c.avgScorePer18, 'lower')}
                 />
                 <StatTile
-                  label="Avg to par"
+                  label="To par"
                   metric={data.avgToPar}
                   format="toPar"
+                  detail="per round"
                   {...vs((c) => c.avgToPar, 'lower')}
                 />
-              </View>
-              <View style={styles.tiles}>
-                <StatTile
-                  label="Birdie"
-                  metric={data.birdiePct}
-                  detail={per18Text(data.birdiePer18)}
-                  {...vs((c) => c.birdiePct)}
+                <StatGridCell
+                  label="Best"
+                  value={best ? `${best.score}` : '—'}
+                  detail={best ? shortDate(best.playedAt).toLowerCase() : null}
+                  empty={best === null}
+                  accessibilityLabel={
+                    best
+                      ? `Best round: ${best.score}, ${shortDate(best.playedAt)}`
+                      : 'Best round: no rounds yet'
+                  }
                 />
-                <StatTile
-                  label="Par"
-                  metric={data.parPct}
-                  detail={per18Text(data.parPer18)}
-                  {...vs((c) => c.parPct)}
-                />
-                <StatTile
-                  label="Bogey"
-                  metric={data.bogeyPct}
-                  detail={per18Text(data.bogeyPer18)}
-                  {...vs((c) => c.bogeyPct, 'lower')}
-                />
-                <StatTile
-                  label="Double+"
-                  metric={data.doublePlusPct}
-                  detail={per18Text(data.doublePlusPer18)}
-                  {...vs((c) => c.doublePlusPct, 'lower')}
-                />
-              </View>
-              <View style={styles.tiles}>
-                <StatTile
-                  label="Holes with a penalty"
-                  metric={data.penaltyHolePct}
-                  detail={per18Text(data.penaltyHolePer18)}
-                  {...vs((c) => c.penaltyHolePct, 'lower')}
-                />
-                <StatTile
-                  label="Drives with a penalty"
-                  metric={data.drivingPenaltyPct}
-                  detail={per18Text(data.drivingPenaltyPer18)}
-                  {...vs((c) => c.drivingPenaltyPct, 'lower')}
-                />
-              </View>
+              </StatGrid>
             </View>
 
-            <View style={styles.section}>
-              <SectionHeader
-                title="Score trend"
-                subtitle="To par, scaled to 18 holes · oldest round on the left"
+            <EyebrowRule title="Hole outcomes" count={`${data.holesScored} scored`} />
+            <StatGrid columns={4}>
+              <OutcomeCell
+                label="Birdie"
+                metric={data.birdiePct}
+                per18={data.birdiePer18}
+                par={4}
+                score={3}
+                tone="emphasis"
               />
+              <OutcomeCell label="Par" metric={data.parPct} per18={data.parPer18} par={4} score={4} />
+              <OutcomeCell
+                label="Bogey"
+                metric={data.bogeyPct}
+                per18={data.bogeyPer18}
+                par={4}
+                score={5}
+                tone="warn"
+              />
+              <OutcomeCell
+                label="Double+"
+                metric={data.doublePlusPct}
+                per18={data.doublePlusPer18}
+                par={4}
+                score={6}
+                tone="bad"
+              />
+            </StatGrid>
+
+            {/* Above the chart on purpose (ui-primer §9): the board below holds the
+                graph and nothing else. */}
+            <EyebrowRule title="Putting & penalties" count="per round" />
+            <StatGrid columns={3}>
+              <StatTile
+                label="Putts"
+                metric={data.puttsPerRound}
+                format="decimal1"
+                {...vs((c) => c.puttsPerRound, 'lower')}
+              />
+              <StatTile
+                label="3-putts"
+                metric={data.threePuttPct}
+                detail={per18Text(data.threePuttPer18)}
+                tone="warn"
+                {...vs((c) => c.threePuttPct, 'lower')}
+              />
+              <StatTile
+                label="Holes w/ penalty"
+                metric={data.penaltyHolePct}
+                detail={per18Text(data.penaltyHolePer18)}
+                tone="warn"
+                {...vs((c) => c.penaltyHolePct, 'lower')}
+              />
+            </StatGrid>
+
+            <EyebrowRule title="Round by round" count="to par · oldest left" />
+            <Board style={styles.chartBoard}>
               <TrendCard
                 points={trendPoints}
                 emptyLabel={trendEmptyLabel}
-                reference={0}
                 axisLeft={oldestRound ? shortDate(oldestRound.playedAt) : undefined}
                 axisRight={newestRound ? shortDate(newestRound.playedAt) : undefined}
               />
-            </View>
+              <BoardCaption>
+                {countText(data.rounds, ROUND)} · scaled to 18 holes
+              </BoardCaption>
+            </Board>
 
-            <View style={styles.section}>
-              <SectionHeader title="Score distribution" subtitle="Share of holes scored" />
-              <Card>
-                {data.distribution.map((row) => (
-                  <MetricBar
-                    key={row.bucket}
-                    label={SCORE_BUCKET_LABELS[row.bucket]}
-                    metric={row.metric}
-                    noun={HOLE}
-                    sample="share"
-                    color={SCORE_BUCKET_COLORS[row.bucket]}
-                  />
-                ))}
-              </Card>
-            </View>
+            <EyebrowRule title="Double+ by drive" count="does it cost you" />
+            <CrossTabCard rows={doubleRows} measureLabel="double bogey or worse" noun={HOLE} />
 
-            <View style={styles.section}>
-              <SectionHeader
-                title="Double+ by drive quality"
-                subtitle="What each kind of tee shot costs you by the time the hole is over."
+            <EyebrowRule title="The rest of the hole" count={`${data.holesScored} holes`} />
+            <StatGrid columns={3}>
+              <StatTile
+                label="Putts / hole"
+                metric={data.puttsPerHole}
+                format="decimal1"
+                {...vs((c) => c.puttsPerHole, 'lower')}
               />
-              <CrossTabCard rows={doubleRows} measureLabel="double bogey or worse" noun={HOLE} />
-            </View>
-
-            <View style={styles.section}>
-              <SectionHeader
-                title="Putting & short game"
-                subtitle="Where the strokes at the end of the hole go"
+              <StatTile label="1-putt" metric={data.onePuttPct} {...vs((c) => c.onePuttPct)} />
+              <StatTile
+                label="Up & down"
+                metric={data.upDownPct}
+                emphasis
+                {...vs((c) => c.upDownPct)}
               />
-              {/* The two counting metrics first — they share a base (every hole with a
-                  putt count) — then the two rates, which sit on FULL holes only. Grouped
-                  that way so the row you are reading is the row that shares a denominator. */}
-              <View style={styles.tiles}>
-                <StatTile
-                  label="Putts / round"
-                  metric={data.puttsPerRound}
-                  format="decimal1"
-                  {...vs((c) => c.puttsPerRound, 'lower')}
-                />
-                <StatTile
-                  label="Putts / hole"
-                  metric={data.puttsPerHole}
-                  format="decimal1"
-                  {...vs((c) => c.puttsPerHole, 'lower')}
-                />
-              </View>
-              <View style={styles.tiles}>
-                <StatTile
-                  label="1-putt"
-                  metric={data.onePuttPct}
-                  {...vs((c) => c.onePuttPct)}
-                />
-                <StatTile
-                  label="3-putt"
-                  metric={data.threePuttPct}
-                  detail={per18Text(data.threePuttPer18)}
-                  {...vs((c) => c.threePuttPct, 'lower')}
-                />
-              </View>
-              {/* The short-game half of the section, on its own row so it reads as
-                  the separate question it is — and emphasised to match Overview. */}
-              <View style={styles.tiles}>
-                <StatTile
-                  label="Up & down"
-                  metric={data.upDownPct}
-                  emphasis
-                  {...vs((c) => c.upDownPct)}
-                />
-              </View>
-              <Card>
-                <Text style={styles.cardTitle}>Make % by distance</Text>
-                {data.makePctByBucket.map((row) => (
-                  <MetricBar
-                    key={row.bucket}
-                    label={PUTT_BUCKET_LABELS[row.bucket]}
-                    metric={row.makePct}
-                    noun="putt"
-                  />
-                ))}
-              </Card>
-            </View>
-          </>
+            </StatGrid>
+
+            <EyebrowRule title="Make % by distance" count="putts attempted" />
+            {data.makePctByBucket.map((row) => (
+              <MetricBar
+                key={row.bucket}
+                label={PUTT_BUCKET_LABELS[row.bucket]}
+                metric={row.makePct}
+                noun="putt"
+                sample="share"
+                color={makeTint(row.makePct)}
+              />
+            ))}
+
+            <Text style={styles.note}>
+              Putts per hole and per round share a base — every hole carrying a putt count,
+              quick-scored holes included. The 1-putt and 3-putt rates sit on fully tracked
+              holes only, because they are claims about how a hole was putted (§10).
+            </Text>
+          </View>
         );
       }}
     </StatsScaffold>
   );
 }
 
+/**
+ * A hole-outcome cell, marked with the scorecard notation golfers already read.
+ *
+ * These keep the display face while the matrix and bars use mono: this is a screen's
+ * second block, four large figures, and it sits in the headline tier rather than the
+ * chart tier (ui-primer §11.3).
+ */
+function OutcomeCell({
+  label,
+  metric,
+  per18,
+  par,
+  score,
+  tone = 'default',
+}: {
+  label: string;
+  metric: Metric;
+  per18: Rate18;
+  par: number;
+  score: number;
+  tone?: 'default' | 'emphasis' | 'warn' | 'bad';
+}) {
+  const observed = hasValue(metric);
+  const count = per18.value === null ? null : `${per18.value.toFixed(1)} / 18`;
+
+  return (
+    <StatGridCell
+      // The notation golfers already read on a paper card, at size — a circle for a
+      // birdie, a square for a bogey. Par gets a dot rather than nothing, because in
+      // a labelled row an empty slot reads as missing rather than as par.
+      glyph={<ScoreMarker score={score} par={par} size="sm" />}
+      label={label}
+      value={observed ? `${Math.round((metric.value as number) * 100)}` : '—'}
+      suffix="%"
+      detail={count}
+      tone={tone}
+      empty={!observed}
+      accessibilityLabel={`${label}: ${observed ? `${Math.round((metric.value as number) * 100)} percent` : 'no data'}${count ? `, ${count} per round` : ''}`}
+    />
+  );
+}
+
+/**
+ * Make rate on the ramp: a short putt you hole most of the time is fairway, one you
+ * hole rarely is not. The buckets themselves are not graded — a 30-footer missed is
+ * not a mistake — so this reads the rate, not the distance.
+ */
+function makeTint(metric: Metric): string {
+  if (!hasValue(metric)) return colors.borderStrong;
+  const value = metric.value as number;
+  if (value >= 0.6) return colors.good;
+  if (value >= 0.3) return colors.neutral;
+  return colors.bad;
+}
+
 const styles = StyleSheet.create({
-  section: { paddingHorizontal: spacing.lg, paddingTop: spacing.xl },
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.sm },
-  cardTitle: { ...typography.label, color: colors.textSecondary, textTransform: 'uppercase' },
+  body: { paddingHorizontal: spacing.lg },
+  top: { paddingTop: spacing.lg },
+  // The board holds the graph alone here, so it needs less vertical padding than one
+  // carrying a hero figure.
+  chartBoard: { paddingTop: spacing.md, paddingBottom: spacing.md },
+  note: { ...typography.body, color: colors.textMuted, marginTop: spacing.lg },
 });

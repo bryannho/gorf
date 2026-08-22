@@ -1,97 +1,157 @@
 /**
- * gorf design tokens.
+ * gorf design tokens — the **Yardage Book** direction (ui-primer.md).
  *
  * Every color, size, radius, and shadow in the app comes from here — see
  * CLAUDE.md "Styling". No inline hex values, no magic numbers in StyleSheet.
+ *
+ * Two ideas carry the whole design:
+ *
+ * 1. **Colour is the metric.** The schema grades outcomes GOOD/NEUTRAL/BAD/DISASTER,
+ *    and the palette paints that ladder with the ladder golfers already read —
+ *    fairway → rough → bunker → hazard. Hue walks green → olive → ochre → clay and
+ *    luminance falls the whole way, so the order survives greyscale. Chrome is drawn
+ *    in ink, never in green, which is what keeps green meaning *good* rather than
+ *    meaning *gorf*.
+ * 2. **The display face announces; the mono reports.** Big Shoulders is the headline
+ *    tier only. Every figure inside a chart is IBM Plex Mono. Keeping the display
+ *    face out of the charts is what stops it becoming a texture.
+ *
+ * No dark mode, on purpose: this app gets used at noon on an exposed tee box.
  */
 
 const palette = {
-  fairway900: '#06251B',
-  fairway800: '#0B3D2E',
-  fairway700: '#12563F',
-  fairway600: '#1B7355',
-  fairway500: '#2A9970',
-  fairway300: '#7FCFAE',
-  fairway100: '#DCF2E8',
+  // ── OUTCOME RAMP — where the ball ended up. Good → Disaster.
+  fairway: '#17694A',
+  fairwayTint: '#D4E7DC',
+  fairwayLite: '#3FA87C', // on ink only
+  fairwayDeep: '#0E4A33', // eagle+, and strokes on the green blob
+  rough: '#6E8140',
+  roughTint: '#E1E6CF',
+  roughLite: '#93A94E', // on ink only
+  roughInk: '#55672E', // rough as TEXT on paper (contrast)
+  sand: '#C0871F',
+  sandTint: '#F2E4C4',
+  sandLite: '#CE9A33', // on ink only
+  sandInk: '#8B6011', // sand as TEXT on paper (contrast)
+  hazard: '#A93B2B',
+  hazardTint: '#F2D8D3',
+  hazardLite: '#C6604D', // on ink only
 
-  sand600: '#B08340',
-  sand500: '#D9A441',
-  sand200: '#F5E2BC',
-
-  flag600: '#C0392B',
-  flag500: '#E05B4B',
-  flag200: '#F8D7D2',
-
-  sky600: '#2B6CB0',
-  sky500: '#4A90D9',
-  sky200: '#D6E7F7',
-
-  ink900: '#0E1512',
-  ink700: '#2C3A34',
-  ink500: '#5C6B64',
-  ink400: '#8A9791',
-  ink300: '#B7C1BC',
-  ink200: '#DCE3DF',
-  ink100: '#EDF1EF',
-  ink50: '#F6F8F7',
-  white: '#FFFFFF',
+  // ── INK & PAPER
+  paper: '#ECEFEA', // app background — cool dew-grey, deliberately not white
+  paper2: '#E2E7E1', // recessed / bar tracks / unselected chips
+  white: '#FFFFFF', // raised surfaces, now a signal rather than the default
+  ink: '#14211C', // primary text AND the board fill
+  ink2: '#3D4B44', // secondary text
+  ink3: '#74827A', // muted text, counts
+  rule: '#CBD4CB', // hairline rules, grid lines
+  rule2: '#A9B5AB', // stronger rule, `—` no-data glyph
+  onInk: '#F0F4EE', // text on the board
+  onInk2: '#93A69B', // muted text on the board
 } as const;
 
+/**
+ * The `-Ink` suffixed values exist because `sand` and `rough` are legible as **fills**
+ * but fall below 4.5:1 as **text** on paper. Use `sand`/`rough` for bars, swatches and
+ * strokes; use `sandInk`/`roughInk` when the same idea is a text colour.
+ *
+ * The `-Lite` values exist because the base ramp is too dark to read on the ink
+ * board. They are for board content only.
+ */
 export const colors = {
   // surfaces
-  background: palette.ink50,
+  background: palette.paper,
   surface: palette.white,
-  surfaceAlt: palette.ink100,
-  surfaceInverse: palette.fairway800,
-  border: palette.ink200,
-  borderStrong: palette.ink300,
+  surfaceAlt: palette.paper2,
+  /** The board — one inked panel per screen, maximum. */
+  surfaceInverse: palette.ink,
+  border: palette.rule,
+  borderStrong: palette.rule2,
 
   // text
-  text: palette.ink900,
-  textSecondary: palette.ink500,
-  textMuted: palette.ink400,
-  textInverse: palette.white,
+  text: palette.ink,
+  textSecondary: palette.ink2,
+  textMuted: palette.ink3,
+  textInverse: palette.onInk,
+  textInverseMuted: palette.onInk2,
   textOnPrimary: palette.white,
 
-  // brand
-  primary: palette.fairway700,
-  primaryDark: palette.fairway800,
-  primaryLight: palette.fairway100,
-  primaryBorder: palette.fairway300,
+  // brand — green survives on exactly two pieces of chrome (primer §11.1): the
+  // Start-a-round CTA and the active tab. Everywhere else chrome is ink.
+  primary: palette.fairway,
+  primaryDark: palette.fairwayDeep,
+  primaryLight: palette.fairwayTint,
+  primaryBorder: palette.fairway,
 
-  // semantic — shot quality / outcomes
-  good: palette.fairway600,
-  goodSoft: palette.fairway100,
-  neutral: palette.sky600,
-  neutralSoft: palette.sky200,
-  bad: palette.sand600,
-  badSoft: palette.sand200,
-  disaster: palette.flag600,
-  disasterSoft: palette.flag200,
+  // semantic — shot quality / outcomes. The ramp.
+  good: palette.fairway,
+  goodSoft: palette.fairwayTint,
+  goodDeep: palette.fairwayDeep,
+  neutral: palette.rough,
+  neutralSoft: palette.roughTint,
+  bad: palette.sand,
+  badSoft: palette.sandTint,
+  disaster: palette.hazard,
+  disasterSoft: palette.hazardTint,
+
+  /** The ramp as *text* on paper — `neutral` and `bad` are too pale to read at size. */
+  neutralInk: palette.roughInk,
+  badInk: palette.sandInk,
+
+  /** The ramp as content on the ink board, where the base stops being legible. */
+  goodOnInk: palette.fairwayLite,
+  neutralOnInk: palette.roughLite,
+  badOnInk: palette.sandLite,
+  disasterOnInk: palette.hazardLite,
 
   // states
-  danger: palette.flag600,
-  dangerSoft: palette.flag200,
-  warning: palette.sand500,
-  warningSoft: palette.sand200,
-  success: palette.fairway600,
-  successSoft: palette.fairway100,
-  info: palette.sky500,
-  infoSoft: palette.sky200,
+  danger: palette.hazard,
+  dangerSoft: palette.hazardTint,
+  warning: palette.sand,
+  warningSoft: palette.sandTint,
+  success: palette.fairway,
+  successSoft: palette.fairwayTint,
+  info: palette.rough,
+  infoSoft: palette.roughTint,
 
-  // chart series (ordered; used by BarRow / Sparkline)
-  chart: [
-    palette.fairway600,
-    palette.sky600,
-    palette.sand500,
-    palette.flag500,
-    palette.fairway300,
-    palette.ink400,
-  ] as string[],
+  // chart series — ordered and semantic, no longer arbitrary
+  chart: [palette.fairway, palette.rough, palette.sand, palette.hazard, palette.ink3] as string[],
 
   // misc
-  scrim: 'rgba(6, 37, 27, 0.45)',
+  scrim: 'rgba(20, 33, 28, 0.45)',
   transparent: 'transparent',
+} as const;
+
+/**
+ * The approach matrix's four heat steps, plus the centre cell.
+ *
+ * One warm hue in four steps, pale enough that cell text stays `ink2` at *every*
+ * level — which is what removed the old "text on heat" inversion rather than
+ * restyling it. They live here rather than in the component because every colour in
+ * the app comes from this file (CLAUDE.md "Styling"); the *scale* that maps a share
+ * onto one of them stays in `matrixHeat.ts`, where its reasoning is.
+ */
+export const matrixHeat = {
+  level0: '#FBF4E6',
+  level1: '#F6EBD5',
+  level2: '#EFDDB4',
+  level3: '#E6CE96',
+  /** The target, and the one cell whose colour never depends on the data. */
+  centre: '#D6E9DE',
+  centreLabel: '#4C7A63',
+  /** The per-cell count — a step muted from `ink3`, so it sits under the figure. */
+  count: '#8D998F',
+} as const;
+
+/**
+ * Ink-board line and grid strokes. The `E` gridline is drawn brighter than the rest
+ * so even par reads as the anchor rather than as one tick among three.
+ */
+export const boardStrokes = {
+  grid: 'rgba(255, 255, 255, 0.09)',
+  gridAnchor: 'rgba(255, 255, 255, 0.20)',
+  /** Deliberately quieter than the markers — that is what makes their colour readable. */
+  trendLine: 'rgba(240, 244, 238, 0.42)',
 } as const;
 
 export const spacing = {
@@ -108,59 +168,117 @@ export const spacing = {
 export const radii = {
   sm: 6,
   md: 10,
-  lg: 14,
+  lg: 16,
   xl: 20,
   pill: 999,
 } as const;
 
+/**
+ * Weight lives in the family name, not in `fontWeight` — RN registers these faces
+ * under their full names, and adding `fontWeight` alongside breaks resolution on
+ * Android (primer §3).
+ */
 export const fonts = {
-  regular: 'Inter_400Regular',
-  medium: 'Inter_500Medium',
-  semibold: 'Inter_600SemiBold',
-  bold: 'Inter_700Bold',
+  /** Display tier — headline figures and screen titles only, never below 20px. */
+  display: 'BigShouldersDisplay_700Bold',
+  displayHeavy: 'BigShouldersDisplay_800ExtraBold',
+  /** Data tier — every figure inside a chart, plus all labels. */
+  mono: 'IBMPlexMono_400Regular',
+  monoMedium: 'IBMPlexMono_500Medium',
+  monoSemibold: 'IBMPlexMono_600SemiBold',
+  /** Interface tier — every sentence a golfer reads. */
+  regular: 'InstrumentSans_400Regular',
+  medium: 'InstrumentSans_500Medium',
+  semibold: 'InstrumentSans_600SemiBold',
+  bold: 'InstrumentSans_600SemiBold',
 } as const;
 
 export const fontSizes = {
-  xs: 11,
-  sm: 13,
-  md: 15,
-  lg: 17,
-  xl: 20,
+  xs: 9,
+  sm: 11,
+  md: 13,
+  lg: 15.5,
+  xl: 19,
   xxl: 26,
-  display: 34,
-  hero: 44,
+  display: 36,
+  hero: 72,
 } as const;
 
+/**
+ * `lineHeight` and `letterSpacing` are absolute in RN, not ratios or `em` — the
+ * values below are already converted from the mockup's CSS.
+ *
+ * **Display leading is never tighter than the font size.** The mockup runs Big
+ * Shoulders at a 0.8 line-height, which CSS renders by letting the glyphs overflow
+ * their box. RN *clips* to the box instead, which docks the bottom off a figure like
+ * `+6.0` and renders it `+6.U`. These are single-line figures, so leading equal to
+ * the size looks identical and simply stops cutting them. Every Big Shoulders role
+ * also carries `includeFontPadding: false`, which is what keeps the extra leading
+ * from reappearing as space on Android.
+ */
+const noPad = { includeFontPadding: false } as const;
+
 export const typography = {
-  display: { fontFamily: fonts.bold, fontSize: fontSizes.display, lineHeight: 40 },
-  title: { fontFamily: fonts.bold, fontSize: fontSizes.xxl, lineHeight: 32 },
-  heading: { fontFamily: fonts.semibold, fontSize: fontSizes.xl, lineHeight: 26 },
-  subheading: { fontFamily: fonts.semibold, fontSize: fontSizes.lg, lineHeight: 22 },
-  body: { fontFamily: fonts.regular, fontSize: fontSizes.md, lineHeight: 21 },
-  bodyStrong: { fontFamily: fonts.medium, fontSize: fontSizes.md, lineHeight: 21 },
-  caption: { fontFamily: fonts.regular, fontSize: fontSizes.sm, lineHeight: 18 },
-  captionStrong: { fontFamily: fonts.medium, fontSize: fontSizes.sm, lineHeight: 18 },
-  label: { fontFamily: fonts.semibold, fontSize: fontSizes.xs, lineHeight: 14, letterSpacing: 0.6 },
+  // ── Display tier: Big Shoulders. Headline figures and screen titles ONLY.
+  hero: { fontFamily: fonts.displayHeavy, fontSize: 72, lineHeight: 74, ...noPad },
+  screenTitle: {
+    fontFamily: fonts.display,
+    fontSize: 30,
+    lineHeight: 32,
+    letterSpacing: 0.6,
+    ...noPad,
+  },
+  wordmark: {
+    fontFamily: fonts.displayHeavy,
+    fontSize: 32,
+    lineHeight: 34,
+    letterSpacing: 0.6,
+    ...noPad,
+  },
+  statValue: { fontFamily: fonts.display, fontSize: 36, lineHeight: 38, ...noPad },
+  statValueSm: { fontFamily: fonts.display, fontSize: 26, lineHeight: 28, ...noPad },
+  roundScore: { fontFamily: fonts.display, fontSize: 46, lineHeight: 48, ...noPad },
+
+  // ── Data tier: IBM Plex Mono. Every figure inside a chart, plus all labels.
+  eyebrow: { fontFamily: fonts.monoSemibold, fontSize: 10, lineHeight: 13, letterSpacing: 1.5 },
+  label: { fontFamily: fonts.monoMedium, fontSize: 9.5, lineHeight: 12, letterSpacing: 1.2 },
+  figure: { fontFamily: fonts.monoSemibold, fontSize: 13.5, lineHeight: 16, letterSpacing: -0.3 },
+  figureLg: { fontFamily: fonts.monoSemibold, fontSize: 19, lineHeight: 22, letterSpacing: -0.4 },
+  count: { fontFamily: fonts.mono, fontSize: 9, lineHeight: 12, letterSpacing: 0.4 },
+
+  // ── Interface tier: Instrument Sans. Every sentence a golfer reads.
+  body: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 19 },
+  bodyStrong: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 19 },
+  itemTitle: { fontFamily: fonts.semibold, fontSize: 15.5, lineHeight: 18, letterSpacing: -0.1 },
+
+  // ── Interface, larger. Auth and settings screens carry real sentences and headings
+  //    at a size the four stats tabs never need.
+  title: { fontFamily: fonts.display, fontSize: 30, lineHeight: 32, letterSpacing: 0.6, ...noPad },
+  heading: { fontFamily: fonts.semibold, fontSize: 17, lineHeight: 22, letterSpacing: -0.1 },
+  subheading: { fontFamily: fonts.semibold, fontSize: 15.5, lineHeight: 20, letterSpacing: -0.1 },
+  bodyLg: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22 },
+  caption: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 17 },
+  captionStrong: { fontFamily: fonts.semibold, fontSize: 12, lineHeight: 17 },
 } as const;
 
 export const shadows = {
   none: {},
   sm: {
-    shadowColor: palette.ink900,
+    shadowColor: palette.ink,
     shadowOpacity: 0.06,
     shadowRadius: 4,
     shadowOffset: { width: 0, height: 1 },
     elevation: 1,
   },
   md: {
-    shadowColor: palette.ink900,
+    shadowColor: palette.ink,
     shadowOpacity: 0.09,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 3 },
     elevation: 3,
   },
   lg: {
-    shadowColor: palette.ink900,
+    shadowColor: palette.ink,
     shadowOpacity: 0.14,
     shadowRadius: 20,
     shadowOffset: { width: 0, height: 8 },
@@ -170,8 +288,20 @@ export const shadows = {
 
 /** Non-touch element sizes that recur across the stats views. */
 export const sizes = {
-  barTrack: 8,
-  barTrackTall: 12,
+  barTrack: 9,
+  /** The stacked distribution ribbon. */
+  barTrackTall: 16,
+  /**
+   * NOT `StyleSheet.hairlineWidth`. A 1px CSS rule at DPR 3 is 3 device pixels;
+   * `hairlineWidth` is 1, which makes the ruled grid roughly three times fainter
+   * than the mockup and the structure disappears (primer §10).
+   */
+  ruleWidth: 1,
+  gridCellPadV: 9,
+  gridCellPadH: 10,
+  barRowHeight: 26,
+  /** Scorecard strip markers — glyph only, no score inside. */
+  markerXs: 9,
 } as const;
 
 /** Minimum touch target for in-round entry controls (CLAUDE.md "Styling"). */
@@ -184,6 +314,8 @@ export const hitSize = {
 
 export const theme = {
   colors,
+  matrixHeat,
+  boardStrokes,
   spacing,
   sizes,
   radii,

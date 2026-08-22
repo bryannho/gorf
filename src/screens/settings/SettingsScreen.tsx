@@ -103,6 +103,6 @@ const styles = StyleSheet.create({
   linkRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   linkText: { flex: 1, gap: spacing.xxs },
   linkTitle: { ...typography.bodyStrong, color: colors.text },
-  linkSubtitle: { ...typography.caption, color: colors.textSecondary },
+  linkSubtitle: { ...typography.body, color: colors.textSecondary },
   chevron: { ...typography.heading, color: colors.textMuted },
 });

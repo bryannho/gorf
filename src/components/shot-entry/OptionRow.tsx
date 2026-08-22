@@ -79,8 +79,8 @@ export function OptionRow<T extends string>({
 
 const styles = StyleSheet.create({
   wrap: { gap: spacing.xs },
-  label: { ...typography.label, color: colors.textSecondary, textTransform: 'uppercase' },
-  row: { flexDirection: 'row', gap: spacing.sm },
+  label: { ...typography.label, color: colors.textMuted, textTransform: 'uppercase' },
+  row: { flexDirection: 'row', gap: spacing.xs },
   rowWrapped: { flexWrap: 'wrap' },
   option: {
     flex: 1,
@@ -88,30 +88,44 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     minHeight: hitSize.chip,
     paddingHorizontal: spacing.sm,
-    borderRadius: radii.md,
+    borderRadius: radii.sm + 3,
     backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderStrong,
+    borderWidth: 1.5,
+    borderColor: colors.border,
   },
   optionWrapped: { flex: 0, minWidth: hitSize.panelButton * 2, paddingHorizontal: spacing.md },
-  optionSelected: { backgroundColor: colors.primaryLight, borderColor: colors.primaryBorder },
-  optionText: { ...typography.bodyStrong, color: colors.textSecondary },
-  optionTextSelected: { color: colors.primary },
+  // Selected is an ink fill, not a green tint: the panel puts four or five of these
+  // in a row, and the chosen one has to win against its neighbours, not blend.
+  optionSelected: { backgroundColor: colors.text, borderColor: colors.text },
+  optionText: {
+    ...typography.statValueSm,
+    fontSize: 19,
+    lineHeight: 20,
+    color: colors.textSecondary,
+    textTransform: 'uppercase',
+  },
+  optionTextSelected: { color: colors.textInverse },
   pressed: { opacity: 0.7 },
 });
 
+/**
+ * Drive quality picks up the ramp on selection — the golfer taps "Bad" and the button
+ * turns bunker-ochre, the same colour the Driving tab will paint that shot with.
+ * Solid fills rather than tints, so the choice is unmistakable at arm's length in
+ * sunlight.
+ */
 const selectedTone = StyleSheet.create({
-  default: { backgroundColor: colors.primaryLight, borderColor: colors.primaryBorder },
-  good: { backgroundColor: colors.goodSoft, borderColor: colors.good },
-  neutral: { backgroundColor: colors.neutralSoft, borderColor: colors.neutral },
-  bad: { backgroundColor: colors.badSoft, borderColor: colors.bad },
-  disaster: { backgroundColor: colors.disasterSoft, borderColor: colors.disaster },
+  default: { backgroundColor: colors.text, borderColor: colors.text },
+  good: { backgroundColor: colors.good, borderColor: colors.good },
+  neutral: { backgroundColor: colors.neutral, borderColor: colors.neutral },
+  bad: { backgroundColor: colors.bad, borderColor: colors.bad },
+  disaster: { backgroundColor: colors.disaster, borderColor: colors.disaster },
 });
 
 const selectedTextTone = StyleSheet.create({
-  default: { color: colors.primary },
-  good: { color: colors.good },
-  neutral: { color: colors.neutral },
-  bad: { color: colors.bad },
-  disaster: { color: colors.disaster },
+  default: { color: colors.textInverse },
+  good: { color: colors.textOnPrimary },
+  neutral: { color: colors.textOnPrimary },
+  bad: { color: colors.textOnPrimary },
+  disaster: { color: colors.textOnPrimary },
 });

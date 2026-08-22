@@ -2,19 +2,22 @@ import { useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '../../components/Button';
-import { Card } from '../../components/Card';
+import { DragList } from '../../components/DragList';
 import { ErrorText } from '../../components/ErrorText';
 import { LoadingView } from '../../components/LoadingView';
 import { Screen } from '../../components/Screen';
 import { SectionHeader } from '../../components/SectionHeader';
 import { useClubBag } from '../../hooks/useClubBag';
 import { CLUBS, CLUB_LONG_LABELS, CLUB_LABELS, type Club } from '../../types/domain';
-import { colors, hitSize, radii, spacing, typography } from '../../theme';
+import { colors, hitSize, radii, shadows, sizes, spacing, typography } from '../../theme';
 
 export function ClubBagScreen() {
-  const { clubs, loading, error, add, remove, move, reset } = useClubBag();
+  const { clubs, loading, error, add, remove, reorder, reset } = useClubBag();
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
+  // The scroll view has to stand down while a row is being dragged; on iOS its pan
+  // is native and wins the gesture otherwise.
+  const [dragging, setDragging] = useState(false);
 
   const inBag = useMemo(() => new Set(clubs.map((c) => c.club)), [clubs]);
   const available = useMemo(() => CLUBS.filter((c) => !inBag.has(c)), [inBag]);
@@ -42,14 +45,19 @@ export function ClubBagScreen() {
   if (loading) return <LoadingView label="Loading your bag" />;
 
   return (
-    <Screen scroll>
-      <SectionHeader
-        title="Your bag"
-        subtitle="Order here is the order the picker shows during a round."
-      />
+    <Screen scroll scrollEnabled={!dragging}>
+      {/* The sentence sits below the rule, not in its right-hand slot: that slot
+          takes a count, and prose belongs under the block it explains (primer §5.3). */}
+      <SectionHeader title="Your bag" subtitle={`${clubs.length} clubs`} />
+      <Text style={styles.sectionNote}>
+        Drag a club by its handle to reorder. This order is the order the picker shows
+        during a round.
+      </Text>
       <ErrorText message={error} />
 
-      <Card padded={false}>
+      {/* No Card: a lifted row casts a shadow, and a card that clips to its radius
+          would cut it off. The ruled list is the app's default anyway (primer §6). */}
+      <View style={styles.list}>
         {clubs.length === 0 ? (
           <View style={styles.emptyBag}>
             <Text style={styles.emptyText}>Your bag is empty.</Text>
@@ -61,52 +69,44 @@ export function ClubBagScreen() {
             />
           </View>
         ) : (
-          clubs.map((entry, index) => (
-            <View key={entry.id} style={[styles.row, index > 0 && styles.rowDivider]}>
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>{CLUB_LABELS[entry.club]}</Text>
-              </View>
-              <Text style={styles.rowLabel}>{entry.label ?? CLUB_LONG_LABELS[entry.club]}</Text>
+          <DragList
+            data={clubs}
+            keyOf={(entry) => entry.id}
+            rowHeight={ROW_HEIGHT}
+            labelOf={(entry) => entry.label ?? CLUB_LONG_LABELS[entry.club]}
+            onDragChange={setDragging}
+            onReorder={(next) => void run(() => reorder(next))}
+            renderItem={({ item: entry, index, dragging, handle }) => (
+              <View style={[styles.row, index > 0 && styles.rowDivider, dragging && styles.rowDragging]}>
+                <View style={styles.handle} {...handle.handlers} {...handle.a11y}>
+                  {/* Three rules, the universal grip. Drawn rather than a glyph so it
+                      cannot fall back to tofu on a device missing the character. */}
+                  <View style={styles.grip} />
+                  <View style={styles.grip} />
+                  <View style={styles.grip} />
+                </View>
 
-              <Pressable
-                onPress={() => void run(() => move(entry.id, -1))}
-                disabled={index === 0 || busy}
-                accessibilityLabel={`Move ${CLUB_LONG_LABELS[entry.club]} up`}
-                accessibilityRole="button"
-                style={({ pressed }) => [
-                  styles.iconButton,
-                  (index === 0 || busy) && styles.iconDisabled,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Text style={styles.icon}>↑</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => void run(() => move(entry.id, 1))}
-                disabled={index === clubs.length - 1 || busy}
-                accessibilityLabel={`Move ${CLUB_LONG_LABELS[entry.club]} down`}
-                accessibilityRole="button"
-                style={({ pressed }) => [
-                  styles.iconButton,
-                  (index === clubs.length - 1 || busy) && styles.iconDisabled,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Text style={styles.icon}>↓</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => confirmRemove(entry.id, entry.club)}
-                disabled={busy}
-                accessibilityLabel={`Remove ${CLUB_LONG_LABELS[entry.club]}`}
-                accessibilityRole="button"
-                style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
-              >
-                <Text style={[styles.icon, styles.removeIcon]}>×</Text>
-              </Pressable>
-            </View>
-          ))
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>{CLUB_LABELS[entry.club]}</Text>
+                </View>
+                <Text style={styles.rowLabel} numberOfLines={1}>
+                  {entry.label ?? CLUB_LONG_LABELS[entry.club]}
+                </Text>
+
+                <Pressable
+                  onPress={() => confirmRemove(entry.id, entry.club)}
+                  disabled={busy}
+                  accessibilityLabel={`Remove ${CLUB_LONG_LABELS[entry.club]}`}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+                >
+                  <Text style={[styles.icon, styles.removeIcon]}>×</Text>
+                </Pressable>
+              </View>
+            )}
+          />
         )}
-      </Card>
+      </View>
 
       <View style={styles.spacer} />
 
@@ -154,26 +154,56 @@ export function ClubBagScreen() {
   );
 }
 
+/** `DragList` needs a fixed row height; this is the one place it is declared. */
+const ROW_HEIGHT = 56;
+
 const styles = StyleSheet.create({
+  list: {
+    borderTopWidth: sizes.ruleWidth,
+    borderBottomWidth: sizes.ruleWidth,
+    borderColor: colors.border,
+  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    minHeight: hitSize.min,
+    paddingHorizontal: spacing.sm,
+    height: ROW_HEIGHT,
+    // Opaque, so a lifted row hides the one it passes rather than blending with it.
+    backgroundColor: colors.background,
   },
-  rowDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  rowDivider: { borderTopWidth: sizes.ruleWidth, borderTopColor: colors.border },
+  // Lifted off the page while under the finger, so it is obvious which row moves.
+  rowDragging: {
+    backgroundColor: colors.surfaceAlt,
+    borderTopColor: colors.transparent,
+    ...shadows.md,
+  },
+  handle: {
+    width: hitSize.min,
+    height: hitSize.min,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+  },
+  grip: {
+    width: 16,
+    height: sizes.ruleWidth + 1,
+    borderRadius: 1,
+    backgroundColor: colors.borderStrong,
+  },
   badge: {
     minWidth: 44,
     paddingVertical: spacing.xs,
     paddingHorizontal: spacing.sm,
     borderRadius: radii.sm,
-    backgroundColor: colors.primaryLight,
+    backgroundColor: colors.surfaceAlt,
     alignItems: 'center',
   },
-  badgeText: { ...typography.captionStrong, color: colors.primary },
+  // The club abbreviation, in the same face and weight the tracker's club chips use.
+  badgeText: { ...typography.statValueSm, fontSize: 19, lineHeight: 21, color: colors.text },
   rowLabel: { ...typography.body, color: colors.text, flex: 1 },
+  sectionNote: { ...typography.body, color: colors.textMuted, marginBottom: spacing.sm },
   iconButton: {
     width: hitSize.min,
     height: hitSize.min,

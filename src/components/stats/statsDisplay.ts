@@ -15,13 +15,6 @@ import type { Metric, Rate18, ScoreBucket } from '../../types/stats';
 /** The one place the no-data glyph is spelled, so it can never drift into a `0`. */
 export const NO_DATA = '—';
 
-/**
- * Below this, a group is too thin to compare against another one. Used only to
- * decide whether a cross-tab prints its "X-point swing" sentence — the rows
- * themselves always render, with their real (small) sample attached.
- */
-export const MIN_COMPARE_SAMPLE = 5;
-
 export type MetricFormat = 'percent' | 'decimal1' | 'feet' | 'count';
 
 /** True when the metric has something real to show, as opposed to no observations. */
@@ -100,6 +93,20 @@ export function shareText(
   return `${metric.numerator} of ${countText(metric.denominator, noun, pluralNoun)}`;
 }
 
+/**
+ * The same fact as `shareText`, compressed for the count slot on a one-line bar:
+ * `12/42`. The long form still belongs anywhere it has a line to itself — this is
+ * the 40pt column at the end of a 26pt row (ui-primer §5.2), where "12 of 42 drives"
+ * cannot fit and truncating it would be worse than shortening it.
+ *
+ * Null when there is no population at all, so the caller draws nothing rather than
+ * a fabricated `0/0`.
+ */
+export function compactShareText(metric: Metric | null | undefined): string | null {
+  if (!metric || metric.denominator === 0) return null;
+  return `${metric.numerator}/${metric.denominator}`;
+}
+
 // --- series colors -----------------------------------------------------------
 // The semantic quality tokens in theme.ts exist for exactly this; a drive quality
 // keeps the same color on every tab so the two cross-tabs read as one idea.
@@ -111,17 +118,59 @@ export const DRIVE_QUALITY_COLORS: Record<DriveQuality, string> = {
   DISASTER: colors.disaster,
 };
 
-/** Center is the outcome you want; both misses share a color because both are misses. */
+/**
+ * Center is the outcome you want; both misses share a color because both are misses.
+ *
+ * `neutral` is rough olive — off the short grass, not in trouble — which is the
+ * right reading for a drive that finished left or right (ui-primer §11.2). The
+ * Driving tab's shot-shape fan is a separate thing: a five-step dispersion gradient
+ * whose sand zones mean "furthest offline", not "bad".
+ */
 export const DRIVE_DIRECTION_COLORS: Record<DriveDirection, string> = {
   LEFT: colors.neutral,
   CENTER: colors.good,
   RIGHT: colors.neutral,
 };
 
+/**
+ * Eagle is a *deeper* fairway than birdie, not ink — it sits below birdie on the
+ * same ramp rather than off it. `PAR` on rough olive is ramp position 2, which is
+ * correct: par is the neutral outcome.
+ */
 export const SCORE_BUCKET_COLORS: Record<ScoreBucket, string> = {
-  EAGLE_OR_BETTER: colors.primaryDark,
+  EAGLE_OR_BETTER: colors.goodDeep,
   BIRDIE: colors.good,
   PAR: colors.neutral,
   BOGEY: colors.bad,
   DOUBLE_PLUS: colors.disaster,
 };
+
+/**
+ * The same two maps for content drawn on the ink board, where the base ramp is too
+ * dark to read. Board content only — on paper these are washed out.
+ */
+export const DRIVE_QUALITY_COLORS_ON_INK: Record<DriveQuality, string> = {
+  GOOD: colors.goodOnInk,
+  NEUTRAL: colors.neutralOnInk,
+  BAD: colors.badOnInk,
+  DISASTER: colors.disasterOnInk,
+};
+
+export const SCORE_BUCKET_COLORS_ON_INK: Record<ScoreBucket, string> = {
+  EAGLE_OR_BETTER: colors.goodOnInk,
+  BIRDIE: colors.goodOnInk,
+  PAR: colors.neutralOnInk,
+  BOGEY: colors.badOnInk,
+  DOUBLE_PLUS: colors.disasterOnInk,
+};
+
+/**
+ * The ramp as a *text* colour on paper. `neutral` (rough) and `bad` (sand) are
+ * legible as fills but fall below 4.5:1 as text, so a figure printed in them uses
+ * the `-Ink` variant instead. Bars, swatches and strokes keep the base ramp.
+ */
+export function rampTextColor(fill: string): string {
+  if (fill === colors.neutral) return colors.neutralInk;
+  if (fill === colors.bad) return colors.badInk;
+  return fill;
+}

@@ -82,24 +82,23 @@ export function useClubBag() {
     [reload],
   );
 
-  const move = useCallback(
-    async (clubRowId: string, direction: -1 | 1) => {
+  /**
+   * Commit a whole new order at once.
+   *
+   * This replaced a one-step-at-a-time `move`: dragging a wedge six places up used to
+   * be six writes and six re-renders, and every intermediate order was briefly the
+   * truth on the server. One gesture is now one write.
+   *
+   * Optimistic, because the list is already showing the new order — the drag put it
+   * there — and re-reading the server would make the row snap back and forth.
+   */
+  const reorder = useCallback(
+    async (next: UserClub[]) => {
       if (!user) return;
-      const index = clubs.findIndex((c) => c.id === clubRowId);
-      const target = index + direction;
-      if (index < 0 || target < 0 || target >= clubs.length) return;
-
-      const next = [...clubs];
-      const moved = next[index];
-      const displaced = next[target];
-      if (!moved || !displaced) return;
-      next[index] = displaced;
-      next[target] = moved;
-
       setClubs(next.map((c, i) => ({ ...c, sortOrder: i * 10 })));
       await reorderClubBag(user.id, next);
     },
-    [user, clubs],
+    [user],
   );
 
   const reset = useCallback(async () => {
@@ -107,7 +106,7 @@ export function useClubBag() {
     await reload();
   }, [reload]);
 
-  return { clubs, loading, error, reload, add, remove, move, reset };
+  return { clubs, loading, error, reload, add, remove, reorder, reset };
 }
 
 // --- offline cache -----------------------------------------------------------

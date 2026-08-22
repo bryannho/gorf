@@ -15,6 +15,11 @@ type ScreenProps = {
    * with one, the header already reserves that space.
    */
   safeTop?: boolean;
+  /**
+   * Set false to freeze a scrolling screen — a drag-to-reorder list needs the scroll
+   * view out of the way while a row is under the finger (see `DragList`).
+   */
+  scrollEnabled?: boolean;
   style?: ViewStyle;
   contentStyle?: ViewStyle;
 };
@@ -26,6 +31,7 @@ export function Screen({
   padded = true,
   footerInset = 0,
   safeTop = false,
+  scrollEnabled = true,
   style,
   contentStyle,
 }: ScreenProps) {
@@ -43,6 +49,7 @@ export function Screen({
           contentStyle,
         ]}
         keyboardShouldPersistTaps="handled"
+        scrollEnabled={scrollEnabled}
       >
         {children}
       </ScrollView>

@@ -4,30 +4,33 @@ import { useCallback, useLayoutEffect } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ApproachMatrixGrid } from '../../components/approach';
+import { Board, BoardCaption, BoardHero, BoardStat } from '../../components/Board';
 import { Button } from '../../components/Button';
-import { Card } from '../../components/Card';
-import { EmptyState } from '../../components/EmptyState';
+import { DistributionRibbon, type RibbonSegment } from '../../components/DistributionRibbon';
 import { ErrorText } from '../../components/ErrorText';
+import { EyebrowRule } from '../../components/EyebrowRule';
 import { LoadingView } from '../../components/LoadingView';
 import { Screen } from '../../components/Screen';
-import { SectionHeader } from '../../components/SectionHeader';
-import { StatTile } from '../../components/StatTile';
+import { StatGrid, StatGridCell } from '../../components/StatGrid';
 import { MetricBar } from '../../components/stats/MetricBar';
 import {
-  countText,
   DRIVE_DIRECTION_COLORS,
   DRIVE_QUALITY_COLORS,
   SCORE_BUCKET_COLORS,
+  countText,
+  hasValue,
+  metricText,
 } from '../../components/stats/statsDisplay';
 import { useRoundStats } from '../../hooks/useStats';
 import type { RoundsStackParamList } from '../../navigation/types';
-import { colors, spacing, typography } from '../../theme';
+import { colors, sizes, spacing, typography } from '../../theme';
 import {
   DRIVE_DIRECTION_LABELS,
   DRIVE_QUALITY_LABELS,
   SHORT_GAME_TYPE_LABELS,
 } from '../../types/domain';
 import { SCORE_BUCKET_LABELS } from '../../types/stats';
+import type { Metric } from '../../types/stats';
 
 type Props = NativeStackScreenProps<RoundsStackParamList, 'RoundStats'>;
 
@@ -36,17 +39,17 @@ const DRIVE = 'drive';
 const APPROACH = 'approach';
 
 /**
- * One round's breakdown (spec §22), reached by tapping the Round Detail header.
+ * One round's breakdown (spec §22, plan §10.1), reached from the Round Detail board.
  *
  * Round Detail answers "what did I hit?" hole by hole; this answers "how did the
  * round actually go?" — the same shape of question the stats tabs ask of a season,
- * asked of a single afternoon. Every figure comes from `round_stats()`, which
- * reuses the same views as those tabs, so the two can never disagree about what a
- * GIR or an up-and-down is.
+ * asked of a single afternoon. Every figure comes from `round_stats()`, which reuses
+ * the same views as those tabs, so the two can never disagree about what a GIR or an
+ * up-and-down is.
  *
- * Deliberately no per-club breakdown: one round is far too few shots per club for
- * a club rate to mean anything, and the Approach tab already does that job across
- * enough rounds to be worth reading.
+ * Two deliberate omissions: no per-club breakdown, because one round is far too few
+ * shots per club for a club rate to mean anything; and no dispersion centroid on the
+ * matrix, because seventeen approaches is an afternoon rather than a tendency.
  */
 export function RoundStatsScreen({ navigation, route }: Props) {
   const { roundId } = route.params;
@@ -77,244 +80,242 @@ export function RoundStatsScreen({ navigation, route }: Props) {
   const { round, scoring, driving, approach, shortGame, putting, penalties } = data;
   const nine = round.holeCount === 9;
 
+  const outcomeSegments: RibbonSegment[] = scoring.distribution
+    .filter((row) => row.count > 0)
+    .map((row) => ({
+      key: row.bucket,
+      label: SCORE_BUCKET_LABELS[row.bucket],
+      fraction: shareOf(row),
+      count: row.count,
+      color: SCORE_BUCKET_COLORS[row.bucket],
+    }));
+
+  // What did *not* happen is worth a word: an outcome missing from a ribbon otherwise
+  // reads as an outcome nobody thought to measure.
+  const absent = scoring.distribution
+    .filter((row) => row.count === 0)
+    .map((row) => SCORE_BUCKET_LABELS[row.bucket].toLowerCase());
+
+  const qualitySegments: RibbonSegment[] = driving.quality.map((row) => ({
+    key: row.quality,
+    label: DRIVE_QUALITY_LABELS[row.quality],
+    fraction: shareOf(row),
+    count: row.count,
+    color: DRIVE_QUALITY_COLORS[row.quality],
+  }));
+
+  const directionSegments: RibbonSegment[] = driving.direction.map((row) => ({
+    key: row.direction,
+    label: DRIVE_DIRECTION_LABELS[row.direction],
+    fraction: shareOf(row),
+    count: row.count,
+    color: DRIVE_DIRECTION_COLORS[row.direction],
+  }));
+
   return (
     <Screen padded={false}>
       <ScrollView
         contentContainerStyle={styles.content}
         refreshControl={
-          <RefreshControl refreshing={loading} onRefresh={() => void refetch()} tintColor={colors.primary} />
+          <RefreshControl
+            refreshing={loading}
+            onRefresh={() => void refetch()}
+            tintColor={colors.text}
+          />
         }
       >
         <ErrorText message={error} />
 
-        <View style={styles.section}>
-          <View style={styles.tiles}>
-            <StatTile
-              label="Score"
-              metric={{
-                value: round.totalScore,
-                numerator: round.totalScore ?? 0,
-                denominator: round.holesScored,
-                observations: round.holesScored,
-                attempts: round.holesScored,
-              }}
-              format="number"
-              sampleLabel={countText(round.holesScored, HOLE)}
-              emphasis
-            />
-            <StatTile
-              label="To par"
-              metric={{
-                value: round.toPar,
-                numerator: round.toPar ?? 0,
-                denominator: round.holesScored,
-                observations: round.holesScored,
-                attempts: round.holesScored,
-              }}
-              format="toParWhole"
-              sampleLabel={
-                nine && round.scoreTo18 !== null
-                  ? `${round.scoreTo18} over 18`
-                  : countText(round.holesScored, HOLE)
-              }
-            />
-            <StatTile label="GIR" metric={approach.girPct} />
-          </View>
-        </View>
+        <Board>
+          <BoardHero
+            label="Score"
+            value={round.totalScore === null ? '—' : `${round.totalScore}`}
+          >
+            <BoardStat label="To par" value={toParWhole(round.toPar)} />
+            <BoardStat label="GIR" value={metricText(approach.girPct)} />
+          </BoardHero>
+          <BoardCaption>
+            {countText(round.holesScored, HOLE)} scored
+            {nine && round.scoreTo18 !== null ? ` · ${round.scoreTo18} over 18` : ''}
+            {` · ${putting.totalPutts} putts`}
+          </BoardCaption>
+        </Board>
 
-        <View style={styles.section}>
-          <SectionHeader title="Scoring" subtitle={`${countText(round.holesScored, HOLE)} scored`} />
-          <Card>
-            {scoring.distribution.map((row) => (
-              <MetricBar
-                key={row.bucket}
-                label={SCORE_BUCKET_LABELS[row.bucket]}
-                metric={row.metric}
-                noun={HOLE}
-                sample="share"
-                color={SCORE_BUCKET_COLORS[row.bucket]}
+        <EyebrowRule title="Hole outcomes" count={`${round.holesScored} scored`} />
+        <DistributionRibbon
+          segments={outcomeSegments}
+          keyFormat="count"
+          note={absent.length > 0 ? `No ${absent.join(' or ')}` : null}
+        />
+
+        <EyebrowRule title="Off the tee" count={countText(driving.teeShots, 'tee shot')} />
+        {driving.teeShots === 0 ? (
+          <Text style={styles.note}>No tee shots tracked in this round.</Text>
+        ) : (
+          <>
+            {/*
+              Three different readings of the same thirteen drives, so each one says
+              which question it answers. Unlabelled and stacked tight, they read as
+              one confusing chart; the titles and the rules between them are what
+              make it three.
+            */}
+            <MetricBar
+              label="Playable"
+              metric={driving.playable.metric}
+              noun={DRIVE}
+              sample="share"
+              color={colors.good}
+            />
+            <Text style={styles.subNote}>Left you a shot at the green.</Text>
+
+            <View style={styles.subBlock}>
+              <DistributionRibbon
+                title="How they came out"
+                segments={qualitySegments}
+                keyFormat="count"
               />
-            ))}
-          </Card>
-        </View>
+            </View>
 
-        <View style={styles.section}>
-          <SectionHeader title="Driving" subtitle={countText(driving.teeShots, 'tee shot')} />
-          {driving.teeShots === 0 ? (
-            <Card>
-              <Text style={styles.note}>No tee shots tracked in this round.</Text>
-            </Card>
-          ) : (
-            <>
-              <View style={styles.tiles}>
-                <StatTile
-                  label="Playable"
-                  metric={driving.playable.metric}
-                  emphasis
-                />
-              </View>
-              <Card style={styles.card}>
-                <Text style={styles.cardLabel}>Quality</Text>
-                {driving.quality.map((row) => (
-                  <MetricBar
-                    key={row.quality}
-                    label={DRIVE_QUALITY_LABELS[row.quality]}
-                    metric={row.metric}
-                    noun={DRIVE}
-                    sample="share"
-                    color={DRIVE_QUALITY_COLORS[row.quality]}
-                  />
-                ))}
-              </Card>
-              <Card>
-                <Text style={styles.cardLabel}>Direction</Text>
-                {driving.direction.map((row) => (
-                  <MetricBar
-                    key={row.direction}
-                    label={DRIVE_DIRECTION_LABELS[row.direction]}
-                    metric={row.metric}
-                    noun={DRIVE}
-                    sample="share"
-                    color={DRIVE_DIRECTION_COLORS[row.direction]}
-                  />
-                ))}
-              </Card>
-            </>
-          )}
-        </View>
+            <View style={styles.subBlock}>
+              {/* Counted per shot, not per hole: a re-tee after an OB is its own
+                  drive, and this section asks what you hit today (plan §10.1). */}
+              <DistributionRibbon
+                title="Where they went"
+                segments={directionSegments}
+                keyFormat="count"
+                height={11}
+                split
+              />
+            </View>
+          </>
+        )}
 
-        <View style={styles.section}>
-          <SectionHeader title="Approach" subtitle={countText(approach.attempts, APPROACH, 'approaches')} />
-          {approach.attempts === 0 ? (
-            <Card>
-              <Text style={styles.note}>No approach shots tracked in this round.</Text>
-            </Card>
-          ) : (
-            <>
-              <View style={styles.tiles}>
-                <StatTile
-                  label="GIR"
-                  metric={approach.girPct}
-                />
-                <StatTile
-                  label="GIR when playable"
-                  metric={approach.girWhenPlayablePct}
-                  emphasis
-                />
-              </View>
-              <View style={styles.gap} />
-              <ApproachMatrixGrid matrix={approach.matrix} />
-            </>
-          )}
-        </View>
+        <EyebrowRule
+          title="Approach"
+          count={countText(approach.attempts, APPROACH, 'approaches')}
+        />
+        {approach.attempts === 0 ? (
+          <Text style={styles.note}>No approach shots tracked in this round.</Text>
+        ) : (
+          <>
+            <StatGrid columns={2}>
+              <StatGridCell
+                label="GIR"
+                value={percentValue(approach.girPct)}
+                suffix="%"
+                detail={shareLine(approach.girPct)}
+                empty={!hasValue(approach.girPct)}
+              />
+              <StatGridCell
+                label="When playable"
+                value={percentValue(approach.girWhenPlayablePct)}
+                suffix="%"
+                detail={shareLine(approach.girWhenPlayablePct)}
+                tone="emphasis"
+                empty={!hasValue(approach.girWhenPlayablePct)}
+              />
+            </StatGrid>
+            <View style={styles.matrixGap}>
+              <ApproachMatrixGrid matrix={approach.matrix} compact />
+            </View>
+            <Text style={styles.note}>
+              The centre cell counts every approach that finished on the green; GIR % above
+              scores it in regulation, so the two differ on purpose (§10.1). No average-finish
+              marker on one round — {approach.attempts} approaches is an afternoon, not a
+              tendency.
+            </Text>
+          </>
+        )}
 
-        <View style={styles.section}>
-          <SectionHeader
-            title="Short game"
-            subtitle={countText(shortGame.attempts, 'shot')}
+        <EyebrowRule title="Short game" count={countText(shortGame.attempts, 'shot')} />
+        {shortGame.attempts === 0 ? (
+          <Text style={styles.note}>
+            No short-game shots — every green was reached without one.
+          </Text>
+        ) : (
+          <>
+            <StatGrid columns={2}>
+              <StatGridCell
+                label="Up & down"
+                value={percentValue(shortGame.upDownPct)}
+                suffix="%"
+                detail={shareLine(shortGame.upDownPct)}
+                tone="emphasis"
+                empty={!hasValue(shortGame.upDownPct)}
+              />
+              <StatGridCell
+                label="Holes needing 2+"
+                value={`${shortGame.multiShotHoles.count}`}
+                detail={`of ${round.trackedHoles} holes`}
+              />
+            </StatGrid>
+            <View style={styles.barsGap}>
+              {shortGame.byType.map((row) => (
+                <MetricBar
+                  key={row.type}
+                  label={SHORT_GAME_TYPE_LABELS[row.type]}
+                  metric={row.metric}
+                  noun="shot"
+                  sample="share"
+                  color={row.type === 'BUNKER' ? colors.bad : colors.good}
+                />
+              ))}
+            </View>
+          </>
+        )}
+
+        <EyebrowRule title="Putting & penalties" count={`${round.holesScored} holes`} />
+        <StatGrid columns={4}>
+          <StatGridCell
+            label="Putts"
+            value={`${putting.totalPutts}`}
+            detail={
+              round.holesScored > 0
+                ? `${(putting.totalPutts / round.holesScored).toFixed(1)}/hole`
+                : null
+            }
           />
-          {shortGame.attempts === 0 ? (
-            <Card>
-              <Text style={styles.note}>
-                No short-game shots — every green was reached without one.
-              </Text>
-            </Card>
-          ) : (
-            <>
-              <View style={styles.tiles}>
-                <StatTile
-                  label="Up & down"
-                  metric={shortGame.upDownPct}
-                  emphasis
-                />
-                <StatTile
-                  label="Holes needing 2+"
-                  metric={shortGame.multiShotHoles.metric}
-                  format="number"
-                  sampleLabel={`${shortGame.multiShotHoles.count} of ${countText(
-                    round.trackedHoles,
-                    HOLE,
-                  )}`}
-                />
-              </View>
-              <Card>
-                <Text style={styles.cardLabel}>By type</Text>
-                {shortGame.byType.map((row) => (
-                  <MetricBar
-                    key={row.type}
-                    label={SHORT_GAME_TYPE_LABELS[row.type]}
-                    metric={row.metric}
-                    noun="shot"
-                    sample="share"
-                  />
-                ))}
-              </Card>
-            </>
-          )}
-        </View>
-
-        <View style={styles.section}>
-          <SectionHeader title="Putting & penalties" />
-          <View style={styles.tiles}>
-            <StatTile
-              label="Putts"
-              metric={{
-                value: putting.totalPutts,
-                numerator: putting.totalPutts,
-                denominator: round.holesScored,
-                observations: round.holesScored,
-                attempts: round.holesScored,
-              }}
-              format="number"
-            />
-            <StatTile
-              label="3-putt"
-              metric={putting.threePuttPct}
-            />
-            <StatTile
-              label="Missed <5 ft"
-              metric={{
-                value: putting.shortPutts.missed,
-                numerator: putting.shortPutts.missed,
-                denominator: putting.shortPutts.attempts,
-                observations: putting.shortPutts.attempts,
-                attempts: putting.shortPutts.attempts,
-              }}
-              format="number"
-              sampleLabel={
-                putting.shortPutts.attempts === 0
-                  ? 'none from inside 5 ft'
-                  : `of ${countText(putting.shortPutts.attempts, 'putt')}`
-              }
-            />
-            <StatTile
-              label="Penalty strokes"
-              metric={{
-                value: penalties.strokes,
-                numerator: penalties.strokes,
-                denominator: round.trackedHoles,
-                observations: round.trackedHoles,
-                attempts: round.trackedHoles,
-              }}
-              format="number"
-              sampleLabel={
-                penalties.holes === 0
-                  ? 'no penalties'
-                  : `on ${countText(penalties.holes, HOLE)}`
-              }
-            />
-          </View>
-        </View>
+          <StatGridCell
+            label="3-putt"
+            value={percentValue(putting.threePuttPct)}
+            suffix="%"
+            detail={countText(putting.threePutts, HOLE)}
+            tone={putting.threePutts > 0 ? 'warn' : 'default'}
+            empty={!hasValue(putting.threePuttPct)}
+          />
+          <StatGridCell
+            label="Miss <5ft"
+            // A count, not a make rate: one missed three-footer is the thing you
+            // remember from a round, and a 92% make rate hides it (plan §10.1).
+            value={`${putting.shortPutts.missed}`}
+            detail={
+              putting.shortPutts.attempts === 0
+                ? 'none inside 5 ft'
+                : `of ${putting.shortPutts.attempts}`
+            }
+            tone={putting.shortPutts.missed > 0 ? 'warn' : 'default'}
+          />
+          <StatGridCell
+            label="Penalties"
+            value={`${penalties.strokes}`}
+            detail={penalties.holes === 0 ? 'none' : `on ${countText(penalties.holes, HOLE)}`}
+            tone={penalties.strokes > 0 ? 'warn' : 'default'}
+          />
+        </StatGrid>
 
         {round.trackedHoles < round.holesScored ? (
-          <View style={styles.section}>
-            <EmptyState
-              title="Some holes were quick-scored"
-              message={`${round.holesScored - round.trackedHoles} of ${countText(
-                round.holesScored,
-                HOLE,
-              )} have a score but no shots, so they count toward scoring above and sit outside everything else.`}
-            />
+          <View style={styles.callout}>
+            <Text style={styles.calloutLabel}>
+              {round.holesScored - round.trackedHoles === 1
+                ? '1 hole was quick-scored'
+                : `${round.holesScored - round.trackedHoles} holes were quick-scored`}
+            </Text>
+            <Text style={styles.calloutBody}>
+              {round.holesScored - round.trackedHoles === 1 ? 'It has' : 'They have'} a score but
+              no shots, so {round.holesScored - round.trackedHoles === 1 ? 'it counts' : 'they count'}{' '}
+              toward the outcomes above and {round.holesScored - round.trackedHoles === 1 ? 'sits' : 'sit'}{' '}
+              outside everything else.
+            </Text>
           </View>
         ) : null}
       </ScrollView>
@@ -322,17 +323,63 @@ export function RoundStatsScreen({ navigation, route }: Props) {
   );
 }
 
+/** A breakdown row's share, or 0 when the row was never observed. */
+function shareOf(row: { metric: Metric }): number {
+  return hasValue(row.metric) ? (row.metric.value as number) : 0;
+}
+
+/** The bare number for a `StatGridCell`, whose `%` is a separate nested Text. */
+function percentValue(metric: Metric): string {
+  if (!hasValue(metric)) return '—';
+  return `${Math.round((metric.value as number) * 100)}`;
+}
+
+/** "6 of 17" — the count under a rate, where the count is the point. */
+function shareLine(metric: Metric): string | null {
+  if (metric.denominator === 0) return null;
+  return `${metric.numerator} of ${metric.denominator}`;
+}
+
+/** A single round's to-par is a whole number of strokes — `+7`, not `+7.0`. */
+function toParWhole(toPar: number | null): string {
+  if (toPar === null) return '—';
+  const strokes = Math.round(toPar);
+  if (strokes === 0) return 'E';
+  return strokes > 0 ? `+${strokes}` : `${strokes}`;
+}
+
 const styles = StyleSheet.create({
-  content: { paddingBottom: spacing.xxl },
-  section: { paddingHorizontal: spacing.lg, paddingTop: spacing.xl },
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.sm },
-  card: { marginBottom: spacing.sm },
-  cardLabel: {
+  content: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xxl },
+  note: { ...typography.body, color: colors.textMuted, marginTop: spacing.sm },
+  subNote: { ...typography.count, color: colors.textMuted, marginTop: spacing.xxs },
+  barsGap: { marginTop: spacing.md },
+  // A hairline and real air between the three readings, so the eye stops between
+  // them instead of running the bars together.
+  subBlock: {
+    marginTop: spacing.lg,
+    paddingTop: spacing.md,
+    borderTopWidth: sizes.ruleWidth,
+    borderTopColor: colors.border,
+  },
+  matrixGap: { marginTop: spacing.md },
+  gap: { height: spacing.sm },
+  // A left-ruled aside rather than an EmptyState: nothing here is missing, and an
+  // empty-state treatment would say the section failed to load.
+  callout: {
+    marginTop: spacing.xl,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.md,
+    borderLeftWidth: 2,
+    borderLeftColor: colors.borderStrong,
+    backgroundColor: colors.surfaceAlt,
+    borderTopRightRadius: sizes.gridCellPadV / 2,
+    borderBottomRightRadius: sizes.gridCellPadV / 2,
+  },
+  calloutLabel: {
     ...typography.label,
     color: colors.textSecondary,
     textTransform: 'uppercase',
-    marginBottom: spacing.sm,
+    marginBottom: spacing.xs,
   },
-  note: { ...typography.body, color: colors.textSecondary },
-  gap: { height: spacing.sm },
+  calloutBody: { ...typography.body, color: colors.textSecondary },
 });

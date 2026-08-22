@@ -51,8 +51,8 @@ export function BucketPicker({ value, onChange, label = 'Distance' }: BucketPick
 
 const styles = StyleSheet.create({
   wrap: { gap: spacing.xs },
-  label: { ...typography.label, color: colors.textSecondary, textTransform: 'uppercase' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  label: { ...typography.label, color: colors.textMuted, textTransform: 'uppercase' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   cell: {
     // Three per row on any phone width, without measuring.
     flexBasis: '30%',
@@ -61,13 +61,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.sm,
-    borderRadius: radii.md,
+    borderRadius: radii.sm + 3,
     backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderStrong,
+    borderWidth: 1.5,
+    borderColor: colors.border,
   },
-  cellSelected: { backgroundColor: colors.primary, borderColor: colors.primaryDark },
-  cellText: { ...typography.bodyStrong, color: colors.textSecondary },
+  // Distance is the one panel where green is right on selection: it is reading a
+  // result — the ball finished this close — rather than offering a neutral choice.
+  cellSelected: { backgroundColor: colors.good, borderColor: colors.good },
+  cellText: { ...typography.statValueSm, fontSize: 19, lineHeight: 21, color: colors.textSecondary },
   cellTextSelected: { color: colors.textOnPrimary },
   pressed: { opacity: 0.7 },
 });

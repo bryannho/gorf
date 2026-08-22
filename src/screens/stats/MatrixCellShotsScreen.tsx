@@ -5,18 +5,18 @@ import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { formatFeet, formatShare, proximitySampleLabel } from '../../components/approach';
 import { BarRow } from '../../components/BarRow';
 import { Button } from '../../components/Button';
-import { Card } from '../../components/Card';
 import { EmptyState } from '../../components/EmptyState';
+import { EyebrowRule } from '../../components/EyebrowRule';
 import { ErrorText } from '../../components/ErrorText';
 import { FilterBar } from '../../components/FilterBar';
 import { LoadingView } from '../../components/LoadingView';
 import { Screen } from '../../components/Screen';
-import { SectionHeader } from '../../components/SectionHeader';
 import { useFilters } from '../../hooks/useFilters';
 import { useApproachMatrix, useMatrixCellShots } from '../../hooks/useStats';
 import type { ApproachStackParamList } from '../../navigation/types';
 import { describeShot, shotClubLabel } from '../../round/shotDescription';
-import { colors, spacing, typography } from '../../theme';
+import { compactShareText } from '../../components/stats/statsDisplay';
+import { colors, sizes, spacing, typography } from '../../theme';
 import {
   APPROACH_RESULTS,
   APPROACH_RESULT_LABELS,
@@ -155,13 +155,13 @@ function Header({
     <View style={styles.header}>
       {error !== null ? <ErrorText message={error} /> : null}
 
-      <Card style={styles.summary}>
+      <View style={styles.summary}>
         <Text style={styles.cellName}>{name}</Text>
-        <Text style={styles.share}>{`${formatShare(detail.share)} of approaches`}</Text>
+        <Text style={styles.share}>{formatShare(detail.share)}</Text>
         <Text style={styles.sample}>
           {detail.share.denominator === 0
             ? 'not enough data'
-            : `${shots} of ${detail.share.denominator} approaches`}
+            : `${shots} of ${detail.share.denominator} approaches finished here`}
         </Text>
         {proximity ? (
           <Text style={styles.proximity}>
@@ -173,31 +173,28 @@ function Header({
               .join(' · ')}
           </Text>
         ) : null}
-      </Card>
+      </View>
 
-      <SectionHeader
-        title="By club"
-        subtitle={`Share of each club's approaches that finish ${name.toLowerCase()}`}
-      />
-      <Card>
-        {detail.byClub.length === 0 ? (
-          <Text style={styles.note}>No club was recorded on these shots.</Text>
-        ) : (
-          detail.byClub.map((row) => (
-            <BarRow
-              key={row.club}
-              label={CLUB_LABELS[row.club]}
-              fraction={row.metric.value}
-              valueLabel={formatShare(row.metric)}
-              sampleLabel={`${row.metric.numerator} of ${row.metric.denominator} ${
-                CLUB_LABELS[row.club]
-              } approaches`}
-            />
-          ))
-        )}
-      </Card>
+      <EyebrowRule title="By club" count="share that finish here" />
+      {detail.byClub.length === 0 ? (
+        <Text style={styles.note}>No club was recorded on these shots.</Text>
+      ) : (
+        detail.byClub.map((row) => (
+          <BarRow
+            key={row.club}
+            label={CLUB_LABELS[row.club]}
+            fraction={row.metric.value}
+            valueLabel={formatShare(row.metric)}
+            countLabel={compactShareText(row.metric)}
+            countSpoken={`${row.metric.numerator} of ${row.metric.denominator} ${
+              CLUB_LABELS[row.club]
+            } approaches`}
+            color={colors.bad}
+          />
+        ))
+      )}
 
-      <SectionHeader title="The shots" subtitle="Most recent round first" />
+      <EyebrowRule title="The shots" count="most recent round first" />
     </View>
   );
 }
@@ -288,17 +285,17 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.lg, paddingBottom: spacing.xxl },
   retry: { marginTop: spacing.md, alignSelf: 'flex-start' },
-  header: { gap: spacing.lg, marginBottom: spacing.sm },
-  summary: { gap: spacing.xxs },
-  cellName: { ...typography.heading, color: colors.text },
-  share: { ...typography.title, color: colors.primary },
-  sample: { ...typography.caption, color: colors.textMuted },
-  proximity: { ...typography.caption, color: colors.textSecondary, marginTop: spacing.sm },
+  header: { marginBottom: spacing.sm },
+  summary: { gap: spacing.xxs, paddingTop: spacing.sm },
+  cellName: { ...typography.label, color: colors.textMuted, textTransform: 'uppercase' },
+  share: { ...typography.hero, color: colors.badInk },
+  sample: { ...typography.count, color: colors.textMuted },
+  proximity: { ...typography.body, color: colors.textSecondary, marginTop: spacing.sm },
   note: { ...typography.body, color: colors.textSecondary },
-  footnote: { ...typography.caption, color: colors.textMuted, marginTop: spacing.md },
+  footnote: { ...typography.count, color: colors.textMuted, marginTop: spacing.md },
   roundHeader: {
     ...typography.label,
-    color: colors.textSecondary,
+    color: colors.textMuted,
     textTransform: 'uppercase',
     marginTop: spacing.lg,
     marginBottom: spacing.xs,
@@ -308,10 +305,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.md,
     paddingVertical: spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: sizes.ruleWidth,
     borderBottomColor: colors.border,
   },
-  hole: { ...typography.captionStrong, color: colors.textSecondary, width: spacing.xxl },
-  club: { ...typography.bodyStrong, color: colors.text, width: spacing.xxxl },
-  detail: { ...typography.caption, color: colors.textSecondary, flex: 1 },
+  hole: { ...typography.figure, color: colors.textMuted, width: spacing.xxl },
+  club: { ...typography.figure, color: colors.text, width: spacing.xxxl },
+  detail: { ...typography.body, color: colors.textSecondary, flex: 1 },
 });

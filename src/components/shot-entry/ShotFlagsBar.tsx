@@ -75,10 +75,10 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.md,
-    borderRadius: radii.md,
+    borderRadius: radii.sm,
     backgroundColor: colors.surfaceAlt,
   },
-  barEditing: { backgroundColor: colors.primaryLight },
-  caption: { ...typography.label, color: colors.textSecondary, textTransform: 'uppercase' },
+  barEditing: { backgroundColor: colors.goodSoft },
+  caption: { ...typography.label, color: colors.textMuted, textTransform: 'uppercase' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
 });

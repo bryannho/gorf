@@ -4,7 +4,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { fetchRounds } from '../api/rounds';
 import { useFilters, } from '../hooks/useFilters';
 import { TIME_WINDOW_LABELS, type TimeWindow } from '../contexts/FilterContext';
-import { colors, hitSize, radii, spacing, typography } from '../theme';
+import { colors, hitSize, radii, sizes, spacing, typography } from '../theme';
 import { Button } from './Button';
 
 const WINDOWS: TimeWindow[] = ['LAST_1', 'LAST_5', 'LAST_10', 'LAST_20', 'ALL'];
@@ -113,10 +113,16 @@ export function FilterBar() {
               ? 'Compare against another window'
               : `Comparing against ${TIME_WINDOW_LABELS[state.compareWindow]}`
           }
-          style={[styles.chip, state.compareWindow !== null && styles.chipSelected]}
+          style={[
+            styles.chip,
+            state.compareWindow === null ? styles.chipCompare : styles.chipSelected,
+          ]}
         >
           <Text
-            style={[styles.chipText, state.compareWindow !== null && styles.chipTextSelected]}
+            style={[
+              styles.chipText,
+              state.compareWindow === null ? styles.chipCompareText : styles.chipTextSelected,
+            ]}
             numberOfLines={1}
           >
             {compareChipLabel}
@@ -280,29 +286,41 @@ function SheetRow({
 
 const styles = StyleSheet.create({
   wrap: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: sizes.ruleWidth,
     borderBottomColor: colors.border,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.background,
   },
-  row: { gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
+  row: { gap: spacing.xs, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   chip: {
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.sm,
     paddingVertical: spacing.sm,
-    borderRadius: radii.pill,
+    borderRadius: radii.sm,
     backgroundColor: colors.surfaceAlt,
     justifyContent: 'center',
     minHeight: hitSize.min,
     maxWidth: 180,
   },
-  chipSelected: { backgroundColor: colors.primary },
-  chipText: { ...typography.captionStrong, color: colors.textSecondary },
-  chipTextSelected: { color: colors.textOnPrimary },
-  divider: { width: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginHorizontal: spacing.xs },
+  // Selected reads ink, not green. Green on the filter row would sit inches from a
+  // green bar meaning "good" and the two would start borrowing each other's meaning
+  // (ui-primer §2).
+  chipSelected: { backgroundColor: colors.text },
+  chipText: { ...typography.label, color: colors.textSecondary, textTransform: 'uppercase' },
+  chipTextSelected: { color: colors.textInverse },
+  // The comparison chip is a dashed outline rather than a filled chip: it modifies
+  // the window rather than being one.
+  chipCompare: {
+    backgroundColor: colors.transparent,
+    borderWidth: sizes.ruleWidth,
+    borderStyle: 'dashed',
+    borderColor: colors.borderStrong,
+  },
+  chipCompareText: { color: colors.textMuted },
+  divider: { width: sizes.ruleWidth, backgroundColor: colors.border, marginHorizontal: spacing.xs },
   clear: { justifyContent: 'center', paddingHorizontal: spacing.sm, minHeight: hitSize.min },
-  clearText: { ...typography.captionStrong, color: colors.danger },
+  clearText: { ...typography.label, color: colors.danger, textTransform: 'uppercase' },
   sheet: { flex: 1, padding: spacing.lg, gap: spacing.md, backgroundColor: colors.background },
-  sheetTitle: { ...typography.label, color: colors.textSecondary, textTransform: 'uppercase' },
-  sheetNote: { ...typography.caption, color: colors.textMuted },
+  sheetTitle: { ...typography.eyebrow, color: colors.text, textTransform: 'uppercase' },
+  sheetNote: { ...typography.body, color: colors.textSecondary },
   sheetList: { flexGrow: 0, maxHeight: 260 },
   sheetRow: {
     flexDirection: 'row',
@@ -310,11 +328,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: spacing.md,
     minHeight: hitSize.min,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: sizes.ruleWidth,
     borderBottomColor: colors.border,
   },
   sheetRowPressed: { opacity: 0.6 },
-  sheetRowText: { ...typography.body, color: colors.text, flex: 1 },
-  sheetRowTextSelected: { color: colors.primary },
-  check: { ...typography.bodyStrong, color: colors.primary },
+  sheetRowText: { ...typography.itemTitle, color: colors.text, flex: 1 },
+  sheetRowTextSelected: { color: colors.good },
+  check: { ...typography.figure, color: colors.good },
 });

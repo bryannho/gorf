@@ -1,13 +1,22 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-import { colors, radii, spacing, typography } from '../theme';
+import { colors, radii, sizes, spacing, typography } from '../theme';
 
-export type ScoreMarkerSize = 'md' | 'lg';
+/**
+ * `xs` and `sm` draw the glyph alone — the score is illegible inside a 9pt shape, and
+ * at strip scale the shape is the whole message. `md` and `lg` print the score inside.
+ */
+export type ScoreMarkerSize = 'xs' | 'sm' | 'md' | 'lg';
 
 type ScoreMarkerProps = {
   score: number | null;
   par: number;
   size?: ScoreMarkerSize;
+  /**
+   * Board markers switch to the `*OnInk` ramp. The base ramp is tuned for paper and
+   * disappears into the ink (ui-primer §5.4).
+   */
+  onInk?: boolean;
 };
 
 /**
@@ -27,8 +36,14 @@ type ScoreMarkerProps = {
  * Par deliberately gets nothing: marking every hole would make the outliers stop
  * standing out, which is the entire job of the notation.
  */
-export function ScoreMarker({ score, par, size = 'md' }: ScoreMarkerProps) {
-  const metrics = size === 'lg' ? LG : MD;
+export function ScoreMarker({ score, par, size = 'md', onInk = false }: ScoreMarkerProps) {
+  const metrics = METRICS[size];
+
+  // At strip scale the shape carries everything and the score would be illegible
+  // inside a 9pt glyph, so `xs` draws the marker alone (ui-primer §6).
+  if (size === 'xs' || size === 'sm') {
+    return <StripMarker score={score} par={par} onInk={onInk} glyph={metrics.outer} />;
+  }
 
   if (score === null) {
     return (
@@ -40,7 +55,7 @@ export function ScoreMarker({ score, par, size = 'md' }: ScoreMarkerProps) {
 
   const toPar = score - par;
   const shape = shapeFor(toPar);
-  const tint = tintFor(toPar);
+  const tint = tintFor(toPar, onInk);
 
   const label = (
     <Text style={[styles.value, metrics.text, { color: tint }]} allowFontScaling={false}>
@@ -96,6 +111,65 @@ export function ScoreMarker({ score, par, size = 'md' }: ScoreMarkerProps) {
   );
 }
 
+/**
+ * The strip glyph: shape only, no number.
+ *
+ * Par gets a small dot rather than nothing. In a full-size card an unmarked hole
+ * reads as par because the score is printed inside it; in a strip of nine or eighteen
+ * markers an empty slot reads as a *missing hole*, which is a different claim.
+ */
+function StripMarker({
+  score,
+  par,
+  onInk,
+  glyph,
+}: {
+  score: number | null;
+  par: number;
+  onInk: boolean;
+  glyph: number;
+}) {
+  const box = { width: glyph, height: glyph };
+  const dot = { width: glyph * 0.42, height: glyph * 0.42 };
+
+  if (score === null) {
+    return <View style={[styles.strip, box]} accessibilityElementsHidden />;
+  }
+
+  const toPar = score - par;
+  const tint = tintFor(toPar, onInk);
+  const shape = shapeFor(toPar);
+
+  if (shape === 'none') {
+    return (
+      <View style={[styles.strip, box]}>
+        <View style={[styles.stripPar, dot, onInk && styles.stripParOnInk]} />
+      </View>
+    );
+  }
+
+  const rounded = shape === 'circle' || shape === 'double-circle';
+  // Eagle+ and double+ fill; birdie and bogey outline. Two channels, as ever: the
+  // shape says which side of par, the fill says how far.
+  const filled = shape === 'double-circle' || shape === 'double-square';
+
+  return (
+    <View
+      style={[
+        styles.strip,
+        box,
+        styles.stripShape,
+        {
+          borderColor: tint,
+          borderRadius: rounded ? radii.pill : 0,
+          borderWidth: glyph > 12 ? 2 : 1.6,
+        },
+        filled && { backgroundColor: tint },
+      ]}
+    />
+  );
+}
+
 type Shape = 'double-circle' | 'circle' | 'none' | 'square' | 'double-square';
 
 function shapeFor(toPar: number): Shape {
@@ -107,26 +181,42 @@ function shapeFor(toPar: number): Shape {
 }
 
 /** Same semantic tokens the stats tabs use, so a birdie is one colour app-wide. */
-function tintFor(toPar: number): string {
-  if (toPar < 0) return colors.good;
-  if (toPar === 0) return colors.text;
-  if (toPar === 1) return colors.bad;
-  return colors.disaster;
+function tintFor(toPar: number, onInk = false): string {
+  if (toPar < 0) return onInk ? colors.goodOnInk : colors.good;
+  if (toPar === 0) return onInk ? colors.textInverse : colors.text;
+  if (toPar === 1) return onInk ? colors.badOnInk : colors.bad;
+  return onInk ? colors.disasterOnInk : colors.disaster;
 }
 
+const SM = {
+  outer: 17,
+  inner: 17,
+  squareRadius: 0,
+  text: { ...typography.count },
+} as const;
+
+const XS = {
+  outer: sizes.markerXs,
+  inner: sizes.markerXs,
+  squareRadius: 0,
+  text: { ...typography.count },
+} as const;
+
 const MD = {
-  outer: 40,
-  inner: 32,
+  outer: 36,
+  inner: 28,
   squareRadius: 3,
-  text: { ...typography.bodyStrong },
+  text: { ...typography.figure },
 } as const;
 
 const LG = {
-  outer: 52,
-  inner: 42,
+  outer: 48,
+  inner: 38,
   squareRadius: 4,
-  text: { ...typography.heading },
+  text: { ...typography.figureLg },
 } as const;
+
+const METRICS = { xs: XS, sm: SM, md: MD, lg: LG } as const;
 
 const styles = StyleSheet.create({
   slot: { alignItems: 'center', justifyContent: 'center' },
@@ -138,4 +228,9 @@ const styles = StyleSheet.create({
   },
   value: { color: colors.text },
   empty: { color: colors.textMuted },
+
+  strip: { alignItems: 'center', justifyContent: 'center' },
+  stripShape: { borderWidth: 1.6 },
+  stripPar: { borderRadius: radii.pill, backgroundColor: colors.borderStrong },
+  stripParOnInk: { backgroundColor: colors.textInverseMuted },
 });

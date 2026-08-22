@@ -156,8 +156,8 @@ const styles = StyleSheet.create({
   pressed: { backgroundColor: colors.surfaceAlt },
   cardMain: { flex: 1, gap: spacing.xxs },
   teeName: { ...typography.subheading, color: colors.text },
-  teeMeta: { ...typography.caption, color: colors.textSecondary },
+  teeMeta: { ...typography.body, color: colors.textSecondary },
   ratings: { alignItems: 'flex-end', gap: spacing.xxs },
-  rating: { ...typography.subheading, color: colors.primary },
-  ratingLabel: { ...typography.caption, color: colors.textMuted },
+  rating: { ...typography.statValueSm, color: colors.text },
+  ratingLabel: { ...typography.body, color: colors.textMuted },
 });

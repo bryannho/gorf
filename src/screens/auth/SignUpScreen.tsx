@@ -111,10 +111,10 @@ export function SignUpScreen({ navigation }: Props) {
 const styles = StyleSheet.create({
   flex: { flex: 1, justifyContent: 'center', gap: spacing.lg },
   header: { gap: spacing.xs, marginBottom: spacing.xl },
-  title: { ...typography.title, color: colors.text },
+  title: { ...typography.screenTitle, color: colors.text, textTransform: 'uppercase' },
   body: { ...typography.body, color: colors.textSecondary },
   form: { gap: spacing.lg },
   footer: { flexDirection: 'row', gap: spacing.xs, alignItems: 'center' },
-  footerText: { ...typography.caption, color: colors.textSecondary },
-  link: { ...typography.captionStrong, color: colors.primary },
+  footerText: { ...typography.body, color: colors.textSecondary },
+  link: { ...typography.bodyStrong, color: colors.good },
 });

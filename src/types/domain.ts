@@ -250,4 +250,9 @@ export type RoundSummary = {
   toPar: number | null;
   putts: number | null;
   holesScored: number;
+  /**
+   * Hole-by-hole scores, ascending. Feeds the scorecard strip on the rounds list —
+   * the shape of a round is readable before its total is.
+   */
+  holes: { holeNumber: number; par: number; score: number | null }[];
 };

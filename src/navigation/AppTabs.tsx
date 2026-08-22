@@ -1,6 +1,8 @@
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet } from 'react-native';
+
+import { Icon, type IconName } from '../components/Icon';
 
 import { ApproachScreen } from '../screens/stats/ApproachScreen';
 import { MatrixCellShotsScreen } from '../screens/stats/MatrixCellShotsScreen';
@@ -13,7 +15,7 @@ import { RoundsListScreen } from '../screens/rounds/RoundsListScreen';
 import { ShotEditScreen } from '../screens/rounds/ShotEditScreen';
 import { ClubBagScreen } from '../screens/settings/ClubBagScreen';
 import { SettingsScreen } from '../screens/settings/SettingsScreen';
-import { colors, fonts, fontSizes, spacing } from '../theme';
+import { colors, sizes, spacing, typography } from '../theme';
 import { stackScreenOptions } from './screenOptions';
 import type {
   AppTabParamList,
@@ -87,13 +89,17 @@ function RoundsStack() {
 
 const Tabs = createBottomTabNavigator<AppTabParamList>();
 
-/** Text glyphs instead of an icon dependency — five tabs don't justify a font package. */
-const TAB_GLYPHS: Record<keyof AppTabParamList, string> = {
-  OverviewTab: '◎',
-  DrivingTab: '⌁',
-  ApproachTab: '⊞',
-  ScoringTab: '#',
-  RoundsTab: '≡',
+/**
+ * Hand-drawn, not an icon package — five glyphs don't justify the dependency (§2.1),
+ * and the text glyphs these replaced rendered as tofu wherever the loaded face had
+ * no character for them.
+ */
+const TAB_ICONS: Record<keyof AppTabParamList, IconName> = {
+  OverviewTab: 'target',
+  DrivingTab: 'drive',
+  ApproachTab: 'grid',
+  ScoringTab: 'scorecard',
+  RoundsTab: 'list',
 };
 
 export function AppTabs() {
@@ -105,9 +111,7 @@ export function AppTabs() {
         tabBarInactiveTintColor: colors.textMuted,
         tabBarStyle: styles.tabBar,
         tabBarLabelStyle: styles.tabLabel,
-        tabBarIcon: ({ color }) => (
-          <Text style={[styles.tabGlyph, { color }]}>{TAB_GLYPHS[route.name]}</Text>
-        ),
+        tabBarIcon: ({ color }) => <Icon name={TAB_ICONS[route.name]} size={19} color={color} />,
       })}
     >
       <Tabs.Screen name="OverviewTab" component={OverviewStack} options={{ title: 'Overview' }} />
@@ -123,8 +127,10 @@ const styles = StyleSheet.create({
   tabBar: {
     backgroundColor: colors.surface,
     borderTopColor: colors.border,
-    paddingTop: spacing.xs,
+    borderTopWidth: sizes.ruleWidth,
+    paddingTop: spacing.sm,
   },
-  tabLabel: { fontFamily: fonts.medium, fontSize: fontSizes.xs },
-  tabGlyph: { fontSize: fontSizes.xl },
+  // The mono label tier, uppercased — the same voice the eyebrow rules use, so the
+  // chrome and the content agree about what a label looks like.
+  tabLabel: { ...typography.count, textTransform: 'uppercase' },
 });
