@@ -61,6 +61,11 @@ export type RoundStackParamList = {
   TeeSetSelect: { courseId: string };
   RoundSetup: { courseId: string; teeSetId: string };
   HoleTracker: undefined;
+  /**
+   * The card, mid-round. `holedOut` is set only when the last putt on the last hole
+   * has dropped — it swaps the emphasis from "back to the hole" to "finish".
+   */
+  RoundScorecard: { holedOut?: boolean } | undefined;
   RoundSummary: { roundId: string };
 };
 

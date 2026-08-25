@@ -16,6 +16,13 @@ type ScreenProps = {
    */
   safeTop?: boolean;
   /**
+   * Apply the bottom safe-area inset. Turn it off when the screen docks its own
+   * filled footer: the fill has to run to the bezel, so the inset belongs to the
+   * footer's own padding. Left on, it pads the screen *around* the footer and the
+   * page background shows through under it as a stripe.
+   */
+  safeBottom?: boolean;
+  /**
    * Set false to freeze a scrolling screen — a drag-to-reorder list needs the scroll
    * view out of the way while a row is under the finger (see `DragList`).
    */
@@ -31,13 +38,14 @@ export function Screen({
   padded = true,
   footerInset = 0,
   safeTop = false,
+  safeBottom = true,
   scrollEnabled = true,
   style,
   contentStyle,
 }: ScreenProps) {
   const insets = useSafeAreaInsets();
   const pad = padded ? spacing.lg : 0;
-  const bottomPad = pad + footerInset + insets.bottom;
+  const bottomPad = pad + footerInset + (safeBottom ? insets.bottom : 0);
   const topPad = pad + (safeTop ? insets.top : 0);
 
   if (scroll) {

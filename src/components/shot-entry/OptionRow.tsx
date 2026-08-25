@@ -97,12 +97,16 @@ const styles = StyleSheet.create({
   // Selected is an ink fill, not a green tint: the panel puts four or five of these
   // in a row, and the chosen one has to win against its neighbours, not blend.
   optionSelected: { backgroundColor: colors.text, borderColor: colors.text },
+  // Title case, not uppercase: these labels are already written as words in
+  // `domain.ts`, the approach grid beside them renders "Long-Left" and "Green" as
+  // words, and two option grids in one panel disagreeing about case reads as two
+  // different kinds of control. The small caption *above* the row stays uppercase —
+  // that is the mono label tier, and it is doing a different job.
   optionText: {
     ...typography.statValueSm,
     fontSize: 19,
     lineHeight: 20,
     color: colors.textSecondary,
-    textTransform: 'uppercase',
   },
   optionTextSelected: { color: colors.textInverse },
   pressed: { opacity: 0.7 },

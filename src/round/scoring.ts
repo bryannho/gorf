@@ -154,3 +154,40 @@ export function convertibleNine(round: ActiveRound): Nine | null {
     Object.values(round.holes).filter(isPlayed).map((h) => h.holeNumber),
   );
 }
+
+// --- the card (§6.1, phase 11) -----------------------------------------------
+
+export type ScorecardRow = {
+  holeNumber: number;
+  par: number;
+  /**
+   * Null until the hole is finished. The hole in play is not a score yet — printing
+   * a lone tee shot as a 1 would put a hole-in-one on the card (see `isHoleComplete`).
+   */
+  score: number | null;
+  putts: number | null;
+  /** The hole the golfer is standing on, so the card can mark where they are. */
+  current: boolean;
+};
+
+/**
+ * The round in progress as a scorecard, hole by hole and in order.
+ *
+ * One function so the in-round card, its totals and the tracker header all read the
+ * same round the same way — the card is a zoomed-out view of the header, not a
+ * second opinion about it.
+ */
+export function scorecardRows(round: ActiveRound): ScorecardRow[] {
+  return Object.values(round.holes)
+    .sort((a, b) => a.holeNumber - b.holeNumber)
+    .map((hole) => {
+      const complete = isHoleComplete(hole, round.currentHole);
+      return {
+        holeNumber: hole.holeNumber,
+        par: hole.par,
+        score: complete ? holeScore(hole) : null,
+        putts: complete ? holePutts(hole) : null,
+        current: hole.holeNumber === round.currentHole,
+      };
+    });
+}

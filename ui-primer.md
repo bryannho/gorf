@@ -689,7 +689,25 @@ Score, to par, GIR, playable — in that order, all at one size. A larger figure
 one of them primacy but also its own baseline, and four figures on two baselines reads
 as a mistake rather than as emphasis; order carries the hierarchy instead.
 
-### 14.10 Smaller things worth knowing
+### 14.10 The card exists mid-round, not only after it
+
+`RoundScorecard` is a screen this document never anticipated, because the primer
+describes reading a round and this one is about reading it *while it is still
+happening*. It is the tracker zoomed out: the ink board with score / to par / thru,
+a `<ScorecardGrid>` under it, and every hole as a tappable row that takes the golfer
+back to that hole.
+
+Two things about it follow the rules above rather than inventing new ones. It uses
+the **same `<ScorecardGrid>` as Round Detail** (§14.9) — a card mid-round and a card
+afterwards should not be two different objects. And a hole still being played carries
+**no score**, the same rule `isHoleComplete` gives the tracker header, because a lone
+tee shot rendered as a `1` puts an ace on the card.
+
+It is also where a round ends. Holing out on the last green lands here rather than
+leaving the golfer on a finished 18th, and the three things they might want — finish,
+go back and edit, keep it for later — are the three buttons under the card.
+
+### 14.11 Smaller things worth knowing
 
 - **`RoundSummary` carries `holes`.** The rounds list draws a `ScorecardStrip` per row,
   which needs per-hole scores. The query already fetched `round_holes` to compute the

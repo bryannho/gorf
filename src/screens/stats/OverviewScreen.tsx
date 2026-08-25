@@ -197,10 +197,10 @@ export function OverviewScreen() {
             />
             <Board>
               <BoardHero label="Avg score · 18" value={boardValue(data?.scoring.avgScorePer18)}>
-                <BoardStat
-                  label="To par"
-                  value={boardToPar(data?.scoring.avgToPar)}
-                />
+                {/* Per 18, like the score beside it. Averaging raw to-par across
+                    rounds of different lengths put "86" next to "+8" after a single
+                    nine — two figures on two scales, sitting as if they were a pair. */}
+                <BoardStat label="To par · 18" value={boardToPar(data?.scoring.avgToParPer18)} />
               </BoardHero>
               <TrendCard
                 points={trendPoints}
