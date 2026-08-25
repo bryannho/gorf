@@ -18,6 +18,7 @@ import { ShotList } from '../../components/shot-entry/ShotList';
 import { commitFeedback, tapFeedback, warnFeedback } from '../../components/shot-entry/feedback';
 import { useActiveRound } from '../../hooks/useActiveRound';
 import { useClubBag } from '../../hooks/useClubBag';
+import { useDiscardRound } from '../../hooks/useDiscardRound';
 import { useFinishRound } from '../../hooks/useFinishRound';
 import { useNetwork } from '../../hooks/useNetwork';
 import type { RoundStackParamList } from '../../navigation/types';
@@ -46,7 +47,7 @@ type Props = NativeStackScreenProps<RoundStackParamList, 'HoleTracker'>;
  * AsyncStorage first, and the sync worker catches up whenever there's signal (§5).
  */
 export function HoleTrackerScreen({ navigation }: Props) {
-  const { round, dispatch, failedHoles, discard, retryFailedSyncs } = useActiveRound();
+  const { round, dispatch, failedHoles, retryFailedSyncs } = useActiveRound();
   const { isOnline } = useNetwork();
   const insets = useSafeAreaInsets();
   const { clubs, loading: bagLoading } = useClubBag();
@@ -188,6 +189,8 @@ export function HoleTrackerScreen({ navigation }: Props) {
     navigation.getParent()?.goBack();
   }, [navigation]);
 
+  const { confirmDiscard } = useDiscardRound(exitToTabs);
+
   /**
    * Leaving and cancelling are different intentions, so this asks which one.
    * "Keep for later" is the safe default and the first option; discarding is
@@ -197,38 +200,9 @@ export function HoleTrackerScreen({ navigation }: Props) {
     Alert.alert('Leave this round?', 'You can come back to it from the Overview tab.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Keep for later', style: 'default', onPress: exitToTabs },
-      {
-        text: 'Discard round',
-        style: 'destructive',
-        onPress: () => {
-          Alert.alert(
-            'Discard this round?',
-            'Every hole and shot you logged goes with it. This cannot be undone.',
-            [
-              { text: 'Keep it', style: 'cancel' },
-              {
-                text: 'Discard',
-                style: 'destructive',
-                onPress: () => {
-                  void discard().then((serverDeleted) => {
-                    exitToTabs();
-                    if (!serverDeleted) {
-                      // Truthful about what actually happened: the round is off this
-                      // phone, but the server still has it until it can be reached.
-                      Alert.alert(
-                        'Removed from this phone',
-                        "We couldn't reach the server, so the round is still listed under Rounds. Delete it there once you're back online.",
-                      );
-                    }
-                  });
-                },
-              },
-            ],
-          );
-        },
-      },
+      { text: 'Discard round', style: 'destructive', onPress: confirmDiscard },
     ]);
-  }, [discard, exitToTabs]);
+  }, [confirmDiscard, exitToTabs]);
 
   if (!round || !hole) {
     // `finish()` clears local state the moment the server acknowledges, a beat before

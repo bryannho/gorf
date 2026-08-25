@@ -12,6 +12,7 @@ import { ScoreMarker } from '../../components/ScoreMarker';
 import { Screen } from '../../components/Screen';
 import { tapFeedback } from '../../components/shot-entry/feedback';
 import { useActiveRound } from '../../hooks/useActiveRound';
+import { useDiscardRound } from '../../hooks/useDiscardRound';
 import { useFinishRound } from '../../hooks/useFinishRound';
 import type { RoundStackParamList } from '../../navigation/types';
 import { formatToPar, roundTotals, scorecardRows } from '../../round/scoring';
@@ -56,10 +57,11 @@ export function RoundScorecardScreen({ navigation, route }: Props) {
   /**
    * Out of the round modal, local state untouched — the Overview card resumes it
    * (§5.4). No confirmation: the label says exactly what happens and nothing is
-   * lost. Leave, on the tracker, asks a question because it *branches* into
-   * discarding; this one has nowhere to branch to.
+   * lost, which is exactly what separates it from the button below it.
    */
   const saveForLater = useCallback(() => navigation.getParent()?.goBack(), [navigation]);
+
+  const { confirmDiscard } = useDiscardRound(saveForLater);
 
   if (!round) {
     // `finish()` clears local state the moment the server acknowledges, a beat before
@@ -150,6 +152,13 @@ export function RoundScorecardScreen({ navigation, route }: Props) {
           </>
         )}
       </View>
+
+      {/* Below the rule, on its own. The three buttons above all keep the round;
+          this one is the only thing on the screen that destroys it, so it does not
+          sit in the same stack and does not wear the same quiet grey they do. */}
+      <View style={styles.destructive}>
+        <Button title="Discard round" onPress={confirmDiscard} variant="dangerGhost" fullWidth />
+      </View>
     </Screen>
   );
 }
@@ -177,5 +186,11 @@ const styles = StyleSheet.create({
   chevron: { ...typography.figureLg, color: colors.textMuted },
 
   actions: { marginTop: spacing.xl, gap: spacing.sm },
+  destructive: {
+    marginTop: spacing.lg,
+    paddingTop: spacing.md,
+    borderTopWidth: sizes.ruleWidth,
+    borderTopColor: colors.border,
+  },
   pressed: { opacity: 0.6 },
 });

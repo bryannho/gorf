@@ -9,7 +9,7 @@ import {
 
 import { colors, hitSize, radii, spacing, typography } from '../theme';
 
-type Variant = 'primary' | 'dark' | 'secondary' | 'ghost' | 'danger';
+type Variant = 'primary' | 'dark' | 'secondary' | 'ghost' | 'danger' | 'dangerGhost';
 type Size = 'sm' | 'md' | 'lg';
 
 type ButtonProps = {
@@ -78,6 +78,10 @@ const textColors: Record<Variant, string> = {
   secondary: colors.text,
   ghost: colors.textSecondary,
   danger: colors.textOnPrimary,
+  // A destructive action that is not the point of the screen. `ghost` would be
+  // indistinguishable from the benign button above it, and on a screen where one of
+  // two identical-looking buttons throws the round away, that is not a small thing.
+  dangerGhost: colors.danger,
 };
 
 const styles = StyleSheet.create({
@@ -121,4 +125,5 @@ const variantStyles = StyleSheet.create({
   secondary: { backgroundColor: colors.transparent, borderColor: colors.borderStrong },
   ghost: { backgroundColor: colors.transparent },
   danger: { backgroundColor: colors.danger },
+  dangerGhost: { backgroundColor: colors.transparent },
 });
