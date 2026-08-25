@@ -135,7 +135,7 @@ export function RoundSetupScreen({ navigation, route }: Props) {
       <View style={styles.spacer} />
       <ErrorText message={error} />
       <Button
-        title="Start round"
+        title="start round"
         onPress={onStart}
         disabled={!teeSet || starting}
         loading={starting}
@@ -151,7 +151,10 @@ export function RoundSetupScreen({ navigation, route }: Props) {
 
 const styles = StyleSheet.create({
   summary: { gap: spacing.xs },
-  course: { ...typography.screenTitle, color: colors.text, textTransform: 'uppercase' },
+  // A course is a proper noun, so it is printed the way it is written. Uppercasing
+  // it was the display tier shouting (§14.11) — and unlike a label, it also threw
+  // away the only capitalisation the name actually had.
+  course: { ...typography.screenTitle, color: colors.text },
   tee: { ...typography.body, color: colors.textSecondary },
   spacer: { height: spacing.xl },
   segment: { flexDirection: 'row', gap: spacing.md },
@@ -169,7 +172,7 @@ const styles = StyleSheet.create({
   },
   segmentActive: { backgroundColor: colors.text, borderColor: colors.text },
   segmentDisabled: { opacity: 0.35 },
-  segmentText: { ...typography.statValueSm, color: colors.textSecondary, textTransform: 'uppercase' },
+  segmentText: { ...typography.statValueSm, color: colors.textSecondary },
   segmentTextActive: { color: colors.textInverse },
   segmentSub: { ...typography.body, color: colors.textMuted },
   footnote: {

@@ -159,7 +159,7 @@ export function OverviewScreen() {
           </Pressable>
         ) : (
           <Button
-            title="Start a round"
+            title="start a round"
             onPress={() => rootNavigation.navigate('Round', { screen: 'CourseSearch' })}
             size="lg"
             fullWidth

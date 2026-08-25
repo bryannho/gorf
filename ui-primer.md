@@ -710,29 +710,38 @@ go back and edit, keep it for later — are the three buttons under the card.
 ### 14.11 The display tier is written, not shouted
 
 §4.1 gave the display face to headline figures and screen titles, and the built app
-uppercased two of them: the `gorf` wordmark and the Start-a-round CTA. Both are
-authored lowercase in the source — the shouting was purely `textTransform` in the
-style — and in use it fought the rest of the app. Everything around those two is
-quiet, analytical and lower-case-ish, and then the two loudest objects on the screen
-were in caps.
+uppercased most of them with `textTransform`. In every case the string underneath was
+already written properly — `gorf`, `Start a round`, `Rancho Park Golf Club`, `Create
+your account`, `Front` — so the caps were a style decision layered over text that had
+never asked for them. Around those objects everything else is quiet and analytical,
+and the effect was an app that murmured except in the four or five places it shouted.
 
-**The wordmark is set lowercase, with negative tracking.** Big Shoulders' lowercase
-is condensed and open by default; closing it up is what turns four letters into a
+**The wordmark is set lowercase, tracked tight.** Big Shoulders' lowercase is
+condensed and open by default, and closing it up is what turns four letters into a
 mark rather than a word that happens to be green. The tracking lives on
-`typography.wordmark` so the 32pt Overview mark and the 56pt Login one cannot drift —
-though Login overrides it, because RN tracking is absolute points rather than ems and
-the token value reads loose at that size.
+`typography.wordmark`; Login overrides the value, because RN tracking is absolute
+points rather than ems and -0.8 reads loose at 56pt.
 
-**`Button` size `lg` lost its uppercase transform**, so every large button now renders
-as authored: "Start a round", "Start round", "Finish round", "Done". Sentence case
-rather than all-lowercase, deliberately — this tier is the app's voice at its loudest,
-and lowercasing the one true CTA made it read as tentative. Caps made it read as an
-instruction; sentence case reads as an invitation, which is what it is.
+**The green button speaks lowercase; every other button speaks sentence case.** This
+is a distinction between an invitation and a confirmation. `start a round` and
+`start round` are the app asking you in, and they sit under a lowercase wordmark as
+part of the same lockup — the button's size and its green carry the emphasis, so the
+case does not have to. `Finish round`, `Done` and `Back to hole 12` are the app
+confirming something you already chose, and those keep their capital.
 
-What this does *not* touch is the mono label tier — `SCORING`, `LAST 20`, `AVG SCORE ·
-18` are all still uppercase. That is the point rather than an oversight: with the
-display tier quiet, the caps that remain all belong to data labels, so the shouting
-now means something instead of being the house style.
+*(Uppercase was tried first here and was wrong. It read as an instruction rather than
+an invitation, which is the opposite of what the one true CTA is for.)*
+
+**Screen titles and course names lost the transform too.** A course is a proper noun:
+uppercasing `Rancho Park Golf Club` was not just loud, it threw away the only
+capitalisation the name actually had. Same for the auth screen titles, which are
+whole sentences, and for the `Front` / `Back` segment, which now matches the
+`OptionRow` chips it sits beside.
+
+What none of this touches is the mono label tier — `SCORING`, `LAST 20`, `AVG SCORE ·
+18`, `HOW MANY HOLES?` are all still uppercase, and that is the point rather than an
+oversight. With the display tier quiet, every cap that remains belongs to a data
+label, so the shouting means something instead of being the house style.
 
 ### 14.12 Smaller things worth knowing
 
