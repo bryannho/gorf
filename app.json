@@ -31,7 +31,15 @@
       "predictiveBackGestureEnabled": false
     },
     "plugins": [
-      "expo-font"
+      "expo-font",
+      "./plugins/withoutPushEntitlement",
+      [
+        "expo-widgets",
+        {
+          "groupIdentifier": "group.com.gorf.app",
+          "bundleIdentifier": "com.gorf.app.LiveActivity"
+        }
+      ]
     ],
     "extra": {
       "eas": {

@@ -5,6 +5,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '../../components/Button';
+import { toParTone } from '../../components/shotTone';
 import { ErrorText } from '../../components/ErrorText';
 import { LoadingView } from '../../components/LoadingView';
 import { NoConnectionBanner } from '../../components/NoConnectionBanner';
@@ -324,7 +325,7 @@ export function HoleTrackerScreen({ navigation }: Props) {
           {/* The running total wears the ramp as text — level is fairway, a bad day
               is sand — so a glance at the header reads the same language as the
               stats tabs. */}
-          <Text style={[styles.scoreValue, { color: toParTint(totals.toPar) }]}>
+          <Text style={[styles.scoreValue, { color: toParTone(totals.toPar) }]}>
             {formatToPar(totals.toPar)}
           </Text>
           <Text style={styles.scoreLabel}>
@@ -462,15 +463,6 @@ export function HoleTrackerScreen({ navigation }: Props) {
       </View>
     </Screen>
   );
-}
-
-/** The running to-par, in the ramp. Colour reinforces the number; it never replaces it. */
-function toParTint(toPar: number | null): string {
-  if (toPar === null) return colors.textMuted;
-  if (toPar <= 0) return colors.good;
-  if (toPar <= 4) return colors.neutralInk;
-  if (toPar <= 10) return colors.badInk;
-  return colors.disaster;
 }
 
 /**

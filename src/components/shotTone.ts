@@ -59,3 +59,21 @@ export function shotToneColor(shot: Shot): string {
 
   return colors.border;
 }
+
+/**
+ * The ramp colour for a running to-par figure — the tracker header, and the same
+ * number on the Lock Screen.
+ *
+ * Level is fairway and a bad day is sand, so a glance at either reads the same
+ * language as the stats tabs. `onInk` switches to the `*OnInk` variants, which is
+ * not optional on a dark panel: the base ramp is tuned for paper and the middle two
+ * steps disappear into the ink (ui-primer §5.4).
+ */
+export function toParTone(toPar: number | null, options: { onInk?: boolean } = {}): string {
+  const onInk = options.onInk ?? false;
+  if (toPar === null) return onInk ? colors.textInverseMuted : colors.textMuted;
+  if (toPar <= 0) return onInk ? colors.goodOnInk : colors.good;
+  if (toPar <= 4) return onInk ? colors.neutralOnInk : colors.neutralInk;
+  if (toPar <= 10) return onInk ? colors.badOnInk : colors.badInk;
+  return onInk ? colors.disasterOnInk : colors.disaster;
+}

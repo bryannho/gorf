@@ -1,6 +1,6 @@
 # Live Activity — the round on the Lock Screen
 
-**Status:** spec only. Nothing in this document is built.
+**Status:** built. §11 records what landed and where it departs from the plan below.
 **Scope:** iOS. Android is noted in §8 and is not part of this.
 
 ---
@@ -253,3 +253,86 @@ round, then decide whether the face is worth the target configuration. Note that
 
 Steps 1 and 2 are the ones that can go wrong in ways that cost a day. Everything
 after them is small.
+
+---
+
+## 11. What landed, and where it departs from this document
+
+Built and verified on the simulator: the banner appears on the Lock Screen, updates
+as the round moves, shows `1 … +2` in the Dynamic Island, opens the round when
+tapped, and clears the moment the round ends. Five things turned out differently.
+
+### 11.1 The widget cannot import anything — not even the theme
+
+§4 and §7 assumed the widget was ordinary app code that happened to render SwiftUI.
+It is not. The layout function is marked `'widget'`, and a Babel plugin **replaces
+it with a string of its own source**; the extension evaluates that string in a fresh
+JavaScriptCore context whose only globals are the `@expo/ui` SwiftUI components and a
+small React shim. There is no module system in there. It cannot import `scoring.ts`,
+so it cannot call `formatToPar`. It cannot import `theme.ts`, so it cannot look up
+the ramp.
+
+So the split moved one step further than §4 described: the app formats *and* resolves
+colour, and the widget only paints. `toPar` arrives as `"+4"`, and `toParColor`
+arrives as a hex string the app got from `toParTone(…, { onInk: true })`. Passing
+colours as props looks odd until you see the alternative, which is hardcoding the
+Yardage Book palette into a second file — `theme.ts` stays the only place a colour is
+written down (CLAUDE.md "Styling").
+
+The same constraint is why `par` is `number | null` in the props rather than being
+defaulted somewhere: the widget cannot reach the rule that says missing data is never
+zero, so it is handed a value that already respects it.
+
+### 11.2 The system's monospaced design saves half the type
+
+§7 offered a choice between shipping in San Francisco and registering the three faces
+in the extension bundle, and recommended SF. The faces genuinely do not cross — they
+are loaded at runtime by `expo-font` in the app process, and the widget is a different
+process — but SwiftUI's `font({ design: 'monospaced' })` is available in there for
+free.
+
+So the half of the rule that says **the mono reports** survives natively: every label
+and count on the banner is monospaced, and the figures carry `monospacedDigit()` so
+the number does not shift as the round moves. Only the display tier is lost — the
+to-par figure is SF Bold rather than Big Shoulders. That is a good enough trade that
+registering font files is no longer worth doing.
+
+### 11.3 The activity id does not need persisting
+
+§5 proposed storing the activity id next to the persisted round and bumping
+`ACTIVE_ROUND_SCHEMA_VERSION`. Unnecessary: `LiveActivityFactory.getInstances()`
+returns whatever ActivityKit is still showing for this activity type, which answers
+both questions on launch — adopt the banner for the round being resumed, end the ones
+orphaned by a round that finished while the app was dead. `PersistedActiveRound` is
+untouched and the schema version did not move.
+
+### 11.4 iOS asks for permission itself, so there is no Settings toggle
+
+§9.2 asked whether to add one. It turns out the first `Activity.request` puts up
+**"Allow Live Activities from gorf?"** on its own, and iOS keeps a per-app switch in
+Settings afterwards. An in-app toggle would be a second control for the same thing,
+in a worse place. §9.1 resolves with it: the native side throws
+`LiveActivitiesNotSupportedException` when `areActivitiesEnabled` is false, and that
+is caught and dropped — silent in production, `console.warn` in development, because
+a banner that never appears is otherwise very hard to diagnose.
+
+### 11.5 The plugin asks for a push entitlement it does not need
+
+`expo-widgets` writes `aps-environment` into the app entitlements **unconditionally**,
+whether or not `enablePushNotifications` is set. Left alone it would ask Apple for a
+Push Notifications capability this app never uses — §2 is the whole reason there is no
+APNs here — and on an App ID without that capability it is a signing failure at
+deploy time rather than a warning.
+
+`plugins/withoutPushEntitlement.js` takes it back out. It has to stay listed **before**
+`expo-widgets` in `app.json`: entitlement mods run in reverse registration order, so
+being first is what makes it run last. Registered after, it sees an empty plist and
+silently does nothing.
+
+### 11.6 One thing to know when picking this up
+
+The `'widget'` Babel plugin is gated on `expo-widgets` being installed, and Babel
+caches that check. **A Metro server that was already running when the package was
+installed will silently keep the old transform**, which hands native a function where
+it wants a string and produces a Live Activity that never appears. `npx expo start
+--clear` once, and it never recurs.

@@ -33,6 +33,12 @@ import {
 import type { ActiveRound, LocalHole } from '../round/types';
 import { backoffDelay, flushPendingHoles, MAX_SYNC_ATTEMPTS } from '../sync/roundSync';
 import { invalidateStats } from '../hooks/useStats';
+import {
+  adoptRoundActivity,
+  endRoundActivity,
+  flushRoundActivity,
+  queueRoundActivityUpdate,
+} from '../live-activity';
 import type { HoleCount, Nine } from '../types/domain';
 import { useAuth } from '../hooks/useAuth';
 import { useNetwork } from '../hooks/useNetwork';
@@ -101,6 +107,10 @@ export function ActiveRoundProvider({ children }: { children: ReactNode }) {
       .then((stored) => {
         if (cancelled) return;
         dispatch({ type: 'HYDRATE', round: stored });
+        // The Lock Screen banner outlives the process, so launch has to reconcile
+        // with it: adopt the one belonging to this round, end anything orphaned by
+        // a round that was finished while the app was dead.
+        adoptRoundActivity(stored);
       })
       .finally(() => !cancelled && setHydrating(false));
     return () => {
@@ -112,13 +122,22 @@ export function ActiveRoundProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (hydrating) return;
     scheduleActiveRoundWrite(round);
+    // Same trigger, same debounce shape: what is on the Lock Screen and what is in
+    // AsyncStorage are both "the round as it stands", and they should never be
+    // written from two different places. Ending is explicit — see finish/discard.
+    if (round) queueRoundActivityUpdate(round);
   }, [round, hydrating]);
 
   // Forced flush when the app backgrounds — a golfer locking their phone mid-hole
   // must not lose the last 150ms of taps.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (next: AppStateStatus) => {
-      if (next === 'background' || next === 'inactive') void flushActiveRound();
+      if (next === 'background' || next === 'inactive') {
+        void flushActiveRound();
+        // The update that matters is this one: the phone is going back in the
+        // pocket, and the banner it shows there has to be current.
+        flushRoundActivity();
+      }
     });
     return () => sub.remove();
   }, []);
@@ -289,6 +308,9 @@ export function ActiveRoundProvider({ children }: { children: ReactNode }) {
     await completeRoundApi(current.roundId);
     // A newly completed round changes every figure on the stats tabs.
     invalidateStats();
+    // Ends carrying the final score, on the system's default policy — it lingers on
+    // the Lock Screen for a while, which is exactly when someone wants to see it.
+    endRoundActivity(current);
     dispatch({ type: 'CLEAR' });
     await clearActiveRound();
     return current.roundId;
@@ -317,6 +339,8 @@ export function ActiveRoundProvider({ children }: { children: ReactNode }) {
       }
     }
 
+    // Nothing to glance back at, so it goes at once rather than lingering.
+    endRoundActivity(null, true);
     dispatch({ type: 'CLEAR' });
     await clearActiveRound();
     // A discarded round drops out of every stats denominator it was counted in.
