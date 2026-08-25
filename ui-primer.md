@@ -707,7 +707,34 @@ It is also where a round ends. Holing out on the last green lands here rather th
 leaving the golfer on a finished 18th, and the three things they might want — finish,
 go back and edit, keep it for later — are the three buttons under the card.
 
-### 14.11 Smaller things worth knowing
+### 14.11 The display tier is written, not shouted
+
+§4.1 gave the display face to headline figures and screen titles, and the built app
+uppercased two of them: the `gorf` wordmark and the Start-a-round CTA. Both are
+authored lowercase in the source — the shouting was purely `textTransform` in the
+style — and in use it fought the rest of the app. Everything around those two is
+quiet, analytical and lower-case-ish, and then the two loudest objects on the screen
+were in caps.
+
+**The wordmark is set lowercase, with negative tracking.** Big Shoulders' lowercase
+is condensed and open by default; closing it up is what turns four letters into a
+mark rather than a word that happens to be green. The tracking lives on
+`typography.wordmark` so the 32pt Overview mark and the 56pt Login one cannot drift —
+though Login overrides it, because RN tracking is absolute points rather than ems and
+the token value reads loose at that size.
+
+**`Button` size `lg` lost its uppercase transform**, so every large button now renders
+as authored: "Start a round", "Start round", "Finish round", "Done". Sentence case
+rather than all-lowercase, deliberately — this tier is the app's voice at its loudest,
+and lowercasing the one true CTA made it read as tentative. Caps made it read as an
+instruction; sentence case reads as an invitation, which is what it is.
+
+What this does *not* touch is the mono label tier — `SCORING`, `LAST 20`, `AVG SCORE ·
+18` are all still uppercase. That is the point rather than an oversight: with the
+display tier quiet, the caps that remain all belong to data labels, so the shouting
+now means something instead of being the house style.
+
+### 14.12 Smaller things worth knowing
 
 - **`RoundSummary` carries `holes`.** The rounds list draws a `ScorecardStrip` per row,
   which needs per-hole scores. The query already fetched `round_holes` to compute the

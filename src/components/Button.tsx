@@ -106,8 +106,10 @@ const textSizeStyles = StyleSheet.create({
   sm: { ...typography.captionStrong },
   md: { ...typography.bodyStrong },
   // The one green button on the app gets the display face, at the size the mockup's
-  // Start-a-round CTA carries it.
-  lg: { ...typography.statValueSm, textTransform: 'uppercase', letterSpacing: 0.8 },
+  // Start-a-round CTA carries it. Sentence case, not uppercase: this tier is the
+  // app's voice at its loudest, and shouting was making it read as an instruction
+  // rather than an invitation (ui-primer §14.11).
+  lg: { ...typography.statValueSm, letterSpacing: 0.2 },
 });
 
 const variantStyles = StyleSheet.create({

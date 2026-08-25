@@ -371,7 +371,7 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.md,
   },
   // The wordmark is one of the three places green survives on chrome (§11.1).
-  wordmark: { ...typography.wordmark, color: colors.good, textTransform: 'uppercase' },
+  wordmark: { ...typography.wordmark, color: colors.good },
   bannerWrap: { paddingHorizontal: spacing.lg },
   startButton: { marginHorizontal: spacing.lg, marginBottom: spacing.xs },
   cta: {
@@ -386,12 +386,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.good,
   },
   ctaMain: { flex: 1, gap: spacing.xxs },
-  ctaTitle: {
-    ...typography.statValueSm,
-    color: colors.textOnPrimary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
-  },
+  ctaTitle: { ...typography.statValueSm, color: colors.textOnPrimary, letterSpacing: 0.2 },
   ctaMeta: { ...typography.count, color: colors.goodSoft, textTransform: 'uppercase' },
   ctaScore: { ...typography.statValue, color: colors.textOnPrimary },
   body: { paddingHorizontal: spacing.lg },
