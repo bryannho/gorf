@@ -159,7 +159,7 @@ export function OverviewScreen() {
           </Pressable>
         ) : (
           <Button
-            title="Start a round"
+            title="start a round"
             onPress={() => rootNavigation.navigate('Round', { screen: 'CourseSearch' })}
             size="lg"
             fullWidth
@@ -197,10 +197,10 @@ export function OverviewScreen() {
             />
             <Board>
               <BoardHero label="Avg score · 18" value={boardValue(data?.scoring.avgScorePer18)}>
-                <BoardStat
-                  label="To par"
-                  value={boardToPar(data?.scoring.avgToPar)}
-                />
+                {/* Per 18, like the score beside it. Averaging raw to-par across
+                    rounds of different lengths put "86" next to "+8" after a single
+                    nine — two figures on two scales, sitting as if they were a pair. */}
+                <BoardStat label="To par · 18" value={boardToPar(data?.scoring.avgToParPer18)} />
               </BoardHero>
               <TrendCard
                 points={trendPoints}
@@ -371,7 +371,7 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.md,
   },
   // The wordmark is one of the three places green survives on chrome (§11.1).
-  wordmark: { ...typography.wordmark, color: colors.good, textTransform: 'uppercase' },
+  wordmark: { ...typography.wordmark, color: colors.good },
   bannerWrap: { paddingHorizontal: spacing.lg },
   startButton: { marginHorizontal: spacing.lg, marginBottom: spacing.xs },
   cta: {
@@ -386,12 +386,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.good,
   },
   ctaMain: { flex: 1, gap: spacing.xxs },
-  ctaTitle: {
-    ...typography.statValueSm,
-    color: colors.textOnPrimary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
-  },
+  ctaTitle: { ...typography.statValueSm, color: colors.textOnPrimary, letterSpacing: 0.2 },
   ctaMeta: { ...typography.count, color: colors.goodSoft, textTransform: 'uppercase' },
   ctaScore: { ...typography.statValue, color: colors.textOnPrimary },
   body: { paddingHorizontal: spacing.lg },

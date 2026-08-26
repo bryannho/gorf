@@ -228,11 +228,16 @@ export const typography = {
     letterSpacing: 0.6,
     ...noPad,
   },
+  /**
+   * The logotype, set lowercase — see ui-primer §14.11. Negative tracking because
+   * Big Shoulders' lowercase is condensed and open by default; closing it up is what
+   * turns four letters into a mark rather than a word that happens to be green.
+   */
   wordmark: {
     fontFamily: fonts.displayHeavy,
     fontSize: 32,
     lineHeight: 34,
-    letterSpacing: 0.6,
+    letterSpacing: -0.8,
     ...noPad,
   },
   statValue: { fontFamily: fonts.display, fontSize: 36, lineHeight: 38, ...noPad },

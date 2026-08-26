@@ -113,6 +113,7 @@ type OverviewRow = {
     avg_score: MetricRow;
     avg_score_per_18: MetricRow;
     avg_to_par: MetricRow;
+    avg_to_par_per_18: MetricRow;
     birdie_pct: MetricRow;
     par_pct: MetricRow;
     bogey_pct: MetricRow;
@@ -191,6 +192,7 @@ type ScoringRow = {
   avg_score: MetricRow;
   avg_score_per_18: MetricRow;
   avg_to_par: MetricRow;
+  avg_to_par_per_18: MetricRow;
   distribution: { bucket: ScoreBucket; metric: MetricRow }[];
   birdie_pct: MetricRow;
   par_pct: MetricRow;
@@ -515,6 +517,7 @@ export async function fetchStatsOverview(filters: StatsFilters = {}): Promise<St
       avgScore: toMetric(row.scoring.avg_score),
       avgScorePer18: toMetric(row.scoring.avg_score_per_18),
       avgToPar: toMetric(row.scoring.avg_to_par),
+      avgToParPer18: toMetric(row.scoring.avg_to_par_per_18),
       birdiePct: toMetric(row.scoring.birdie_pct),
       parPct: toMetric(row.scoring.par_pct),
       bogeyPct: toMetric(row.scoring.bogey_pct),
@@ -622,6 +625,7 @@ export async function fetchStatsScoring(filters: StatsFilters = {}): Promise<Sta
     avgScore: toMetric(row.avg_score),
     avgScorePer18: toMetric(row.avg_score_per_18),
     avgToPar: toMetric(row.avg_to_par),
+    avgToParPer18: toMetric(row.avg_to_par_per_18),
     distribution: row.distribution.map((d) => ({ bucket: d.bucket, metric: toMetric(d.metric) })),
     birdiePct: toMetric(row.birdie_pct),
     parPct: toMetric(row.par_pct),

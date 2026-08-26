@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text } from 'react-native';
 import { CourseSearchScreen } from '../screens/round/CourseSearchScreen';
 import { HoleTrackerScreen } from '../screens/round/HoleTrackerScreen';
 import { ManualCourseScreen } from '../screens/round/ManualCourseScreen';
+import { RoundScorecardScreen } from '../screens/round/RoundScorecardScreen';
 import { RoundSetupScreen } from '../screens/round/RoundSetupScreen';
 import { RoundSummaryScreen } from '../screens/round/RoundSummaryScreen';
 import { TeeSetSelectScreen } from '../screens/round/TeeSetSelectScreen';
@@ -48,6 +49,13 @@ export function RoundStack() {
         name="HoleTracker"
         component={HoleTrackerScreen}
         options={{ headerShown: false, gestureEnabled: false }}
+      />
+      <Stack.Screen
+        name="RoundScorecard"
+        component={RoundScorecardScreen}
+        // HoleTracker has no header and therefore no title, so the back button
+        // would otherwise fall back to printing the route name at the golfer.
+        options={{ title: 'Scorecard', headerBackTitle: 'Round' }}
       />
       <Stack.Screen
         name="RoundSummary"

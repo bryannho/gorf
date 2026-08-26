@@ -92,7 +92,15 @@ const styles = StyleSheet.create({
   flex: { flex: 1, justifyContent: 'center', gap: spacing.xxl },
   header: { gap: spacing.xs },
   // One of the two pieces of chrome that keep green (ui-primer §11.1).
-  wordmark: { ...typography.wordmark, fontSize: 56, lineHeight: 58, color: colors.good, textTransform: 'uppercase' },
+  // Tracking is absolute points in RN, not ems, so the token's -0.8 would read
+  // loose at this size. -1.4 keeps the mark optically identical to the 32pt one.
+  wordmark: {
+    ...typography.wordmark,
+    fontSize: 56,
+    lineHeight: 58,
+    letterSpacing: -1.4,
+    color: colors.good,
+  },
   tagline: { ...typography.bodyLg, color: colors.textSecondary },
   form: { gap: spacing.lg },
   link: { ...typography.bodyStrong, color: colors.good },

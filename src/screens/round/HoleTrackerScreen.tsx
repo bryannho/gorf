@@ -1,8 +1,11 @@
+import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '../../components/Button';
+import { toParTone } from '../../components/shotTone';
 import { ErrorText } from '../../components/ErrorText';
 import { LoadingView } from '../../components/LoadingView';
 import { NoConnectionBanner } from '../../components/NoConnectionBanner';
@@ -15,17 +18,11 @@ import { ShotList } from '../../components/shot-entry/ShotList';
 import { commitFeedback, tapFeedback, warnFeedback } from '../../components/shot-entry/feedback';
 import { useActiveRound } from '../../hooks/useActiveRound';
 import { useClubBag } from '../../hooks/useClubBag';
+import { useDiscardRound } from '../../hooks/useDiscardRound';
+import { useFinishRound } from '../../hooks/useFinishRound';
 import { useNetwork } from '../../hooks/useNetwork';
-import { describeError } from '../../lib/errors';
 import type { RoundStackParamList } from '../../navigation/types';
-import {
-  convertibleNine,
-  formatToPar,
-  holePutts,
-  holeScore,
-  roundTotals,
-  unplayedHoleNumbers,
-} from '../../round/scoring';
+import { formatToPar, holePutts, holeScore, roundTotals } from '../../round/scoring';
 import {
   createShot,
   defaultGirOpportunity,
@@ -33,7 +30,7 @@ import {
   type ShotInput,
 } from '../../round/shotDefaults';
 import { colors, hitSize, radii, sizes, spacing, typography } from '../../theme';
-import { CLUBS, type Club, type Nine, type Shot, type ShotPurpose } from '../../types/domain';
+import { CLUBS, type Club, type Shot, type ShotPurpose } from '../../types/domain';
 
 type Props = NativeStackScreenProps<RoundStackParamList, 'HoleTracker'>;
 
@@ -44,20 +41,37 @@ type Props = NativeStackScreenProps<RoundStackParamList, 'HoleTracker'>;
  *   1  Dr   Right · Good · Playable
  *   2  7i   Short-Right · 42ft
  *   [ entry panel ]
- *   ⟲ Undo                    Next hole →
+ *   ⟲ Undo      Scorecard      Next hole →
  *
  * Local state is authoritative the whole time — every tap lands in the reducer and
  * AsyncStorage first, and the sync worker catches up whenever there's signal (§5).
  */
 export function HoleTrackerScreen({ navigation }: Props) {
-  const { round, dispatch, failedHoles, finish, discard, retryFailedSyncs } = useActiveRound();
+  const { round, dispatch, failedHoles, retryFailedSyncs } = useActiveRound();
   const { isOnline } = useNetwork();
+  const insets = useSafeAreaInsets();
   const { clubs, loading: bagLoading } = useClubBag();
 
   const [editingShotId, setEditingShotId] = useState<string | null>(null);
   const [purposeOverride, setPurposeOverride] = useState<ShotPurpose | null>(null);
-  const [finishing, setFinishing] = useState(false);
-  const [finishError, setFinishError] = useState<string | null>(null);
+
+  const onFinished = useCallback(
+    (roundId: string) => navigation.replace('RoundSummary', { roundId }),
+    [navigation],
+  );
+  const { finishing, error: finishError, clearError, confirmFinish } = useFinishRound(onFinished);
+
+  /**
+   * The card can move the golfer to another hole while this screen sits mounted
+   * underneath it, so the panel's per-hole state is dropped on the way back in —
+   * otherwise a purpose overridden on hole 5 would still be selected on hole 7.
+   */
+  useFocusEffect(
+    useCallback(() => {
+      setEditingShotId(null);
+      setPurposeOverride(null);
+    }, []),
+  );
 
   // The bag comes from the server, and a round can outlast the signal (§5.3). If it
   // never arrived, show every club rather than letting an empty picker block entry.
@@ -90,10 +104,10 @@ export function HoleTrackerScreen({ navigation }: Props) {
       commitFeedback();
       setEditingShotId(null);
       setPurposeOverride(null);
-      setFinishError(null);
+      clearError();
       dispatch({ type: 'SET_CURRENT_HOLE', holeNumber });
     },
-    [dispatch, round],
+    [clearError, dispatch, round],
   );
 
   const onCommit = useCallback(
@@ -116,14 +130,21 @@ export function HoleTrackerScreen({ navigation }: Props) {
       setPurposeOverride(null);
 
       // A made putt ends the hole — take the golfer to the next tee rather than
-      // making them find the button (§6.2).
+      // making them find the button (§6.2). On the last hole there is no next tee:
+      // the round is over bar the paperwork, so the card comes up instead of the
+      // golfer being left staring at a finished 18th.
       if (shot.purpose === 'PUTT' && shot.made) {
         const index = holeNumbers.indexOf(hole.holeNumber);
         const next = holeNumbers[index + 1];
-        if (next !== undefined) goToHole(next);
+        if (next !== undefined) {
+          goToHole(next);
+        } else {
+          commitFeedback();
+          navigation.navigate('RoundScorecard', { holedOut: true });
+        }
       }
     },
-    [dispatch, editingShot, hole, holeNumbers, shots.length, goToHole],
+    [dispatch, editingShot, hole, holeNumbers, navigation, shots.length, goToHole],
   );
 
   const onFlagsChange = useCallback(
@@ -163,81 +184,12 @@ export function HoleTrackerScreen({ navigation }: Props) {
     });
   }, [dispatch, hole]);
 
-  const runFinish = useCallback(
-    (convertToNine?: Nine) => {
-      setFinishing(true);
-      setFinishError(null);
-      finish({ convertToNine })
-        .then((roundId) => {
-          if (!roundId) {
-            // §5.4 — nothing is lost; the holes stay local and retryable.
-            setFinishError(
-              'Some holes could not be saved yet. Your round is safe on this phone — reconnect and tap Finish again.',
-            );
-            setFinishing(false);
-            return;
-          }
-          commitFeedback();
-          navigation.replace('RoundSummary', { roundId });
-        })
-        .catch((e: unknown) => {
-          setFinishError(describeError(e));
-          setFinishing(false);
-        });
-    },
-    [finish, navigation],
-  );
-
-  /**
-   * Finishing with holes still blank asks what the round *was* (phase 10 §2.1).
-   * Walking off after nine is normal golf, and the answer changes what every
-   * subsequent screen says about this round — so it is the golfer's call, made
-   * once, here, while they still remember.
-   *
-   * The 9-hole option only appears when the played holes genuinely are a nine.
-   * Thirteen holes gets the skip option alone, because there is no honest way to
-   * label it otherwise.
-   */
-  const onFinish = useCallback(() => {
-    if (!round) return;
-
-    const unplayed = unplayedHoleNumbers(round);
-    if (unplayed.length === 0) {
-      Alert.alert('Finish round?', 'Your scores are saved and the round is closed out.', [
-        { text: 'Keep playing', style: 'cancel' },
-        { text: 'Finish', style: 'default', onPress: () => runFinish() },
-      ]);
-      return;
-    }
-
-    const nine = convertibleNine(round);
-    const skipLabel = `Finish · skip ${unplayed.length} hole${unplayed.length === 1 ? '' : 's'}`;
-
-    Alert.alert(
-      'Finish round?',
-      nine
-        ? `You have ${unplayed.length} hole${unplayed.length === 1 ? '' : 's'} left. Save this as a 9-hole round, or close it out with the rest skipped.`
-        : `You have ${unplayed.length} hole${unplayed.length === 1 ? '' : 's'} left. They will be marked as skipped.`,
-      [
-        { text: 'Keep playing', style: 'cancel' },
-        ...(nine
-          ? [
-              {
-                text: `Finish as a ${nine === 'FRONT' ? 'front' : 'back'} 9`,
-                style: 'default' as const,
-                onPress: () => runFinish(nine),
-              },
-            ]
-          : []),
-        { text: skipLabel, style: 'default' as const, onPress: () => runFinish() },
-      ],
-    );
-  }, [round, runFinish]);
-
   /** Back to the tabs without clearing local state — the Overview card resumes it (§5.4). */
   const exitToTabs = useCallback(() => {
     navigation.getParent()?.goBack();
   }, [navigation]);
+
+  const { confirmDiscard } = useDiscardRound(exitToTabs);
 
   /**
    * Leaving and cancelling are different intentions, so this asks which one.
@@ -248,38 +200,9 @@ export function HoleTrackerScreen({ navigation }: Props) {
     Alert.alert('Leave this round?', 'You can come back to it from the Overview tab.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Keep for later', style: 'default', onPress: exitToTabs },
-      {
-        text: 'Discard round',
-        style: 'destructive',
-        onPress: () => {
-          Alert.alert(
-            'Discard this round?',
-            'Every hole and shot you logged goes with it. This cannot be undone.',
-            [
-              { text: 'Keep it', style: 'cancel' },
-              {
-                text: 'Discard',
-                style: 'destructive',
-                onPress: () => {
-                  void discard().then((serverDeleted) => {
-                    exitToTabs();
-                    if (!serverDeleted) {
-                      // Truthful about what actually happened: the round is off this
-                      // phone, but the server still has it until it can be reached.
-                      Alert.alert(
-                        'Removed from this phone',
-                        "We couldn't reach the server, so the round is still listed under Rounds. Delete it there once you're back online.",
-                      );
-                    }
-                  });
-                },
-              },
-            ],
-          );
-        },
-      },
+      { text: 'Discard round', style: 'destructive', onPress: confirmDiscard },
     ]);
-  }, [discard, exitToTabs]);
+  }, [confirmDiscard, exitToTabs]);
 
   if (!round || !hole) {
     // `finish()` clears local state the moment the server acknowledges, a beat before
@@ -309,7 +232,7 @@ export function HoleTrackerScreen({ navigation }: Props) {
   const panelKey = `${hole.holeNumber}:${activePurpose}:${editingShotId ?? `new-${shots.length}`}`;
 
   return (
-    <Screen padded={false} safeTop>
+    <Screen padded={false} safeTop safeBottom={false}>
       <View style={styles.topBar}>
         <Pressable onPress={onLeave} accessibilityRole="button" hitSlop={spacing.sm} style={styles.topAction}>
           <Text style={styles.topActionText}>‹ Leave</Text>
@@ -317,7 +240,7 @@ export function HoleTrackerScreen({ navigation }: Props) {
         <Text style={styles.course} numberOfLines={1}>
           {round.meta.courseName}
         </Text>
-        <Pressable onPress={onFinish} accessibilityRole="button" hitSlop={spacing.sm} style={styles.topAction}>
+        <Pressable onPress={confirmFinish} accessibilityRole="button" hitSlop={spacing.sm} style={styles.topAction}>
           <Text style={[styles.topActionText, styles.topActionRight]}>
             {finishing ? 'Saving…' : 'Finish'}
           </Text>
@@ -376,7 +299,7 @@ export function HoleTrackerScreen({ navigation }: Props) {
           {/* The running total wears the ramp as text — level is fairway, a bad day
               is sand — so a glance at the header reads the same language as the
               stats tabs. */}
-          <Text style={[styles.scoreValue, { color: toParTint(totals.toPar) }]}>
+          <Text style={[styles.scoreValue, { color: toParTone(totals.toPar) }]}>
             {formatToPar(totals.toPar)}
           </Text>
           <Text style={styles.scoreLabel}>
@@ -481,30 +404,39 @@ export function HoleTrackerScreen({ navigation }: Props) {
         <ErrorText message={finishError} />
       </ScrollView>
 
-      <View style={styles.footer}>
+      {/* The footer owns the home-indicator inset rather than the screen around it,
+          so its fill reaches the bezel instead of stopping short and letting the page
+          background show through as a stripe. The inset is the padding, not an
+          addition to it — that is what the tab bar this footer stands in for does,
+          and stacking `spacing.md` on top of it made this bar 12pt taller than every
+          other bottom bar in the app. Devices with no home indicator report 0 and
+          fall back to a real pad. */}
+      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
         <Button
           title="⟲ Undo"
           onPress={onUndo}
           variant="ghost"
           disabled={quick || shots.length === 0}
         />
+        {/* Zooming out to the card is a footer action, not a header one: it belongs
+            where the thumb already is, beside the other two things you do between
+            shots. */}
+        <Button
+          title="Scorecard"
+          onPress={() => {
+            tapFeedback();
+            navigation.navigate('RoundScorecard');
+          }}
+          variant="ghost"
+        />
         {nextHole === undefined ? (
-          <Button title="Finish round" onPress={onFinish} loading={finishing} variant="dark" />
+          <Button title="Finish round" onPress={confirmFinish} loading={finishing} variant="dark" />
         ) : (
           <Button title="Next hole →" onPress={() => goToHole(nextHole)} variant="dark" />
         )}
       </View>
     </Screen>
   );
-}
-
-/** The running to-par, in the ramp. Colour reinforces the number; it never replaces it. */
-function toParTint(toPar: number | null): string {
-  if (toPar === null) return colors.textMuted;
-  if (toPar <= 0) return colors.good;
-  if (toPar <= 4) return colors.neutralInk;
-  if (toPar <= 10) return colors.badInk;
-  return colors.disaster;
 }
 
 /**

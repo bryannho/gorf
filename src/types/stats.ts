@@ -171,7 +171,10 @@ export type StatsOverview = {
     avgScore: Metric;
     /** Scores scaled to 18 holes, so 9-hole rounds are comparable (§10). */
     avgScorePer18: Metric;
+    /** Per round, whatever length it was. */
     avgToPar: Metric;
+    /** To par on the same 18-hole scale as `avgScorePer18` — the two are read together. */
+    avgToParPer18: Metric;
     birdiePct: Metric;
     parPct: Metric;
     bogeyPct: Metric;
@@ -293,6 +296,7 @@ export type StatsScoring = {
   avgScore: Metric;
   avgScorePer18: Metric;
   avgToPar: Metric;
+  avgToParPer18: Metric;
   distribution: { bucket: ScoreBucket; metric: Metric }[];
   birdiePct: Metric;
   parPct: Metric;

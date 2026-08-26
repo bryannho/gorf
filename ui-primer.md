@@ -689,7 +689,61 @@ Score, to par, GIR, playable — in that order, all at one size. A larger figure
 one of them primacy but also its own baseline, and four figures on two baselines reads
 as a mistake rather than as emphasis; order carries the hierarchy instead.
 
-### 14.10 Smaller things worth knowing
+### 14.10 The card exists mid-round, not only after it
+
+`RoundScorecard` is a screen this document never anticipated, because the primer
+describes reading a round and this one is about reading it *while it is still
+happening*. It is the tracker zoomed out: the ink board with score / to par / thru,
+a `<ScorecardGrid>` under it, and every hole as a tappable row that takes the golfer
+back to that hole.
+
+Two things about it follow the rules above rather than inventing new ones. It uses
+the **same `<ScorecardGrid>` as Round Detail** (§14.9) — a card mid-round and a card
+afterwards should not be two different objects. And a hole still being played carries
+**no score**, the same rule `isHoleComplete` gives the tracker header, because a lone
+tee shot rendered as a `1` puts an ace on the card.
+
+It is also where a round ends. Holing out on the last green lands here rather than
+leaving the golfer on a finished 18th, and the three things they might want — finish,
+go back and edit, keep it for later — are the three buttons under the card.
+
+### 14.11 The display tier is written, not shouted
+
+§4.1 gave the display face to headline figures and screen titles, and the built app
+uppercased most of them with `textTransform`. In every case the string underneath was
+already written properly — `gorf`, `Start a round`, `Rancho Park Golf Club`, `Create
+your account`, `Front` — so the caps were a style decision layered over text that had
+never asked for them. Around those objects everything else is quiet and analytical,
+and the effect was an app that murmured except in the four or five places it shouted.
+
+**The wordmark is set lowercase, tracked tight.** Big Shoulders' lowercase is
+condensed and open by default, and closing it up is what turns four letters into a
+mark rather than a word that happens to be green. The tracking lives on
+`typography.wordmark`; Login overrides the value, because RN tracking is absolute
+points rather than ems and -0.8 reads loose at 56pt.
+
+**The green button speaks lowercase; every other button speaks sentence case.** This
+is a distinction between an invitation and a confirmation. `start a round` and
+`start round` are the app asking you in, and they sit under a lowercase wordmark as
+part of the same lockup — the button's size and its green carry the emphasis, so the
+case does not have to. `Finish round`, `Done` and `Back to hole 12` are the app
+confirming something you already chose, and those keep their capital.
+
+*(Uppercase was tried first here and was wrong. It read as an instruction rather than
+an invitation, which is the opposite of what the one true CTA is for.)*
+
+**Screen titles and course names lost the transform too.** A course is a proper noun:
+uppercasing `Rancho Park Golf Club` was not just loud, it threw away the only
+capitalisation the name actually had. Same for the auth screen titles, which are
+whole sentences, and for the `Front` / `Back` segment, which now matches the
+`OptionRow` chips it sits beside.
+
+What none of this touches is the mono label tier — `SCORING`, `LAST 20`, `AVG SCORE ·
+18`, `HOW MANY HOLES?` are all still uppercase, and that is the point rather than an
+oversight. With the display tier quiet, every cap that remains belongs to a data
+label, so the shouting means something instead of being the house style.
+
+### 14.12 Smaller things worth knowing
 
 - **`RoundSummary` carries `holes`.** The rounds list draws a `ScorecardStrip` per row,
   which needs per-hole scores. The query already fetched `round_holes` to compute the

@@ -35,6 +35,11 @@ These come from the spec and are not negotiable without changing it first:
 - **Screens:** `src/screens/<area>/` — `auth`, `round`, `stats`, `rounds`, `settings`
 - **Data access:** `src/api/` only. Screens never call `supabase.from(...)` directly.
 - **Active round:** `src/round/` (pure reducer + AsyncStorage persistence), synced by `src/sync/roundSync.ts`
+- **Live Activity:** `src/live-activity/` — the Lock Screen banner (iOS, `expo-widgets`).
+  `RoundActivity.tsx` is the layout and **runs in a separate JavaScriptCore context**:
+  it is serialized to source, so it can import nothing and everything it needs —
+  formatted figures, ramp colours — arrives as props. `index.ts` is the controller
+  the app talks to. See live-activity-spec.md.
 - **Supabase client:** `src/lib/supabase.ts` — singleton, imported everywhere
 
 ### Backend (Supabase)
@@ -98,6 +103,8 @@ Rules:
 
 ```bash
 npm start                  # Expo dev server
+npx expo start --clear     # …after adding a native module; Babel caches its presence
+npx expo prebuild -p ios   # regenerate ios/ (needed after a config-plugin change)
 npm run ios                # iOS target
 npx tsc --noEmit           # typecheck — run before declaring work done
 npx supabase db push       # apply migrations to the linked project

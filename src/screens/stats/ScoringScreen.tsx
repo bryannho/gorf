@@ -131,10 +131,10 @@ export function ScoringScreen() {
                 />
                 <StatTile
                   label="To par"
-                  metric={data.avgToPar}
+                  metric={data.avgToParPer18}
                   format="toPar"
-                  detail="per round"
-                  {...vs((c) => c.avgToPar, 'lower')}
+                  detail="per 18"
+                  {...vs((c) => c.avgToParPer18, 'lower')}
                 />
                 <StatGridCell
                   label="Best"

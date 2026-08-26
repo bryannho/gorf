@@ -9,7 +9,7 @@ import {
 
 import { colors, hitSize, radii, spacing, typography } from '../theme';
 
-type Variant = 'primary' | 'dark' | 'secondary' | 'ghost' | 'danger';
+type Variant = 'primary' | 'dark' | 'secondary' | 'ghost' | 'danger' | 'dangerGhost';
 type Size = 'sm' | 'md' | 'lg';
 
 type ButtonProps = {
@@ -78,6 +78,10 @@ const textColors: Record<Variant, string> = {
   secondary: colors.text,
   ghost: colors.textSecondary,
   danger: colors.textOnPrimary,
+  // A destructive action that is not the point of the screen. `ghost` would be
+  // indistinguishable from the benign button above it, and on a screen where one of
+  // two identical-looking buttons throws the round away, that is not a small thing.
+  dangerGhost: colors.danger,
 };
 
 const styles = StyleSheet.create({
@@ -106,8 +110,10 @@ const textSizeStyles = StyleSheet.create({
   sm: { ...typography.captionStrong },
   md: { ...typography.bodyStrong },
   // The one green button on the app gets the display face, at the size the mockup's
-  // Start-a-round CTA carries it.
-  lg: { ...typography.statValueSm, textTransform: 'uppercase', letterSpacing: 0.8 },
+  // Start-a-round CTA carries it. Sentence case, not uppercase: this tier is the
+  // app's voice at its loudest, and shouting was making it read as an instruction
+  // rather than an invitation (ui-primer §14.11).
+  lg: { ...typography.statValueSm, letterSpacing: 0.2 },
 });
 
 const variantStyles = StyleSheet.create({
@@ -119,4 +125,5 @@ const variantStyles = StyleSheet.create({
   secondary: { backgroundColor: colors.transparent, borderColor: colors.borderStrong },
   ghost: { backgroundColor: colors.transparent },
   danger: { backgroundColor: colors.danger },
+  dangerGhost: { backgroundColor: colors.transparent },
 });

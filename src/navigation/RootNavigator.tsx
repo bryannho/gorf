@@ -11,6 +11,23 @@ import type { AuthStackParamList, RootStackParamList } from './types';
 
 const RootStack = createNativeStackNavigator<RootStackParamList>();
 
+/**
+ * Tapping the Live Activity opens the round it is reporting on.
+ *
+ * The signed-in container had no linking config at all, so every `gorf://` URL used
+ * to launch the app and land wherever it happened to be. It stays deliberately
+ * narrow: one route. The banner only exists while a round does, and if the round
+ * has since gone, `HoleTracker` says so rather than inventing one.
+ */
+const appLinking: LinkingOptions<RootStackParamList> = {
+  prefixes: [Linking.createURL('/'), 'gorf://'],
+  config: {
+    screens: {
+      Round: { screens: { HoleTracker: 'round' } },
+    },
+  },
+};
+
 const authLinking: LinkingOptions<AuthStackParamList> = {
   prefixes: [Linking.createURL('/'), 'gorf://'],
   config: {
@@ -40,7 +57,7 @@ export function RootNavigator() {
   }
 
   return (
-    <NavigationContainer>
+    <NavigationContainer linking={appLinking}>
       <RootStack.Navigator screenOptions={{ headerShown: false }}>
         <RootStack.Screen name="App" component={AppTabs} />
         <RootStack.Screen

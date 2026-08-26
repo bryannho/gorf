@@ -467,6 +467,15 @@ select is(pg_temp.g('overview_to', '{rounds}'), to_jsonb(1),
           'p_to => 2026-06-30 keeps only the June round');
 select is(pg_temp.g('overview_to', '{holes_scored}'), to_jsonb(9),
           'p_to selected round 2 (9 holes)');
+-- The Overview board prints these two side by side. After a single nine they must
+-- describe the same eighteen holes: 36 over nine reads as 72, and level reads as
+-- level — never as a per-18 score beside a per-round to-par.
+select is(pg_temp.g('overview_to', '{scoring,avg_score_per_18,value}'),
+          to_jsonb(72.000000::numeric),
+          'a 9-hole 36 reads as 72 per 18 …');
+select is(pg_temp.g('overview_to', '{scoring,avg_to_par_per_18,value}'),
+          to_jsonb(0.000000::numeric),
+          '… and its to-par is on that same 18-hole scale');
 select is(pg_temp.g('overview_day', '{rounds}'), to_jsonb(1),
           'p_from = p_to = the day played is inclusive of that whole day');
 select is(pg_temp.g('overview_course2', '{rounds}'), to_jsonb(0),
@@ -701,6 +710,21 @@ select is(pg_temp.pick('scoring_r1','{distribution}','bucket','EAGLE_OR_BETTER')
 select is(pg_temp.g('scoring_r1', '{avg_score_per_18,numerator}'),
           to_jsonb(round(75::numeric * 18 / 17, 4)),
           'Average score normalized to 18 holes = 75 × 18/17');
+
+-- …and to par gets the same treatment, because the two are read as a pair. Averaged
+-- raw, a nine put "+4" beside a per-18 score of 86 — two figures on two scales.
+select is(pg_temp.g('scoring_r1', '{avg_to_par_per_18,numerator}'),
+          to_jsonb(round(6::numeric * 18 / 17, 4)),
+          'Average to par normalized to 18 holes = +6 × 18/17');
+select isnt(pg_temp.g('scoring_r1', '{avg_to_par_per_18,value}'),
+            pg_temp.g('scoring_r1', '{avg_to_par,value}'),
+            'a round short of 18 holes normalizes to a different to-par than it played');
+select is(pg_temp.g('scoring_r1', '{avg_to_par_per_18,denominator}'),
+          pg_temp.g('scoring_r1', '{avg_score_per_18,denominator}'),
+          'to-par per 18 sits on the same base as score per 18');
+select is(pg_temp.g('scoring_r1', '{avg_to_par_per_18,attempts}'),
+          pg_temp.g('scoring_r1', '{avg_score_per_18,attempts}'),
+          '…and reports the same attempt count');
 
 -- Double+ by drive quality (§21)
 select is(pg_temp.pick('scoring_r1','{double_plus_by_drive_quality}','quality','GOOD')     -> 'double_plus_pct',
@@ -1102,6 +1126,11 @@ select pg_temp.mis( 'overview_all', '{putting,putts_per_round}', 46, 2,
                     'Putts/round across both rounds = 46 / 2 rounds — the 9-hole round counts as one');
 select pg_temp.mis( 'overview_all', '{scoring,avg_score}', 111, 2,
                     'Average score across both rounds = (75 + 36) / 2, raw and unnormalized');
+select pg_temp.mis( 'overview_all', '{scoring,avg_to_par}', 6, 2,
+                    'Average to par across both rounds = (+6 + E) / 2, raw and unnormalized');
+select is(pg_temp.g('overview_all', '{scoring,avg_to_par_per_18,numerator}'),
+          to_jsonb(round(6::numeric * 18 / 17, 4) + round(0::numeric * 18 / 9, 4)),
+          'Average to par per 18 = round 1 normalized + round 2, which played level');
 select pg_temp.mis( 'overview_all', '{putting,one_putt_pct}', 6, 25,
                     '1-putt % across both rounds = 6 / (16 + 9) FULL holes');
 select pg_temp.mis( 'overview_all', '{short_game,up_down_pct}', 6, 10,
