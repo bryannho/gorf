@@ -74,14 +74,8 @@ function getFactory(): LiveActivityFactory<RoundActivityProps> | null {
  * lone tee shot must not read as a birdie on the Lock Screen while the header says
  * otherwise. One rule, both places.
  */
-export function roundActivityProps(
-  round: ActiveRound,
-  options: { final?: boolean } = {},
-): RoundActivityProps {
-  // Mid-round the hole in play is excluded; at the death it is not. A round closed
-  // out from the 14th fairway still shot what it shot, and the last thing the Lock
-  // Screen says should be the number Round Summary is about to show.
-  const totals = roundTotals(round, { onlyComplete: !options.final });
+export function roundActivityProps(round: ActiveRound): RoundActivityProps {
+  const totals = roundTotals(round, { onlyComplete: true });
   const hole = round.holes[round.currentHole];
 
   return {
@@ -156,11 +150,17 @@ export function flushRoundActivity(): void {
 }
 
 /**
- * End the activity. `immediate` is for a discarded round — there is nothing to
- * glance back at. A finished round keeps the system default, so the final score
- * stays on the Lock Screen for a while, which is exactly when someone wants it.
+ * End the activity, and take it off the Lock Screen with it.
+ *
+ * `'immediate'` rather than the system default, for finishing as much as for
+ * discarding. ActivityKit's `.default` pulls an ended activity out of the Dynamic
+ * Island at once but leaves the Lock Screen banner sitting there for up to four
+ * hours — so a golfer who finished at the 18th kept a live-looking scoreboard for
+ * a round that was over, and had to swipe it away by hand. The final score is on
+ * Round Summary a beat later anyway; the banner is for a round in progress, and
+ * this round is not one.
  */
-export function endRoundActivity(round: ActiveRound | null, immediate = false): void {
+export function endRoundActivity(): void {
   clearTimer();
   queued = null;
 
@@ -169,8 +169,8 @@ export function endRoundActivity(round: ActiveRound | null, immediate = false): 
   if (!activity) return;
 
   try {
-    const finalProps = round ? roundActivityProps(round, { final: true }) : undefined;
-    void activity.end(immediate ? 'immediate' : 'default', finalProps, new Date()).catch(ignore);
+    // No final props: dismissed this instant, they would never be drawn.
+    void activity.end('immediate').catch(ignore);
   } catch (error) {
     ignore(error);
   }

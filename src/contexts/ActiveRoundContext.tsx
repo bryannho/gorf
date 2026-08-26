@@ -308,9 +308,9 @@ export function ActiveRoundProvider({ children }: { children: ReactNode }) {
     await completeRoundApi(current.roundId);
     // A newly completed round changes every figure on the stats tabs.
     invalidateStats();
-    // Ends carrying the final score, on the system's default policy — it lingers on
-    // the Lock Screen for a while, which is exactly when someone wants to see it.
-    endRoundActivity(current);
+    // The round is over, so the banner goes — Lock Screen included, not just the
+    // Dynamic Island. See `endRoundActivity`.
+    endRoundActivity();
     dispatch({ type: 'CLEAR' });
     await clearActiveRound();
     return current.roundId;
@@ -339,8 +339,7 @@ export function ActiveRoundProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    // Nothing to glance back at, so it goes at once rather than lingering.
-    endRoundActivity(null, true);
+    endRoundActivity();
     dispatch({ type: 'CLEAR' });
     await clearActiveRound();
     // A discarded round drops out of every stats denominator it was counted in.

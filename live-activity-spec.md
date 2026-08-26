@@ -329,7 +329,35 @@ deploy time rather than a warning.
 being first is what makes it run last. Registered after, it sees an empty plist and
 silently does nothing.
 
-### 11.6 One thing to know when picking this up
+### 11.6 Ending is `immediate`, and the default would have been a bug
+
+Found on device after the first TestFlight build: finishing a round cleared the
+Dynamic Island but left the banner sitting on the Lock Screen.
+
+That is ActivityKit's `.default` dismissal policy behaving exactly as documented —
+an ended activity leaves the Island at once and stays on the Lock Screen for up to
+four hours. It was a deliberate choice here, on the reasoning that the final score
+is nice to glance back at. In use it is not: the round is over, Round Summary shows
+the score a beat later anyway, and what is left behind looks like a live scoreboard
+for a round that has finished. It has to be swiped away by hand.
+
+Both endings are `'immediate'` now. Final props went with it — dismissed that
+instant, they would never be drawn — and with them the `final` option on
+`roundActivityProps`, which had no other caller.
+
+There is a second, quieter reason `.default` could not stay. `getInstances()` filters
+to `.active` and `.stale`, so an activity in the `.ended`-but-still-visible state is
+**invisible to this module**: the orphan sweep in `adoptRoundActivity` cannot see it,
+`push()` cannot adopt it, and starting the next round therefore builds a second
+activity alongside the first. That was observed — a banner reading `HOLE 2 · THRU 1`
+while the tracker sat on hole 1 with nothing scored. `'immediate'` means an activity
+never enters that state, so the case stops existing rather than being handled.
+
+A banner already stranded by a build that used `.default` cannot be cleaned up in
+code, for the same reason. It ages out on its own within four hours, or the golfer
+swipes it away once.
+
+### 11.7 One thing to know when picking this up
 
 The `'widget'` Babel plugin is gated on `expo-widgets` being installed, and Babel
 caches that check. **A Metro server that was already running when the package was
