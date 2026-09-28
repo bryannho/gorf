@@ -30,7 +30,6 @@ const approach = (over: Partial<Shot> = {}): Shot => ({
   purpose: 'ATTACK_GREEN',
   club: 'IRON_7',
   approachResult: 'GIR',
-  girOpportunity: true,
   proximityFeet: null,
   decisionError: false,
   executionError: false,

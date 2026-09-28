@@ -444,7 +444,6 @@ export type MatrixCellShot = {
   club: Club | null;
   approachResult: ApproachResult;
   proximityFeet: number | null;
-  girOpportunity: boolean | null;
   decisionError: boolean | null;
   executionError: boolean | null;
   penaltyStrokes: number;

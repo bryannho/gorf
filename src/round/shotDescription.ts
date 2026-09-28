@@ -33,7 +33,6 @@ export function describeShot(shot: Shot): string {
     case 'ATTACK_GREEN': {
       parts.push(APPROACH_RESULT_LABELS[shot.approachResult]);
       if (shot.proximityFeet !== null) parts.push(`${shot.proximityFeet}ft`);
-      if (!shot.girOpportunity) parts.push('No GIR opp');
       break;
     }
     case 'SHORT_GAME': {

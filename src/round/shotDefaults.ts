@@ -103,20 +103,6 @@ export function defaultPurposeForNextShot(par: number, shots: Shot[]): ShotPurpo
 }
 
 /**
- * Decision B (§3.3 B): an approach inherits `gir_opportunity` from the tee shot that
- * set up the hole, or `true` when there wasn't one (par 3, or a hole picked up mid-way).
- * Costs zero taps in the normal case and stays editable for the "after a penalty" case
- * the spec calls out in §11.
- */
-export function defaultGirOpportunity(shots: Shot[]): boolean {
-  for (let i = shots.length - 1; i >= 0; i -= 1) {
-    const shot = shots[i];
-    if (shot && shot.purpose === 'TEE') return shot.girOpportunity;
-  }
-  return true;
-}
-
-/**
  * The club to preselect. Only two are ever safe to guess: the driver off a tee
  * (spec §5) and the putter on the green. Guessing an approach club would silently
  * record a wrong one, so approaches and short game get no default at all.
@@ -187,8 +173,6 @@ export function createTeeShot(input: TeeShotInput, options?: CreateShotOptions):
 export type ApproachShotInput = {
   club: Club;
   approachResult: ApproachResult;
-  /** Omit to inherit from the hole's tee shot — pass `defaultGirOpportunity(shots)`. */
-  girOpportunity?: boolean;
   proximityFeet?: number | null;
   decisionError?: boolean;
   executionError?: boolean;
@@ -204,7 +188,6 @@ export function createApproachShot(
     purpose: 'ATTACK_GREEN',
     club: input.club,
     approachResult: input.approachResult,
-    girOpportunity: input.girOpportunity ?? true,
     // Never fabricated: an un-entered proximity is null, not 0 (CLAUDE.md principle 3).
     proximityFeet: input.proximityFeet ?? null,
     decisionError: input.decisionError ?? false,

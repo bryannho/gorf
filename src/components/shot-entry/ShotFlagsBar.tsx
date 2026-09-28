@@ -18,6 +18,10 @@ type ShotFlagsBarProps = {
  * than tapped — `fairway`, `playable`, `gir_opportunity`, and the penalty a disaster
  * volunteered. Showing them costs a strip of screen and buys the golfer the ability
  * to disagree, which is the difference between smart defaults and guessed data.
+ *
+ * `gir_opportunity` is a tee-shot fact only. An approach used to carry an inherited
+ * copy of it; the hole's own flag is what every metric reads now, so the copy — and
+ * the chip that edited it — are gone.
  */
 export function ShotFlagsBar({ shot, onChange, editing = false }: ShotFlagsBarProps) {
   if (!shot) return null;
@@ -49,14 +53,6 @@ export function ShotFlagsBar({ shot, onChange, editing = false }: ShotFlagsBarPr
               onChange={(girOpportunity) => onChange({ ...shot, girOpportunity })}
             />
           </>
-        ) : null}
-
-        {shot.purpose === 'ATTACK_GREEN' ? (
-          <ToggleChip
-            label="GIR opp"
-            value={shot.girOpportunity}
-            onChange={(girOpportunity) => onChange({ ...shot, girOpportunity })}
-          />
         ) : null}
 
         <ToggleChip

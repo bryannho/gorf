@@ -189,8 +189,6 @@ export type ApproachShot = ShotBase & {
   purpose: 'ATTACK_GREEN';
   club: Club;
   approachResult: ApproachResult;
-  /** §3.3 B — defaults from the preceding tee shot, editable. */
-  girOpportunity: boolean;
   proximityFeet: number | null;
   decisionError: boolean;
   executionError: boolean;

@@ -196,7 +196,7 @@ select pg_temp.load_shots('4d000000-0000-4000-8000-000000000001', array[
  ['7','3','SHORT_GAME'  ,'WEDGE_54' ,''      ,''        ,'' ,'' ,'' ,'0',''           ,'8' ,'f','f','CHIP'  ,''         ,''  ],
  ['7','4','PUTT'        ,'PUTTER'   ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'' ,'' ,''      ,'FT_6_10'  ,'t' ],
 
- ['8','1','ATTACK_GREEN','IRON_8'   ,''      ,''        ,'' ,'' ,'t','0','GIR'        ,'18','f','f',''      ,''         ,''  ],
+ ['8','1','ATTACK_GREEN','IRON_8'   ,''      ,''        ,'' ,'' ,'' ,'0','GIR'        ,'18','f','f',''      ,''         ,''  ],
  ['8','2','PUTT'        ,'PUTTER'   ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'' ,'' ,''      ,'FT_11_20' ,'f' ],
  ['8','3','PUTT'        ,'PUTTER'   ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'' ,'' ,''      ,'FT_3_5'   ,'f' ],
  ['8','4','PUTT'        ,'PUTTER'   ,''      ,''        ,'' ,'' ,'' ,'0',''           ,''  ,'' ,'' ,''      ,'UNDER_3'  ,'t' ],
@@ -648,8 +648,18 @@ select is(pg_temp.pick('byclub_r1','{clubs}','club','IRON_8') -> 'attempts', to_
           '8-iron hit 2 regulation approaches');
 select is(pg_temp.pick('byclub_r1','{clubs}','club','IRON_8') -> 'gir_pct',
           public.stat_metric(1, 2), '8-iron GIR % = 1/2');
+-- The denominator is the *hole's* gir_opportunity, not the approach's own copy of it
+-- (the copy no longer exists — the client writes NULL on every approach). The two
+-- 8-iron approaches are hole 2, whose drive was NEUTRAL and off-line so the hole flag
+-- is false, and hole 8, a par 3 whose only shot is this approach carrying a NULL flag
+-- — which coalesces to "a chance", because an unrecorded flag is missing data and not
+-- a no (spec §13). Read from the shot instead, that NULL would drop out of the filter
+-- and the denominator would collapse to 0.
 select is(pg_temp.pick('byclub_r1','{clubs}','club','IRON_8') -> 'gir_when_possible_pct',
           public.stat_metric(1, 1), '8-iron GIR When Possible % = 1/1 (one of the two had no opportunity)');
+select is(pg_temp.pick('byclub_r1','{clubs}','club','IRON_8') -> 'gir_when_possible_pct' -> 'denominator',
+          to_jsonb(1::numeric),
+          '… and the NULL-flagged par 3 is IN that denominator, sourced from its hole');
 select is(pg_temp.pick('byclub_r1','{clubs}','club','WEDGE_54'), null,
           'the 54° never attacked a green in regulation, so it is not in the table at all');
 select is(pg_temp.pick('byclub_r1','{clubs}','club','IRON_6') -> 'avg_proximity',

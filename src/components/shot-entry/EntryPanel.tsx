@@ -13,8 +13,6 @@ type EntryPanelProps = {
   par: number;
   /** The shot being edited, or null when adding a new one. */
   shot: Shot | null;
-  /** §3.3 B — what a new approach inherits from the hole's tee shot. */
-  defaultGirOpportunity: boolean;
   onCommit: (input: ShotInput) => void;
 };
 
@@ -25,7 +23,7 @@ type EntryPanelProps = {
  * A shot only prefills a panel when the purposes match: switching an existing shot's
  * purpose is a re-classification, and the old purpose's fields don't survive it.
  */
-export function EntryPanel({ purpose, bag, par, shot, defaultGirOpportunity, onCommit }: EntryPanelProps) {
+export function EntryPanel({ purpose, bag, par, shot, onCommit }: EntryPanelProps) {
   const editing = shot?.purpose === purpose ? shot : null;
 
   switch (purpose) {
@@ -43,7 +41,6 @@ export function EntryPanel({ purpose, bag, par, shot, defaultGirOpportunity, onC
         <ApproachPanel
           bag={bag}
           shot={editing?.purpose === 'ATTACK_GREEN' ? editing : null}
-          defaultGirOpportunity={defaultGirOpportunity}
           onCommit={onCommit}
         />
       );

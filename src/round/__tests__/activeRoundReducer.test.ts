@@ -56,7 +56,6 @@ const approach = (id: string): ApproachShot => ({
   purpose: 'ATTACK_GREEN',
   club: 'IRON_7',
   approachResult: 'GIR',
-  girOpportunity: true,
   proximityFeet: 20,
   decisionError: false,
   executionError: false,

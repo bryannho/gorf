@@ -13,12 +13,7 @@ import { useClubBag } from '../../hooks/useClubBag';
 import { useStatsInvalidation } from '../../hooks/useStatsInvalidation';
 import { describeError } from '../../lib/errors';
 import type { RoundsStackParamList } from '../../navigation/types';
-import {
-  createShot,
-  defaultGirOpportunity,
-  defaultPurposeForNextShot,
-  type ShotInput,
-} from '../../round/shotDefaults';
+import { createShot, defaultPurposeForNextShot, type ShotInput } from '../../round/shotDefaults';
 import { insertShotAfter, removeShot, replaceShot } from '../../round/shotList';
 import { describeShot, shotClubLabel } from '../../round/shotDescription';
 import { colors, spacing, typography } from '../../theme';
@@ -80,15 +75,6 @@ export function ShotEditScreen({ navigation, route }: Props) {
       cancelled = true;
     };
   }, [roundId, holeNumber, shotId, adding, insertAfter]);
-
-  /** What an approach here would inherit — computed from the shots before it. */
-  const inheritedGirOpportunity = useMemo(() => {
-    if (!hole) return true;
-    if (adding) return defaultGirOpportunity(shotsBefore(hole.shots, insertAfter ?? null));
-    if (!shot) return true;
-    const index = hole.shots.findIndex((s) => s.id === shot.id);
-    return defaultGirOpportunity(index < 0 ? hole.shots : hole.shots.slice(0, index));
-  }, [hole, shot, adding, insertAfter]);
 
   function onCommit(input: ShotInput) {
     // Keep the id when editing so the sync stays idempotent and the row is updated,
@@ -197,7 +183,6 @@ export function ShotEditScreen({ navigation, route }: Props) {
         bag={bag}
         par={hole.par}
         shot={shot}
-        defaultGirOpportunity={inheritedGirOpportunity}
         onCommit={onCommit}
       />
 

@@ -16,8 +16,6 @@ export type ApproachShotInputWithPurpose = Extract<ShotInput, { purpose: 'ATTACK
 type ApproachPanelProps = {
   bag: Club[];
   shot: ApproachShot | null;
-  /** Inherited from the hole's tee shot (§3.3 B) — overridable in "Add detail". */
-  defaultGirOpportunity: boolean;
   onCommit: (input: ApproachShotInputWithPurpose) => void;
 };
 
@@ -26,7 +24,7 @@ type ApproachPanelProps = {
  * club here — an approach club is the whole point of the by-club breakdown, and a
  * wrong guess would be recorded silently as fact.
  */
-export function ApproachPanel({ bag, shot, defaultGirOpportunity, onCommit }: ApproachPanelProps) {
+export function ApproachPanel({ bag, shot, onCommit }: ApproachPanelProps) {
   const [club, setClub] = useState<Club | null>(shot?.club ?? null);
   const [result, setResult] = useState<ApproachResult | null>(shot?.approachResult ?? null);
   const [proximityFeet, setProximityFeet] = useState<number | null>(shot?.proximityFeet ?? null);
@@ -34,10 +32,9 @@ export function ApproachPanel({ bag, shot, defaultGirOpportunity, onCommit }: Ap
   const [executionError, setExecutionError] = useState(shot?.executionError ?? false);
   const [draftPenalty, setDraftPenalty] = useState(shot?.penaltyStrokes ?? 0);
 
-  // `gir_opportunity` and the penalty are also editable from <ShotFlagsBar>. While
-  // editing, the stored shot wins — otherwise a chip toggled up there would be
-  // silently reverted by the next tap down here.
-  const girOpportunity = shot?.girOpportunity ?? defaultGirOpportunity;
+  // The penalty is also editable from <ShotFlagsBar>. While editing, the stored shot
+  // wins — otherwise a chip toggled up there would be silently reverted by the next
+  // tap down here.
   const penaltyStrokes = shot ? shot.penaltyStrokes : draftPenalty;
 
   function commit(next: Partial<ApproachShotInputWithPurpose> & { club?: Club | null; approachResult?: ApproachResult | null }) {
@@ -49,7 +46,6 @@ export function ApproachPanel({ bag, shot, defaultGirOpportunity, onCommit }: Ap
       purpose: 'ATTACK_GREEN',
       club: nextClub,
       approachResult: nextResult,
-      girOpportunity: next.girOpportunity ?? girOpportunity,
       proximityFeet: next.proximityFeet !== undefined ? next.proximityFeet : proximityFeet,
       decisionError: next.decisionError ?? decisionError,
       executionError: next.executionError ?? executionError,

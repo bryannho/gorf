@@ -23,12 +23,7 @@ import { useFinishRound } from '../../hooks/useFinishRound';
 import { useNetwork } from '../../hooks/useNetwork';
 import type { RoundStackParamList } from '../../navigation/types';
 import { formatToPar, holePutts, holeScore, roundTotals } from '../../round/scoring';
-import {
-  createShot,
-  defaultGirOpportunity,
-  defaultPurposeForNextShot,
-  type ShotInput,
-} from '../../round/shotDefaults';
+import { createShot, defaultPurposeForNextShot, type ShotInput } from '../../round/shotDefaults';
 import { colors, hitSize, radii, sizes, spacing, typography } from '../../theme';
 import { CLUBS, type Club, type Shot, type ShotPurpose } from '../../types/domain';
 
@@ -395,7 +390,6 @@ export function HoleTrackerScreen({ navigation }: Props) {
               bag={bag}
               par={hole.par}
               shot={editingShot}
-              defaultGirOpportunity={defaultGirOpportunity(shots)}
               onCommit={onCommit}
             />
           </>

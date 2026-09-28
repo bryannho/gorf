@@ -1,11 +1,6 @@
 import { activeRoundReducer, type ActiveRoundAction } from '../activeRoundReducer';
 import { holePutts, holeScore, roundTotals } from '../scoring';
-import {
-  createShot,
-  defaultGirOpportunity,
-  defaultPurposeForNextShot,
-  type ShotInput,
-} from '../shotDefaults';
+import { createShot, defaultPurposeForNextShot, type ShotInput } from '../shotDefaults';
 import type { ActiveRound, LocalHole } from '../types';
 import { shotToPayload } from '../../api/rounds';
 
@@ -82,18 +77,13 @@ describe('a par 4 played through', () => {
     const drive = shotsOn(state, 7)[0];
     expect(drive).toMatchObject({ fairway: false, playable: true, girOpportunity: false });
 
-    // Shot 2 — the panel switches itself to the approach and inherits GIR opportunity.
+    // Shot 2 — the panel switches itself to the approach. The GIR opportunity stays
+    // on the drive above: the hole, not the approach, is what the metrics ask.
     expect(defaultPurposeForNextShot(4, shotsOn(state, 7))).toBe('ATTACK_GREEN');
-    expect(defaultGirOpportunity(shotsOn(state, 7))).toBe(false);
     state = play(
       state,
       7,
-      {
-        purpose: 'ATTACK_GREEN',
-        club: 'IRON_7',
-        approachResult: 'SHORT_RIGHT',
-        girOpportunity: defaultGirOpportunity(shotsOn(state, 7)),
-      },
+      { purpose: 'ATTACK_GREEN', club: 'IRON_7', approachResult: 'SHORT_RIGHT' },
       's2',
     );
 
@@ -146,8 +136,6 @@ describe('a par 4 played through', () => {
   it('opens a par 3 on the approach panel, so no wedge lands in driving stats', () => {
     const state = newRound([hole(12, 3)]);
     expect(defaultPurposeForNextShot(3, shotsOn(state, 12))).toBe('ATTACK_GREEN');
-    // No tee shot on the hole → the approach still gets its GIR opportunity.
-    expect(defaultGirOpportunity(shotsOn(state, 12))).toBe(true);
   });
 });
 

@@ -6,7 +6,6 @@ import {
   createShot,
   createTeeShot,
   defaultClubForPurpose,
-  defaultGirOpportunity,
   defaultPurposeForNextShot,
   inferDriveOutcome,
 } from '../shotDefaults';
@@ -49,7 +48,6 @@ const approachShot = (over: Partial<ApproachShot> = {}): ApproachShot => ({
   purpose: 'ATTACK_GREEN',
   club: 'IRON_7',
   approachResult: 'GIR',
-  girOpportunity: true,
   proximityFeet: null,
   decisionError: false,
   executionError: false,
@@ -209,23 +207,6 @@ describe('defaultPurposeForNextShot', () => {
   });
 });
 
-describe('defaultGirOpportunity', () => {
-  it('is true when the hole has no tee shot (par 3)', () => {
-    expect(defaultGirOpportunity([])).toBe(true);
-    expect(defaultGirOpportunity([approachShot()])).toBe(true);
-  });
-
-  it('inherits the tee shot value', () => {
-    expect(defaultGirOpportunity([teeShot({ girOpportunity: false })])).toBe(false);
-    expect(defaultGirOpportunity([teeShot({ girOpportunity: true })])).toBe(true);
-  });
-
-  it('inherits from the tee shot even several shots later', () => {
-    const shots = [teeShot({ girOpportunity: false }), recoveryShot()];
-    expect(defaultGirOpportunity(shots)).toBe(false);
-  });
-});
-
 describe('defaultClubForPurpose', () => {
   const bag: Club[] = ['DRIVER', 'WOOD_3', 'IRON_7', 'SW', 'PUTTER'];
 
@@ -373,8 +354,9 @@ describe('factory output satisfies the wire contract', () => {
     expect(approach.drive_direction).toBeNull();
     expect(approach.drive_quality).toBeNull();
     expect(approach.fairway).toBeNull();
-    expect(approach.playable).toBeNull();
-    expect(approach.gir_opportunity).toBe(true);
+    // The flag is a tee-shot fact; an approach leaves the column NULL, which the
+    // `shots_gir_opportunity_fields` check has always permitted.
+    expect(approach.gir_opportunity).toBeNull();
 
     const recovery = shotToPayload(createShot({ purpose: 'RECOVERY', club: 'IRON_8' }, { makeId }));
     expect(recovery.gir_opportunity).toBeNull();

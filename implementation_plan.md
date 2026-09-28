@@ -160,8 +160,14 @@ These resolve ambiguities in the spec. Each is a real fork in the road — worth
 **A. Par-3 tee shots are `ATTACK_GREEN`, not `TEE`.**
 A shot's purpose is its job (spec §11). A par-3 tee shot attacks the green, so it belongs in approach stats and would otherwise pollute driving stats with wedge "drives." Consequence: driving metrics are exactly `purpose = 'TEE'`, needing no par filter, and the tracker opens the 3×3 matrix rather than the drive panel on a par 3. Penalty and club still apply.
 
-**B. `gir_opportunity` lives on both `TEE` and `ATTACK_GREEN` shots.**
-The spec puts it on the tee shot (§6) but also asserts an approach after a penalty can carry `GIR Opportunity = No` (§11). Storing it on both keeps "GIR When Possible" a one-table query. The approach's value **defaults** from the preceding tee shot (or `true` if there wasn't one) and is editable — so it costs zero extra taps in the normal case.
+**B. `gir_opportunity` lives on the `TEE` shot only.** *(Revised — see below.)*
+Originally it lived on `ATTACK_GREEN` too: the spec puts it on the tee shot (§6) but also asserts an approach after a penalty can carry `GIR Opportunity = No` (§11), and storing it on both kept "GIR When Possible" a one-table query. The approach's value defaulted from the preceding tee shot and was editable.
+
+Phase 10 made a green in regulation a property of the *hole*, and with it the opportunity: `v_hole_outcomes.gir_opportunity` is `coalesce(first tee shot, first approach, true)`. That made the approach's copy inert — the coalesce reads the tee first, and the only holes with no tee shot are par 3s and holes joined mid-round, where the copy and the `true` fallback agree by construction. It was still costing a field on `ApproachShot`, a chip on the flags bar, a `No GIR opp` token in the shot list, and an inheritance path plumbed through three components.
+
+So the copy is gone. The column stays on `shots` for the tee shot; approaches now write NULL, which `shots_gir_opportunity_fields` has always permitted. Every consumer reads the hole's flag — including `approach_by_club`, which was the last one still reading the shot's (migration `20260907000100`). Historical approach rows keep their values and are simply not read.
+
+The §11 case the spec calls out — an approach after a penalty — is still handled, and better: a penalty pushes `strokes_used` past `par - 2`, so that approach falls out of the regulation population on the strokes, not on a judgement chip.
 
 **C. `penalty_strokes` is an integer on every shot, not a boolean on tee shots.**
 Penalties happen on approaches and recoveries too, and doubles happen. UI is still a single toggle (0 ↔ 1) with a stepper behind "Add detail". Directly serves the §13 scoring rule: `score = physical shots + penalty strokes`.
@@ -314,6 +320,8 @@ Settings → Club Bag ordering meaningful.
 **PUTT** — distance bucket · Made/Missed. Made on the final putt auto-advances to the next hole.
 
 **RECOVERY** — club · optional penalty. Deliberately minimal; recovery shots exist to keep the shot count honest, not to be analyzed.
+
+The approach panel's flags bar carries only the penalty chip: `gir_opportunity` is a tee-shot fact (§3.3 B).
 
 ### 6.3 Editing
 
@@ -534,7 +542,7 @@ Reference for Phase 6. All denominators exclude `QUICK`/`SKIPPED` holes except t
 | GIR Opportunity % | `TEE` shots, `gir_opportunity = true` | `TEE` shots |
 | Penalty % (driving) | `TEE` shots, `penalty_strokes > 0` | `TEE` shots |
 | GIR % | holes with `is_gir` — the green reached in `par - 2` strokes | `FULL` holes carrying shots |
-| GIR When Possible % | holes with `is_gir` | holes with `gir_opportunity` (the tee shot's flag) |
+| GIR When Possible % | holes with `is_gir` | holes with `gir_opportunity` (the tee shot's flag; approaches don't carry one — §3.3 B) |
 | Avg proximity | `SUM(proximity_feet)` | `ATTACK_GREEN` with non-null proximity |
 | Matrix cell % | holes with that `regulation_cell` | `FULL` holes carrying shots |
 | No chance % | holes with `regulation_cell IS NULL` | same |
@@ -580,8 +588,8 @@ what the drive cost you on that hole. Here the question is "what did I hit today
 so a re-tee after an OB is its own drive and both appear.
 
 **GIR when playable is a cousin of GIR When Possible, not the same metric.** The §8
-metric uses the recorded `gir_opportunity` flag, a judgement about the resulting
-position. This one keys off the drive instead, and counts every hole you had a
+metric uses the hole's recorded `gir_opportunity` flag, a judgement about the
+resulting position. This one keys off the drive instead, and counts every hole you had a
 fair chance at: the holes whose tee shot left you playable, **plus the par 3s** — a
 par 3 is the most straightforward chance at a green there is, and excluding it for
 want of a drive reads backwards. A hole with a tee shot whose `playable` was never

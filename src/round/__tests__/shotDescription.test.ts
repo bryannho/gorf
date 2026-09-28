@@ -48,14 +48,6 @@ describe('describeShot', () => {
     expect(describeShot(withProximity)).toBe('Short-Right · 42ft');
   });
 
-  it('flags an approach played without a GIR opportunity', () => {
-    const shot = createShot(
-      { purpose: 'ATTACK_GREEN', club: 'IRON_5', approachResult: 'LONG', girOpportunity: false },
-      { makeId },
-    );
-    expect(describeShot(shot)).toBe('Long · No GIR opp');
-  });
-
   it('names the error kind on an approach', () => {
     const both = createShot(
       {

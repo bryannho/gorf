@@ -241,10 +241,9 @@ function ShotRow({ shot }: { shot: MatrixCellShot }) {
  * The drill-down rows are a projection of a shot, not a `Shot`, so they are lifted
  * back into the domain union to reuse the one shot vocabulary (`describeShot`).
  *
- * The two nullable flags are the reason this is a function and not a spread: unknown
- * is not the same as `false`. `girOpportunity` defaults to *true* so an unrecorded
- * value never prints "No GIR opp", and the error flags default to `false`, which is
- * what §7 says an unset error field means.
+ * The nullable error flags are the reason this is a function and not a spread:
+ * unknown is not the same as `false`. They default to `false`, which is what §7 says
+ * an unset error field means.
  */
 function toApproachShot(shot: MatrixCellShot): ApproachShot {
   return {
@@ -257,7 +256,6 @@ function toApproachShot(shot: MatrixCellShot): ApproachShot {
     // `describeShot` never reads the club for an approach.
     club: shot.club ?? 'DRIVER',
     approachResult: shot.approachResult,
-    girOpportunity: shot.girOpportunity ?? true,
     proximityFeet: shot.proximityFeet,
     decisionError: shot.decisionError ?? false,
     executionError: shot.executionError ?? false,

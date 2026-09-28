@@ -288,7 +288,6 @@ type CellShotRow = {
   club: Club | null;
   approach_result: ApproachResult;
   proximity_feet: number | null;
-  gir_opportunity: boolean | null;
   decision_error: boolean | null;
   execution_error: boolean | null;
   penalty_strokes: number;
@@ -474,7 +473,6 @@ function toCellShot(row: CellShotRow): MatrixCellShot {
     purpose: row.purpose ?? 'ATTACK_GREEN',
     approachResult: row.approach_result,
     proximityFeet: row.proximity_feet,
-    girOpportunity: row.gir_opportunity,
     decisionError: row.decision_error,
     executionError: row.execution_error,
     penaltyStrokes: row.penalty_strokes,
