@@ -43,7 +43,12 @@
           "isAndroidBackgroundLocationEnabled": false
         }
       ],
-      "./plugins/withoutPushEntitlement",
+      [
+        "expo-notifications",
+        {
+          "enableBackgroundRemoteNotifications": false
+        }
+      ],
       [
         "expo-widgets",
         {

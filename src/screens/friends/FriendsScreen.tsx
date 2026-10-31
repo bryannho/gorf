@@ -20,6 +20,7 @@ import { Screen } from '../../components/Screen';
 import { TextField } from '../../components/TextField';
 import { useAuth } from '../../hooks/useAuth';
 import { describeError } from '../../lib/errors';
+import { ensurePushRegistration } from '../../push/notifications';
 import type { OverviewStackParamList } from '../../navigation/types';
 import { colors, spacing, typography } from '../../theme';
 
@@ -108,6 +109,8 @@ export function FriendsScreen({ navigation, route }: Props) {
       setUsername('');
       setAddMessage(status === 'ACCEPTED' ? `You and @${name} are now friends.` : `Request sent to @${name}.`);
       await load();
+      // Asking back is accepting: one of the two moments the push prompt is asked (B3.1).
+      if (status === 'ACCEPTED') void ensurePushRegistration({ prompt: true });
       // The default is "shared", so it is said once, the moment sharing begins (B2).
       if (firstConnection) {
         Alert.alert(
@@ -216,7 +219,13 @@ export function FriendsScreen({ navigation, route }: Props) {
                       size="sm"
                       variant="dark"
                       loading={busyId === row.userId}
-                      onPress={() => act(row.userId, () => respondToFriendRequest(row.userId, true))}
+                      onPress={() =>
+                        act(row.userId, async () => {
+                          await respondToFriendRequest(row.userId, true);
+                          // So friends can invite you to rounds (B3.1). Asked here, never at launch.
+                          void ensurePushRegistration({ prompt: true });
+                        })
+                      }
                     />
                   </>
                 }

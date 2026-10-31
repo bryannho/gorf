@@ -12,6 +12,7 @@ import { VISIBILITY_LABELS } from '../../api/friends';
 import { setDefaultRoundVisibility, updateProfileName } from '../../api/profile';
 import { useAuth } from '../../hooks/useAuth';
 import { describeError } from '../../lib/errors';
+import { unregisterThisDevice } from '../../push/notifications';
 import type { OverviewStackParamList } from '../../navigation/types';
 import { colors, hitSize, radii, sizes, spacing, typography } from '../../theme';
 import type { RoundVisibility } from '../../types/domain';
@@ -81,7 +82,7 @@ export function SettingsScreen({ navigation }: Props) {
   function onSignOut() {
     Alert.alert('Sign out?', 'Any round in progress stays on this device.', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign out', style: 'destructive', onPress: () => void signOut() },
+      { text: 'Sign out', style: 'destructive', onPress: () => void unregisterThisDevice().finally(() => signOut()) },
     ]);
   }
 
