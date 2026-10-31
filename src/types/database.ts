@@ -222,6 +222,50 @@ export type Database = {
           },
         ]
       }
+      round_groups: {
+        Row: {
+          course_id: string | null
+          created_at: string
+          created_by: string | null
+          ended_at: string | null
+          id: string
+          join_code: string
+          group_is_open: boolean | null
+        }
+        ComputedFields: "group_is_open"
+        Insert: {
+          course_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          ended_at?: string | null
+          id?: string
+          join_code: string
+        }
+        Update: {
+          course_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          ended_at?: string | null
+          id?: string
+          join_code?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "round_groups_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "round_groups_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       round_holes: {
         Row: {
           created_at: string
@@ -295,6 +339,7 @@ export type Database = {
           course_id: string | null
           course_name: string
           created_at: string
+          group_id: string | null
           hole_count: number
           id: string
           notes: string | null
@@ -312,6 +357,7 @@ export type Database = {
           course_id?: string | null
           course_name: string
           created_at?: string
+          group_id?: string | null
           hole_count?: number
           id?: string
           notes?: string | null
@@ -328,6 +374,7 @@ export type Database = {
           course_id?: string | null
           course_name?: string
           created_at?: string
+          group_id?: string | null
           hole_count?: number
           id?: string
           notes?: string | null
@@ -346,6 +393,13 @@ export type Database = {
             columns: ["course_id"]
             isOneToOne: false
             referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rounds_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "round_groups"
             referencedColumns: ["id"]
           },
           {
@@ -873,6 +927,13 @@ export type Database = {
       block_user: { Args: { p_user_id: string }; Returns: undefined }
       can_view_round: { Args: { p_round_id: string }; Returns: boolean }
       complete_round: { Args: { p_round_id: string }; Returns: undefined }
+      create_group: {
+        Args: { p_round_id: string }
+        Returns: {
+          group_id: string
+          join_code: string
+        }[]
+      }
       create_manual_course: {
         Args: {
           p_city: string
@@ -892,11 +953,32 @@ export type Database = {
       }
       delete_account: { Args: Record<PropertyKey, never>; Returns: undefined }
       friend_summary: { Args: { p_user_id: string }; Returns: Json }
+      group_is_open: {
+        Args: {
+          p_group: Omit<
+            Database["public"]["Tables"]["round_groups"]["Row"],
+            Database["public"]["Tables"]["round_groups"]["ComputedFields"]
+          >
+        }
+        Returns: boolean
+      }
+      group_max_members: { Args: Record<PropertyKey, never>; Returns: number }
+      group_scorecard: { Args: { p_group_id: string }; Returns: Json }
+      in_group: { Args: { p_group_id: string }; Returns: boolean }
       is_blocked_between: {
         Args: { p_a: string; p_b: string }
         Returns: boolean
       }
+      is_group_member: {
+        Args: { p_group_id: string; p_user_id: string }
+        Returns: boolean
+      }
       is_username_allowed: { Args: { p_username: string }; Returns: boolean }
+      join_group: {
+        Args: { p_code: string; p_round_id: string }
+        Returns: string
+      }
+      leave_group: { Args: { p_round_id: string }; Returns: undefined }
       list_blocked: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -928,8 +1010,18 @@ export type Database = {
         }
         Returns: Json
       }
+      new_join_code: { Args: Record<PropertyKey, never>; Returns: string }
       owns_round: { Args: { p_round_id: string }; Returns: boolean }
       owns_round_hole: { Args: { p_round_hole_id: string }; Returns: boolean }
+      peek_group: {
+        Args: { p_code: string }
+        Returns: {
+          course_id: string
+          course_name: string
+          group_id: string
+          members: number
+        }[]
+      }
       remove_friend: { Args: { p_user_id: string }; Returns: undefined }
       report_user: {
         Args: {

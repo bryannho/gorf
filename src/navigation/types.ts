@@ -56,6 +56,8 @@ export type RoundsStackParamList = {
     shotId?: string;
     insertAfter?: number | null;
   };
+  /** A group round's card, after the fact. */
+  GroupCard: { groupId: string };
 };
 
 export type AppTabParamList = {
@@ -69,8 +71,13 @@ export type AppTabParamList = {
 export type RoundStackParamList = {
   CourseSearch: undefined;
   ManualCourse: undefined;
-  TeeSetSelect: { courseId: string };
-  RoundSetup: { courseId: string; teeSetId: string };
+  /** `joinCode` rides along from Join Group, so Round Setup can join on start. */
+  TeeSetSelect: { courseId: string; joinCode?: string };
+  RoundSetup: { courseId: string; teeSetId: string; joinCode?: string };
+  /** Enter a code (or arrive from a `gorf://group/<CODE>` link) before choosing tees. */
+  JoinGroup: { code?: string } | undefined;
+  /** The live group card for the round in progress, or the place to start / join one. */
+  Group: undefined;
   HoleTracker: undefined;
   /**
    * The card, mid-round. `holedOut` is set only when the last putt on the last hole

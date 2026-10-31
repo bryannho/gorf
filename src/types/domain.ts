@@ -255,6 +255,8 @@ export type RoundSummary = {
   status: RoundStatus;
   notes: string | null;
   visibility: RoundVisibility;
+  /** The group round this was played in, if any (Phase 16). */
+  groupId: string | null;
   score: number | null;
   toPar: number | null;
   putts: number | null;

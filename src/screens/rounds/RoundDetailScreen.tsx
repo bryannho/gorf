@@ -355,6 +355,17 @@ export function RoundDetailScreen({ navigation, route }: Props) {
             This round is still in progress. Finish it and its shots become editable here.
           </Text>
         )}
+        {round.groupId ? (
+          <>
+            <Button
+              title="Group card"
+              onPress={() => navigation.navigate('GroupCard', { groupId: round.groupId as string })}
+              variant="secondary"
+              fullWidth
+            />
+            <View style={styles.manageGap} />
+          </>
+        ) : null}
         {convertibleNine ? (
           <>
             <View style={styles.manageGap} />

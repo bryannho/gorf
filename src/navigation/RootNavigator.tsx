@@ -19,6 +19,9 @@ const RootStack = createNativeStackNavigator<RootStackParamList>();
  * narrow. The banner only exists while a round does, and if the round has since
  * gone, `HoleTracker` says so rather than inventing one.
  *
+ * `group/<CODE>` is a group's join link and QR code (B3); it opens Join Group with
+ * the code filled in.
+ *
  * `friend/<username>` is a friend's share link (B1). It opens Friends with the name
  * filled in and sends nothing on its own — the golfer still taps to ask.
  */
@@ -31,7 +34,7 @@ const appLinking: LinkingOptions<RootStackParamList> = {
   prefixes: [Linking.createURL('/'), 'gorf://'],
   config: {
     screens: {
-      Round: { screens: { HoleTracker: 'round' } },
+      Round: { screens: { HoleTracker: 'round', JoinGroup: 'group/:code' } },
       App: {
         screens: {
           // Overview goes underneath, so Back from a link-opened Friends lands home.

@@ -422,6 +422,206 @@ select is((select reported_username || '/' || details from public.reports
   'Owner/rude', 'the report keeps the username as it was seen');
 
 -- ============================================================================
+-- Group rounds (Phase 16): the one place an in-progress round becomes visible
+-- ============================================================================
+--
+--   G        a stranger to O who joins O's group with the code
+--   M3, M4   fill the group to four
+--   M5       arrives too late: the group is full
+--   B2       (blocked O, above) tries the code
+--
+-- O's in-progress round RL starts the group.
+
+insert into auth.users (id, instance_id, aud, role, email, encrypted_password, created_at, updated_at)
+select v.id::uuid, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', v.email, 'x', now(), now()
+from (values
+  ('50000000-0000-4000-8000-0000000000a6', 'groupie@gorf.test'),
+  ('50000000-0000-4000-8000-0000000000a3', 'm3@gorf.test'),
+  ('50000000-0000-4000-8000-0000000000a4', 'm4@gorf.test'),
+  ('50000000-0000-4000-8000-0000000000a5', 'm5@gorf.test')
+) v(id, email);
+update public.users set username = 'groupie_g' where id = '50000000-0000-4000-8000-0000000000a6';
+
+-- In-progress rounds for everyone who will try to join. G's has one tee shot on
+-- hole 1 (in play), and hole 2 is quick-scored later on.
+insert into public.rounds (id, user_id, status, hole_count, starting_nine, course_name, tee_set_name)
+select v.rid::uuid, v.uid::uuid, 'IN_PROGRESS', 9, 'FRONT', 'Social Links', 'White'
+from (values
+  ('5d000000-0000-4000-8000-0000000000a6', '50000000-0000-4000-8000-0000000000a6'),
+  ('5d000000-0000-4000-8000-0000000000a3', '50000000-0000-4000-8000-0000000000a3'),
+  ('5d000000-0000-4000-8000-0000000000a4', '50000000-0000-4000-8000-0000000000a4'),
+  ('5d000000-0000-4000-8000-0000000000a5', '50000000-0000-4000-8000-0000000000a5'),
+  ('5d000000-0000-4000-8000-0000000000b2', '50000000-0000-4000-8000-0000000000b2')
+) v(rid, uid);
+
+-- Explicit timestamps make "scored a later hole" testable inside one transaction,
+-- where now() never moves.
+alter table public.round_holes disable trigger round_holes_set_updated_at;
+insert into public.round_holes (id, round_id, hole_number, par, tracking_mode, score, putts, updated_at) values
+  ('5ea60000-0000-4000-8000-000000000001','5d000000-0000-4000-8000-0000000000a6',1,4,'FULL', null, null, '2026-09-03T15:10:00Z'),
+  ('5ea60000-0000-4000-8000-000000000002','5d000000-0000-4000-8000-0000000000a6',2,4,'QUICK',null, null, '2026-09-03T15:05:00Z'),
+  ('5ea60000-0000-4000-8000-000000000003','5d000000-0000-4000-8000-0000000000a6',3,3,'FULL', null, null, '2026-09-03T15:00:00Z');
+insert into public.shots (id, round_hole_id, shot_number, purpose, club, drive_direction, drive_quality)
+values (gen_random_uuid(), '5ea60000-0000-4000-8000-000000000001', 1, 'TEE', 'DRIVER', 'LEFT', 'BAD');
+update public.round_holes set updated_at = '2026-09-03T15:10:00Z'
+where id = '5ea60000-0000-4000-8000-000000000001';
+
+-- One member's entry on a stored card, by user id rather than position.
+create or replace function pg_temp.member(p_key text, p_user uuid)
+returns jsonb language sql as $$
+  select m from public._social_results r, jsonb_array_elements(r.j -> 'members') m
+  where r.key = p_key and (m ->> 'user_id')::uuid = p_user;
+$$;
+
+create or replace function pg_temp.g_scorecard_as(p_user uuid, p_key text, p_group uuid)
+returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', p_user, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  insert into public._social_results values (p_key, public.group_scorecard(p_group));
+  reset role;
+end;
+$$;
+
+-- O starts a group from RL.
+select set_config('request.jwt.claims', '{"sub":"50000000-0000-4000-8000-00000000000a","role":"authenticated"}', true);
+set local role authenticated;
+insert into public._social_results
+select 'group', jsonb_build_object('id', g.group_id, 'code', g.join_code)
+from public.create_group('5d000000-0000-4000-8000-0000000000d0') g;
+reset role;
+
+create or replace function pg_temp.group_id() returns uuid language sql as $$
+  select (j ->> 'id')::uuid from public._social_results where key = 'group';
+$$;
+create or replace function pg_temp.code() returns text language sql as $$
+  select j ->> 'code' from public._social_results where key = 'group';
+$$;
+
+select matches(pg_temp.code(), '^[A-HJ-NP-Z2-9]{6}$', 'the join code is six unambiguous characters');
+
+-- Strangers can't attach themselves by writing group_id.
+select is(pg_temp.throws_as('50000000-0000-4000-8000-0000000000a6',
+  format($$ update public.rounds set group_id = %L where id = '5d000000-0000-4000-8000-0000000000a6' $$, pg_temp.group_id())),
+  'Join a group with its code.', 'a direct write to group_id is refused — membership goes through the code');
+select is(pg_temp.throws_as('50000000-0000-4000-8000-0000000000a6',
+  format($$ insert into public.rounds (user_id, status, hole_count, course_name, tee_set_name, group_id)
+           values (auth.uid(), 'IN_PROGRESS', 18, 'x', 'y', %L) $$, pg_temp.group_id())),
+  'Join a group with its code.', '…on insert as well');
+
+-- Before joining: G is a stranger and sees nothing of O's.
+select pg_temp.probe_as('50000000-0000-4000-8000-0000000000a6', 'g_before');
+select is(pg_temp.r('g_before', 'rl'), 'false', 'before joining, G cannot see O''s round in progress');
+select is(pg_temp.throws_as('50000000-0000-4000-8000-0000000000a6',
+  format($$ select public.group_scorecard(%L) $$, pg_temp.group_id())),
+  'Not in this group.', 'nor the group card');
+
+-- peek: what the code opens.
+select set_config('request.jwt.claims', '{"sub":"50000000-0000-4000-8000-0000000000a6","role":"authenticated"}', true);
+set local role authenticated;
+insert into public._social_results
+select 'peek_g', jsonb_build_object('course', course_name, 'members', members)
+from public.peek_group(lower(pg_temp.code()));
+reset role;
+select is((select j from public._social_results where key = 'peek_g'),
+  '{"course": "Social Links", "members": 1}'::jsonb,
+  'peeking a code shows the course and the head count, case-insensitively');
+
+select set_config('request.jwt.claims', '{"sub":"50000000-0000-4000-8000-0000000000b2","role":"authenticated"}', true);
+set local role authenticated;
+insert into public._social_results
+select 'peek_b2', jsonb_build_object('n', count(*)) from public.peek_group(pg_temp.code());
+reset role;
+select is(pg_temp.r('peek_b2', 'n'), '0', 'a golfer who blocked a member gets nothing from the code');
+select is(pg_temp.throws_as('50000000-0000-4000-8000-0000000000b2',
+  format($$ select public.join_group('5d000000-0000-4000-8000-0000000000b2', %L) $$, pg_temp.code())),
+  'That code isn''t open. Ask for a fresh one.', '…and cannot join: a block stops group invites');
+
+-- G joins.
+select is(pg_temp.throws_as('50000000-0000-4000-8000-0000000000a6',
+  format($$ select public.join_group('5d000000-0000-4000-8000-0000000000a6', %L) $$, pg_temp.code())),
+  null, 'G joins with the code');
+
+select pg_temp.probe_as('50000000-0000-4000-8000-0000000000a6', 'g_member');
+select is(pg_temp.r('g_member', 'rl'), 'true',  'group member + in progress: visible');
+select is(pg_temp.r('g_member', 'rf'), 'false', 'but only the round in the group — not O''s other rounds');
+select is(pg_temp.r('g_member', 'rp'), 'false', '…not even the finished ones');
+select is(pg_temp.r('g_member', 'rounds'), '1', 'G reads exactly one of O''s rounds');
+select is(pg_temp.r('g_member', 'holes'),  '9', '…and its holes, for the card');
+select is(pg_temp.r('g_member', 'shots_all'), '1', 'G reads only their own one shot…');
+select is(pg_temp.r('g_member', 'shots_by_hole'), '0', '…and none of O''s, not even on the hole being played');
+select is(pg_temp.r('g_member', 'enriched'), '0', 'nor through the views');
+
+-- O sees G's round in progress back.
+select set_config('request.jwt.claims', '{"sub":"50000000-0000-4000-8000-00000000000a","role":"authenticated"}', true);
+set local role authenticated;
+insert into public._social_results values ('o_sees_g',
+  to_jsonb(public.can_view_round('5d000000-0000-4000-8000-0000000000a6')));
+reset role;
+select is((select j from public._social_results where key = 'o_sees_g'), 'true',
+  'membership is mutual: O sees G''s round');
+
+-- A friend outside the group still sees no round in progress.
+select pg_temp.probe_as('50000000-0000-4000-8000-000000000001', 'p_outside_group');
+select is(pg_temp.r('p_outside_group', 'rl'), 'false',
+  'a friend who is not in the group still cannot see a round in progress');
+
+-- The card.
+select pg_temp.g_scorecard_as('50000000-0000-4000-8000-0000000000a6', 'card_g', pg_temp.group_id());
+select is(jsonb_array_length(pg_temp.r('card_g', 'members')), 2, 'the card has both members');
+select is((select jsonb_agg(h -> 'complete' order by (h ->> 'hole_number')::int)
+           from jsonb_array_elements(pg_temp.member('card_g', '50000000-0000-4000-8000-00000000000a') -> 'holes') h),
+  '[true,true,true,true,true,true,true,true,true]'::jsonb,
+  'O''s holes: holed putts and quick scores all count as finished');
+select is((select jsonb_agg(jsonb_build_object('s', h -> 'score', 'c', h -> 'complete') order by (h ->> 'hole_number')::int)
+           from jsonb_array_elements(pg_temp.member('card_g', '50000000-0000-4000-8000-0000000000a6') -> 'holes') h),
+  '[{"c": false, "s": 1}, {"c": false, "s": null}, {"c": false, "s": null}]'::jsonb,
+  'G''s hole 1 has one tee shot: a score of 1 on the server, but not finished');
+select ok(not (pg_temp.r('card_g', 'members')::text ~ '"(club|purpose|drive_quality|decision_error|execution_error|approach_result)"'),
+  'the card carries no shot field of any kind');
+
+-- G picks up on hole 1 and quick-scores hole 2 afterwards: hole 1 now counts.
+update public.round_holes set score = 5, updated_at = '2026-09-03T15:20:00Z'
+where id = '5ea60000-0000-4000-8000-000000000002';
+select pg_temp.g_scorecard_as('50000000-0000-4000-8000-0000000000a6', 'card_g2', pg_temp.group_id());
+select is((select jsonb_agg(h -> 'complete' order by (h ->> 'hole_number')::int)
+           from jsonb_array_elements(pg_temp.member('card_g2', '50000000-0000-4000-8000-0000000000a6') -> 'holes') h),
+  '[true,true,false]'::jsonb,
+  'a hole left behind for a later-scored one counts as finished (picked up), the tracker''s rule');
+alter table public.round_holes enable trigger round_holes_set_updated_at;
+
+-- Group size.
+select is(pg_temp.throws_as('50000000-0000-4000-8000-0000000000a3',
+  format($$ select public.join_group('5d000000-0000-4000-8000-0000000000a3', %L) $$, pg_temp.code())), null, 'M3 joins');
+select is(pg_temp.throws_as('50000000-0000-4000-8000-0000000000a4',
+  format($$ select public.join_group('5d000000-0000-4000-8000-0000000000a4', %L) $$, pg_temp.code())), null, 'M4 joins: four');
+select is(pg_temp.throws_as('50000000-0000-4000-8000-0000000000a5',
+  format($$ select public.join_group('5d000000-0000-4000-8000-0000000000a5', %L) $$, pg_temp.code())),
+  'That group is full — four players is a tee time.', 'a fifth golfer is refused');
+
+-- A block after joining still wins.
+select is(pg_temp.throws_as('50000000-0000-4000-8000-0000000000a6',
+  $$ select public.block_user('50000000-0000-4000-8000-00000000000a') $$), null, 'G blocks O mid-round');
+select pg_temp.probe_as('50000000-0000-4000-8000-0000000000a6', 'g_blocked');
+select is(pg_temp.r('g_blocked', 'rl'), 'false', 'group member + block: hidden');
+select pg_temp.g_scorecard_as('50000000-0000-4000-8000-0000000000a6', 'card_blocked', pg_temp.group_id());
+select ok(not (pg_temp.r('card_blocked', 'members')::text like '%50000000-0000-4000-8000-00000000000a%'),
+  'and O drops off G''s card');
+
+-- The group ends when every round in it has.
+update public.rounds set status = 'COMPLETED'
+where group_id = pg_temp.group_id() and id <> '5d000000-0000-4000-8000-0000000000a4';
+select is((select ended_at from public.round_groups where id = pg_temp.group_id()), null,
+  'one round still playing: the group is open');
+update public.rounds set status = 'COMPLETED' where id = '5d000000-0000-4000-8000-0000000000a4';
+select isnt((select ended_at from public.round_groups where id = pg_temp.group_id()), null,
+  'the last round finished: the group has ended');
+select is(pg_temp.throws_as('50000000-0000-4000-8000-0000000000a5',
+  format($$ select public.join_group('5d000000-0000-4000-8000-0000000000a5', %L) $$, pg_temp.code())),
+  'That code isn''t open. Ask for a fresh one.', 'an ended group''s code no longer opens it');
+
+-- ============================================================================
 -- Visibility defaults
 -- ============================================================================
 

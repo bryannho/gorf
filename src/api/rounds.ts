@@ -213,6 +213,7 @@ type RoundRow = {
   status: string;
   notes: string | null;
   visibility: RoundVisibility;
+  group_id: string | null;
   round_holes: { hole_number: number; par: number; score: number | null; putts: number | null }[];
 };
 
@@ -235,6 +236,7 @@ function toRoundSummary(row: RoundRow): RoundSummary {
     status: row.status === 'COMPLETED' ? 'COMPLETED' : 'IN_PROGRESS',
     notes: row.notes,
     visibility: row.visibility,
+    groupId: row.group_id,
     score: scored.length > 0 ? score : null,
     toPar: scored.length > 0 ? score - parPlayed : null,
     putts: puttRows.length > 0 ? putts : null,
@@ -250,7 +252,7 @@ function toRoundSummary(row: RoundRow): RoundSummary {
 }
 
 const ROUND_SELECT =
-  'id, played_at, course_id, tee_set_id, course_name, tee_set_name, hole_count, starting_nine, status, notes, visibility, round_holes (hole_number, par, score, putts)';
+  'id, played_at, course_id, tee_set_id, course_name, tee_set_name, hole_count, starting_nine, status, notes, visibility, group_id, round_holes (hole_number, par, score, putts)';
 
 /**
  * The golfer's own rounds, newest first.

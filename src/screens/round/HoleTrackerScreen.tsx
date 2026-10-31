@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../../components/Button';
 import { toParTone } from '../../components/shotTone';
 import { ErrorText } from '../../components/ErrorText';
+import { GroupStandingsLine } from '../../components/GroupStandingsLine';
 import { LoadingView } from '../../components/LoadingView';
 import { NoConnectionBanner } from '../../components/NoConnectionBanner';
 import { Screen } from '../../components/Screen';
@@ -17,6 +18,9 @@ import { ShotFlagsBar } from '../../components/shot-entry/ShotFlagsBar';
 import { ShotList } from '../../components/shot-entry/ShotList';
 import { commitFeedback, tapFeedback, warnFeedback } from '../../components/shot-entry/feedback';
 import { useActiveRound } from '../../hooks/useActiveRound';
+import { useAuth } from '../../hooks/useAuth';
+import { useGroupCard } from '../../hooks/useGroupCard';
+import { standingsLine, withLocalRound } from '../../group/standings';
 import { useClubBag } from '../../hooks/useClubBag';
 import { useDiscardRound } from '../../hooks/useDiscardRound';
 import { useFinishRound } from '../../hooks/useFinishRound';
@@ -46,6 +50,16 @@ export function HoleTrackerScreen({ navigation }: Props) {
   const { isOnline } = useNetwork();
   const insets = useSafeAreaInsets();
   const { clubs, loading: bagLoading } = useClubBag();
+  const { user } = useAuth();
+
+  // B3: in a group, the tracker gains exactly one line — the standings — and no tap.
+  // It reads the group card in the background; the shot path never waits on it.
+  const groupId = round?.meta.groupId ?? null;
+  const { card: groupCard } = useGroupCard(groupId);
+  const groupLine = useMemo(
+    () => (groupCard ? standingsLine(withLocalRound(groupCard, round), user?.id ?? null) : null),
+    [groupCard, round, user?.id],
+  );
 
   const [editingShotId, setEditingShotId] = useState<string | null>(null);
   const [purposeOverride, setPurposeOverride] = useState<ShotPurpose | null>(null);
@@ -302,6 +316,10 @@ export function HoleTrackerScreen({ navigation }: Props) {
           </Text>
         </View>
       </View>
+
+      {groupId && groupLine && groupLine.length > 1 ? (
+        <GroupStandingsLine entries={groupLine} onPress={() => navigation.navigate('Group')} />
+      ) : null}
 
       <View style={styles.bannerWrap}>
         <NoConnectionBanner

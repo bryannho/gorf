@@ -307,6 +307,13 @@ export const sizes = {
   barRowHeight: 30,
   /** Scorecard strip markers — glyph only, no score inside. */
   markerXs: 9,
+  /** The group card's left margin: hole number, then par, then one column per golfer. */
+  groupHoleColumn: 40,
+  groupParColumn: 32,
+  groupRow: 36,
+  groupHeadRow: 28,
+  /** The join QR code, quiet zone included. Big enough to scan from a cart seat. */
+  qrCode: 184,
 } as const;
 
 /** Minimum touch target for in-round entry controls (CLAUDE.md "Styling"). */

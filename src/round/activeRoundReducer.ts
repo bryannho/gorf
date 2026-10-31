@@ -13,6 +13,7 @@ export type ActiveRoundAction =
   | { type: 'SET_TRACKING_MODE'; holeNumber: number; mode: HoleTracking }
   | { type: 'SET_QUICK_SCORE'; holeNumber: number; score: number | null; putts: number | null }
   | { type: 'MARK_SYNC'; holeNumbers: number[]; sync: SyncState; resetAttempts?: boolean }
+  | { type: 'SET_GROUP'; groupId: string | null }
   | { type: 'CLEAR' };
 
 /**
@@ -119,6 +120,13 @@ export function activeRoundReducer(
       // Sync bookkeeping is not a user edit, so it must not bump updatedAt —
       // otherwise every retry rewrites AsyncStorage for no reason.
       return changed ? { ...state, holes } : state;
+    }
+
+    case 'SET_GROUP': {
+      // Membership is server state echoed locally so the tracker knows to show the
+      // standings line; no hole changes, so nothing is marked for sync.
+      if ((state.meta.groupId ?? null) === action.groupId) return state;
+      return touch({ ...state, meta: { ...state.meta, groupId: action.groupId } });
     }
 
     default:

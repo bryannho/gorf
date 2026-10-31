@@ -599,12 +599,26 @@ There are two independent chains, which can be built in parallel:
   visibility is applied by an insert trigger; changing it offers to re-label past rounds.
   Friends live under Overview (a header icon beside Settings), not a sixth tab.
 
-### Phase 16 — Group rounds (S2)
+### Phase 16 — Group rounds (S2) *(done, bar the four-phone check)*
 - Migration: `round_groups`, `rounds.group_id`; `can_view_round()` gains group members
 - Start / join a group (code, QR, link); a Realtime group scorecard; one standings line
   on the tracker
 - **Done when:** four phones play a group round with one of them in airplane mode for
   three holes, and every card converges after reconnecting.
+- *As built* (`20261102000300_group_rounds.sql`): membership is "has a round in the
+  group", set only by `create_group()` / `join_group()`; a trigger refuses a client
+  write to `rounds.group_id`. Codes are 6 characters from `gen_random_bytes`, open for
+  12 hours or until every member's round is COMPLETED. Group members see each other's
+  in-group round whatever its visibility (joining is agreeing to share the card); a
+  block still wins. `group_scorecard()` returns each hole's score plus a `complete`
+  flag (holed putt, quick-scored, or a later hole scored — the tracker's own rule), so
+  a hole in play is never shown as a 1. Realtime on `round_holes` / `rounds` only
+  triggers a re-read; reconnects, foregrounding and channel re-subscription re-read
+  too, which is what makes cards converge. The QR code is a hand-rolled byte-mode
+  encoder (`src/group/qr.ts`, versions 1–3, level M), cross-checked against an
+  independent encoder. Verified on the local stack with two clients: a member's hole
+  sync reaches the other over Realtime, and the other still reads no shots. The
+  four-phone airplane-mode check has not been run.
 
 ### Phase 17 — Guests (S3)
 - Migration: `group_guests`, `guest_hole_scores`

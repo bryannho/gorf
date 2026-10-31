@@ -62,6 +62,12 @@ insert into public.reports (reporter_id, reported_id, reason) values
   ('d0000000-0000-4000-8000-00000000000e','d0000000-0000-4000-8000-00000000000d','SPAM'),
   ('d0000000-0000-4000-8000-00000000000d','d0000000-0000-4000-8000-00000000000e','OTHER');
 
+-- Group rounds (Phase 16): D started a group that K's round is also in.
+insert into public.round_groups (id, join_code, created_by) values
+  ('d6000000-0000-4000-8000-000000000001', 'DDDKKK', 'd0000000-0000-4000-8000-00000000000d');
+update public.rounds set group_id = 'd6000000-0000-4000-8000-000000000001'
+where id in ('dd000000-0000-4000-8000-000000000001', 'dd000000-0000-4000-8000-000000000002');
+
 -- Every (table, column) in the database that references a user id.
 create or replace function pg_temp.user_fk_columns()
 returns table (tbl text, col text)
@@ -137,6 +143,11 @@ select is((select count(*)::int from public.friendships
            where 'd0000000-0000-4000-8000-00000000000e' in (requester_id, addressee_id)), 0,
   'the friendship went with D');
 select is((select count(*)::int from public.blocks), 0, 'so did the block on D');
+select is((select group_id from public.rounds where id = 'dd000000-0000-4000-8000-000000000002'),
+  'd6000000-0000-4000-8000-000000000001'::uuid,
+  'the group D started survives for K, who is still on its card');
+select is((select created_by from public.round_groups where id = 'd6000000-0000-4000-8000-000000000001'), null,
+  '…without naming D as its creator');
 select is((select count(*)::int from public.reports), 0,
   'and the reports on both sides: no row is left naming D');
 select is((select count(*)::int from public.user_clubs where user_id = 'd0000000-0000-4000-8000-00000000000e'), 13,
