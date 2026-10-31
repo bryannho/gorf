@@ -55,6 +55,8 @@ export function ForgotPasswordScreen({ navigation }: Props) {
               autoCapitalize="none"
               autoComplete="email"
               keyboardType="email-address"
+              autoCorrect={false}
+              spellCheck={false}
               placeholder="you@example.com"
             />
             <ErrorText message={error} />

@@ -55,6 +55,8 @@ export function LoginScreen({ navigation }: Props) {
             autoCapitalize="none"
             autoComplete="email"
             keyboardType="email-address"
+            autoCorrect={false}
+            spellCheck={false}
             textContentType="emailAddress"
             placeholder="you@example.com"
           />
