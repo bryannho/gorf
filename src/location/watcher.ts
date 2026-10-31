@@ -98,6 +98,15 @@ export async function watchFixes(onFix: (fix: Fix) => void): Promise<StopWatchin
     // The pill tells the golfer location is still on — and App Review expects it.
     showsBackgroundLocationIndicator: true,
   });
+  // Updates only fire after moving `DISTANCE_INTERVAL_M`, and a relaunch while the
+  // task is still registered delivers nothing until then: a golfer reopening the app
+  // on the tee would read "finding GPS" until they walked off it. Ask once now.
+  void Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Highest })
+    .then((location) => {
+      const fix = toFix(location);
+      if (fix && listener === onFix) onFix(fix);
+    })
+    .catch(() => undefined);
   return () => {
     if (listener === onFix) listener = null;
     void Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)

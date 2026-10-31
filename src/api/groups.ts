@@ -188,14 +188,20 @@ export async function fetchGroupCard(groupId: string): Promise<GroupCard> {
  * Realtime applies RLS per subscriber, so this hears about exactly the rows
  * `can_view_round()` already lets the member read.
  */
+let subscriptionCount = 0;
+
 export function subscribeToGroup(
   groupId: string,
   roundIds: string[],
   onChange: () => void,
   onSubscribed: () => void,
 ): () => void {
+  // The tracker's standings line and the card are both open mid-round. supabase-js
+  // hands back the existing channel for a topic it already has, and adding listeners
+  // to a subscribed channel throws — so every subscription gets a topic of its own.
+  subscriptionCount += 1;
   let channel: RealtimeChannel = supabase
-    .channel(`group:${groupId}:${roundIds.join(',')}`)
+    .channel(`group:${groupId}:${roundIds.join(',')}:${subscriptionCount}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'rounds', filter: `group_id=eq.${groupId}` }, onChange);
 
   if (roundIds.length > 0) {

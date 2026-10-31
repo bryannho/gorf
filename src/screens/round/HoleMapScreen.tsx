@@ -49,9 +49,10 @@ function cameraFor(from: LatLng | null, to: LatLng | null): Camera | null {
     center: toMap({ lat: (a.lat + b.lat) / 2, lng: (a.lng + b.lng) / 2 }),
     heading: from && to ? bearingDeg(from, to) : 0,
     pitch: 0,
-    // Apple Maps frames by altitude. About 1.6× the shot's length fits it, tee to
-    // green, in a portrait phone with the board over the bottom third.
-    altitude: Math.max(220, length * 1.6),
+    // Apple Maps frames by altitude. The map is the space above the board, about
+    // two thirds of a portrait phone, and 2.4× the shot's length fits it there with
+    // a margin at both ends (measured on an iPhone 17 Pro simulator).
+    altitude: Math.max(300, length * 2.4),
     zoom: 17,
   };
 }
@@ -137,125 +138,130 @@ export function HoleMapScreen({ navigation, route }: Props) {
 
   return (
     <View style={styles.container}>
-      <MapView
-        ref={mapRef}
-        style={StyleSheet.absoluteFill}
-        mapType="satellite"
-        initialCamera={initialCamera ?? undefined}
-        showsUserLocation
-        showsCompass={false}
-        showsPointsOfInterests={false}
-        pitchEnabled={false}
-        toolbarEnabled={false}
-        onPress={(e) => onSetTarget(fromMap(e.nativeEvent.coordinate))}
-      >
-        {geo?.fairways.map((poly, i) => (
-          <MapPolygon
-            key={`fw-${i}`}
-            coordinates={ringsToMap(poly).outer}
-            holes={ringsToMap(poly).holes}
-            strokeColor={mapOverlay.fairwayStroke}
-            fillColor={mapOverlay.fairwayFill}
-            strokeWidth={sizes.mapStroke}
-          />
-        ))}
-        {geo?.tees.map((poly, i) => (
-          <MapPolygon
-            key={`tee-${i}`}
-            coordinates={ringsToMap(poly).outer}
-            strokeColor={mapOverlay.teeStroke}
-            fillColor={mapOverlay.teeFill}
-            strokeWidth={sizes.mapStroke}
-          />
-        ))}
-        {geo?.water.map((poly, i) => (
-          <MapPolygon
-            key={`water-${i}`}
-            coordinates={ringsToMap(poly).outer}
-            holes={ringsToMap(poly).holes}
-            strokeColor={mapOverlay.waterStroke}
-            fillColor={mapOverlay.waterFill}
-            strokeWidth={sizes.mapStroke}
-          />
-        ))}
-        {geo?.bunkers.map((poly, i) => (
-          <MapPolygon
-            key={`bunker-${i}`}
-            coordinates={ringsToMap(poly).outer}
-            strokeColor={mapOverlay.bunkerStroke}
-            fillColor={mapOverlay.bunkerFill}
-            strokeWidth={sizes.mapStroke}
-          />
-        ))}
-        {geo?.greenPolygons.map((poly, i) => (
-          <MapPolygon
-            key={`green-${i}`}
-            coordinates={ringsToMap(poly).outer}
-            strokeColor={mapOverlay.greenStroke}
-            fillColor={mapOverlay.greenFill}
-            strokeWidth={sizes.mapStroke}
-          />
-        ))}
-        {geo?.holeLine ? (
-          <Polyline
-            coordinates={geo.holeLine.map(toMap)}
-            strokeColor={mapOverlay.holeLine}
-            strokeWidth={sizes.mapStroke}
-          />
-        ) : null}
-        {path.length >= 2 ? (
-          <Polyline
-            coordinates={path.map(toMap)}
-            strokeColor={mapOverlay.playLine}
-            strokeWidth={sizes.mapStroke}
-            lineDashPattern={sizes.mapDash}
-          />
-        ) : null}
-        {green && green.source !== 'OSM' ? (
-          // A centre with no outline — pin, crowd or the golfer's own mark — still
-          // gets drawn, so the line has somewhere visible to end.
-          <Marker coordinate={toMap(green)} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={false}>
-            <View style={styles.greenDot} />
-          </Marker>
-        ) : null}
-        {placed.map((shot) => (
-          <Marker
-            key={shot.id}
-            coordinate={toMap(shot.startPosition)}
-            anchor={{ x: 0.5, y: 0.5 }}
-            draggable
-            onDragEnd={(e) => moveShot(shot, fromMap(e.nativeEvent.coordinate))}
-            tracksViewChanges={false}
-            accessibilityLabel={`Shot ${shot.shotNumber}. Drag to correct where it was played from.`}
-          >
-            <View style={styles.targetHit}>
-              <View style={styles.shotDot}>
-                <Text style={styles.shotNumber}>{shot.shotNumber}</Text>
+      {/* The map gets the space above the board rather than running under it: a
+          camera centres on the whole map view, so anything under the board, the
+          golfer's end of the shot included, would be framed and then hidden. */}
+      <View style={styles.mapArea}>
+        <MapView
+          ref={mapRef}
+          style={StyleSheet.absoluteFill}
+          mapType="satellite"
+          initialCamera={initialCamera ?? undefined}
+          showsUserLocation
+          showsCompass={false}
+          showsPointsOfInterests={false}
+          pitchEnabled={false}
+          toolbarEnabled={false}
+          onPress={(e) => onSetTarget(fromMap(e.nativeEvent.coordinate))}
+        >
+          {geo?.fairways.map((poly, i) => (
+            <MapPolygon
+              key={`fw-${i}`}
+              coordinates={ringsToMap(poly).outer}
+              holes={ringsToMap(poly).holes}
+              strokeColor={mapOverlay.fairwayStroke}
+              fillColor={mapOverlay.fairwayFill}
+              strokeWidth={sizes.mapStroke}
+            />
+          ))}
+          {geo?.tees.map((poly, i) => (
+            <MapPolygon
+              key={`tee-${i}`}
+              coordinates={ringsToMap(poly).outer}
+              strokeColor={mapOverlay.teeStroke}
+              fillColor={mapOverlay.teeFill}
+              strokeWidth={sizes.mapStroke}
+            />
+          ))}
+          {geo?.water.map((poly, i) => (
+            <MapPolygon
+              key={`water-${i}`}
+              coordinates={ringsToMap(poly).outer}
+              holes={ringsToMap(poly).holes}
+              strokeColor={mapOverlay.waterStroke}
+              fillColor={mapOverlay.waterFill}
+              strokeWidth={sizes.mapStroke}
+            />
+          ))}
+          {geo?.bunkers.map((poly, i) => (
+            <MapPolygon
+              key={`bunker-${i}`}
+              coordinates={ringsToMap(poly).outer}
+              strokeColor={mapOverlay.bunkerStroke}
+              fillColor={mapOverlay.bunkerFill}
+              strokeWidth={sizes.mapStroke}
+            />
+          ))}
+          {geo?.greenPolygons.map((poly, i) => (
+            <MapPolygon
+              key={`green-${i}`}
+              coordinates={ringsToMap(poly).outer}
+              strokeColor={mapOverlay.greenStroke}
+              fillColor={mapOverlay.greenFill}
+              strokeWidth={sizes.mapStroke}
+            />
+          ))}
+          {geo?.holeLine ? (
+            <Polyline
+              coordinates={geo.holeLine.map(toMap)}
+              strokeColor={mapOverlay.holeLine}
+              strokeWidth={sizes.mapStroke}
+            />
+          ) : null}
+          {path.length >= 2 ? (
+            <Polyline
+              coordinates={path.map(toMap)}
+              strokeColor={mapOverlay.playLine}
+              strokeWidth={sizes.mapStroke}
+              lineDashPattern={sizes.mapDash}
+            />
+          ) : null}
+          {green && green.source !== 'OSM' ? (
+            // A centre with no outline — pin, crowd or the golfer's own mark — still
+            // gets drawn, so the line has somewhere visible to end.
+            <Marker coordinate={toMap(green)} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={false}>
+              <View style={styles.greenDot} />
+            </Marker>
+          ) : null}
+          {placed.map((shot) => (
+            <Marker
+              key={shot.id}
+              coordinate={toMap(shot.startPosition)}
+              anchor={{ x: 0.5, y: 0.5 }}
+              draggable
+              onDragEnd={(e) => moveShot(shot, fromMap(e.nativeEvent.coordinate))}
+              tracksViewChanges={false}
+              accessibilityLabel={`Shot ${shot.shotNumber}. Drag to correct where it was played from.`}
+            >
+              <View style={styles.targetHit}>
+                <View style={styles.shotDot}>
+                  <Text style={styles.shotNumber}>{shot.shotNumber}</Text>
+                </View>
               </View>
-            </View>
-          </Marker>
-        ))}
-        {target ? (
-          <Marker
-            coordinate={toMap(target)}
-            anchor={{ x: 0.5, y: 0.5 }}
-            draggable
-            onDragEnd={(e) => onSetTarget(fromMap(e.nativeEvent.coordinate))}
-            tracksViewChanges={false}
-          >
-            <View style={styles.targetHit}>
-              <View style={styles.target} />
-            </View>
-          </Marker>
-        ) : null}
-      </MapView>
+            </Marker>
+          ))}
+          {target ? (
+            <Marker
+              coordinate={toMap(target)}
+              anchor={{ x: 0.5, y: 0.5 }}
+              draggable
+              onDragEnd={(e) => onSetTarget(fromMap(e.nativeEvent.coordinate))}
+              tracksViewChanges={false}
+            >
+              <View style={styles.targetHit}>
+                <View style={styles.target} />
+              </View>
+            </Marker>
+          ) : null}
+        </MapView>
 
-      {/* ODbL: the map has to say where its outlines came from (A1). */}
-      {mapped ? (
-        <View style={styles.attribution} pointerEvents="none">
-          <Text style={styles.attributionText}>© OpenStreetMap contributors</Text>
-        </View>
-      ) : null}
+        {/* ODbL: the map has to say where its outlines came from (A1). */}
+        {mapped ? (
+          <View style={styles.attribution} pointerEvents="none">
+            <Text style={styles.attributionText}>© OpenStreetMap contributors</Text>
+          </View>
+        ) : null}
+      </View>
 
       <Board style={StyleSheet.flatten([styles.board, { marginBottom: Math.max(insets.bottom, spacing.md) }])}>
         <View style={styles.row}>
@@ -330,10 +336,12 @@ function Figure({ label, value, emphasis = false }: { label: string; value: numb
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.surfaceInverse, justifyContent: 'flex-end' },
+  container: { flex: 1, backgroundColor: colors.surfaceInverse },
+  mapArea: { flex: 1 },
 
   board: {
     marginHorizontal: spacing.md,
+    marginTop: spacing.md,
     gap: spacing.sm,
     paddingVertical: spacing.md,
   },

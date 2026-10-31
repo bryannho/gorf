@@ -158,12 +158,14 @@ function GuestSection({
   const mine = card.guests.filter((g) => g.addedBy === myUserId);
   const full = card.guests.length >= card.maxGuests;
 
-  async function onAdd() {
-    if (!name.trim() || adding) return;
+  // Return can land before the last keystroke reaches `name`, so the submit passes
+  // the field's own text ("Uncle Ray" was saved as "Uncle Ra" in testing).
+  async function onAdd(text: string = name) {
+    if (!text.trim() || adding) return;
     setAdding(true);
     setError(null);
     try {
-      const guestId = await addGuest(card.id, name);
+      const guestId = await addGuest(card.id, text);
       setName('');
       onScore(guestId);
     } catch (e) {
@@ -224,7 +226,7 @@ function GuestSection({
             autoCapitalize="words"
             maxLength={30}
             returnKeyType="done"
-            onSubmitEditing={() => void onAdd()}
+            onSubmitEditing={(e) => void onAdd(e.nativeEvent.text)}
           />
           <Button
             title="Add guest"

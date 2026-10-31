@@ -89,7 +89,13 @@ export function RoundSetupScreen({ navigation, route }: Props) {
           );
         }
       }
-      navigation.replace(groupMode === 'START' ? 'Group' : 'HoleTracker');
+      if (groupMode === 'START') {
+        // The card opens over the tracker, so its back button lands on the round
+        // rather than walking back through course search and the tees.
+        navigation.reset({ index: 1, routes: [{ name: 'HoleTracker' }, { name: 'Group' }] });
+      } else {
+        navigation.replace('HoleTracker');
+      }
     } catch (e) {
       setError(describeError(e));
       setStarting(false);
