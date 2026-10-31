@@ -90,12 +90,15 @@ function RoundNavigator() {
       <Stack.Screen
         name="TeeSetSelect"
         component={TeeSetSelectScreen}
-        options={({ navigation }) => ({
+        options={({ navigation, route }) => ({
           title: 'Select tees',
-          // Join on an invite opens the modal straight onto the tees.
-          headerLeft: navigation.canGoBack()
-            ? undefined
-            : () => <CancelButton onPress={() => navigation.getParent()?.goBack()} />,
+          // Join on an invite opens the modal straight onto the tees. `canGoBack()`
+          // can't tell: it is true whenever the modal itself can close, so ask whether
+          // this screen is the first one in the round stack.
+          headerLeft:
+            navigation.getState().routes[0]?.key === route.key
+              ? () => <CancelButton onPress={() => navigation.getParent()?.goBack()} />
+              : undefined,
         })}
       />
       <Stack.Screen name="RoundSetup" component={RoundSetupScreen} options={{ title: 'Round setup' }} />

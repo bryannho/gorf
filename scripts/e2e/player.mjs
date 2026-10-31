@@ -1,7 +1,7 @@
 // Plays the *other* golfer in a simulator e2e test, against a LOCAL stack only.
 //
 //   SUPABASE_URL=http://127.0.0.1:57321 SUPABASE_ANON_KEY=<local anon> \
-//     node scripts/e2e/player.mjs <sam|jo> <rpc> '<json args>'
+//     node scripts/e2e/player.mjs <sam|jo> <rpc|select|insert|invoke> '<json args>'
 //
 // Signs in as the seeded fixture user (seed-local.mjs) and calls one RPC, or runs a
 // named step. Prints the result as JSON.
@@ -29,6 +29,9 @@ if (op === 'select') {
   let q = client.from(args.table).select(args.columns ?? '*');
   for (const [k, v] of Object.entries(args.filter ?? {})) q = q.eq(k, v);
   result = await q;
+} else if (op === 'invoke') {
+  // { name, body } — an Edge Function, called as this golfer
+  result = await client.functions.invoke(args.name, { body: args.body });
 } else if (op === 'insert') {
   result = await client.from(args.table).insert(args.row).select();
 } else {

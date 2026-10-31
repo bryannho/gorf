@@ -215,7 +215,7 @@ function InviteSection({ card }: { card: GroupCard }) {
       />
       <FriendPicker candidates={candidates} selected={picked} onToggle={toggle} max={seats} />
       {seats > 0 ? (
-        <View style={styles.gap}>
+        <View style={styles.inviteAction}>
           <Button
             title={picked.size > 1 ? `Invite ${picked.size} friends` : 'Invite'}
             onPress={() => void onSend()}
@@ -343,6 +343,9 @@ const styles = StyleSheet.create({
   title: { ...typography.screenTitle, color: colors.text },
   body: { ...typography.body, color: colors.textSecondary, marginTop: spacing.sm },
   note: { ...typography.caption, color: colors.textMuted, marginTop: spacing.sm },
+  // A spacer only. It has a fixed height, so it must never wrap content: the Invite
+  // button once sat in it and overflowed onto the guests heading below.
   gap: { height: spacing.sm },
+  inviteAction: { marginTop: spacing.sm },
   footer: { marginTop: spacing.xl, gap: spacing.sm },
 });
