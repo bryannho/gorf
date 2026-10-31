@@ -90,14 +90,22 @@ export async function peekGroup(code: string): Promise<GroupPeek | null> {
   };
 }
 
+/**
+ * A code that opens nothing comes back as NULL rather than an error: the server has to
+ * commit the failed attempt it just counted (ten an hour, B3.1), and raising would roll
+ * it back.
+ */
 export async function joinGroup(roundId: string, code: string): Promise<string> {
   const { data, error } = await supabase.rpc('join_group', {
     p_round_id: roundId,
     p_code: normalizeJoinCode(code),
   });
   if (error) throw error;
+  if (!data) throw new Error(CODE_NOT_OPEN);
   return data;
 }
+
+export const CODE_NOT_OPEN = "That code isn't open. Ask for a fresh one.";
 
 export async function leaveGroup(roundId: string): Promise<void> {
   const { error } = await supabase.rpc('leave_group', { p_round_id: roundId });

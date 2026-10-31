@@ -376,6 +376,59 @@ export type Database = {
           },
         ];
       };
+      group_invites: {
+        Row: {
+          created_at: string;
+          group_id: string;
+          id: string;
+          invitee_id: string;
+          inviter_id: string | null;
+          notified_at: string | null;
+          status: Database["public"]["Enums"]["invite_status"];
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          group_id: string;
+          id?: string;
+          invitee_id: string;
+          inviter_id?: string | null;
+          notified_at?: string | null;
+          status?: Database["public"]["Enums"]["invite_status"];
+        };
+        Update: {
+          created_at?: string;
+          group_id?: string;
+          id?: string;
+          invitee_id?: string;
+          inviter_id?: string | null;
+          notified_at?: string | null;
+          status?: Database["public"]["Enums"]["invite_status"];
+        };
+        Relationships: [
+          {
+            foreignKeyName: "group_invites_group_id_fkey";
+            columns: ["group_id"];
+            isOneToOne: false;
+            referencedRelation: "round_groups";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "group_invites_invitee_id_fkey";
+            columns: ["invitee_id"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "group_invites_inviter_id_fkey";
+            columns: ["inviter_id"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       guest_hole_scores: {
         Row: {
           guest_id: string;
@@ -402,6 +455,60 @@ export type Database = {
             columns: ["guest_id"];
             isOneToOne: false;
             referencedRelation: "group_guests";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      join_attempts: {
+        Row: {
+          attempted_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          attempted_at?: string;
+          user_id: string;
+        };
+        Update: {
+          attempted_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "join_attempts_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      push_tokens: {
+        Row: {
+          platform: string;
+          token: string;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          platform: string;
+          token: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          platform?: string;
+          token?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "push_tokens_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "users";
             referencedColumns: ["id"];
           },
         ];
@@ -1235,6 +1342,10 @@ export type Database = {
         Args: { p_group_id: string; p_name: string };
         Returns: string;
       };
+      answer_invite: {
+        Args: { p_accept: boolean; p_invite_id: string; p_round_id?: string };
+        Returns: string;
+      };
       approach_by_club: {
         Args: {
           p_course_id?: string;
@@ -1273,7 +1384,21 @@ export type Database = {
       block_user: { Args: { p_user_id: string }; Returns: undefined };
       can_view_guest: { Args: { p_guest_id: string }; Returns: boolean };
       can_view_round: { Args: { p_round_id: string }; Returns: boolean };
+      check_join_attempts: {
+        Args: Record<PropertyKey, never>;
+        Returns: undefined;
+      };
       claim_guest_round: { Args: { p_claim_token: string }; Returns: string };
+      claim_invite_notifications: {
+        Args: { p_caller: string; p_group_id: string };
+        Returns: {
+          course_name: string;
+          invite_id: string;
+          invitee_id: string;
+          inviter_label: string;
+          tokens: string[];
+        }[];
+      };
       club_distances: {
         Args: {
           p_course_id?: string;
@@ -1328,6 +1453,7 @@ export type Database = {
         };
         Returns: number;
       };
+      drop_push_token: { Args: { p_token: string }; Returns: undefined };
       friend_summary: { Args: { p_user_id: string }; Returns: Json };
       green_centres: {
         Args: { p_course_id: string };
@@ -1349,10 +1475,28 @@ export type Database = {
         };
         Returns: boolean;
       };
+      group_join_window: { Args: Record<PropertyKey, never>; Returns: string };
       group_max_guests: { Args: Record<PropertyKey, never>; Returns: number };
       group_max_members: { Args: Record<PropertyKey, never>; Returns: number };
       group_scorecard: { Args: { p_group_id: string }; Returns: Json };
+      group_seats_taken: { Args: { p_group_id: string }; Returns: number };
       in_group: { Args: { p_group_id: string }; Returns: boolean };
+      invite_candidates: {
+        Args: { p_group_id?: string };
+        Returns: {
+          in_group: boolean;
+          invite_status: Database["public"]["Enums"]["invite_status"];
+          last_played_with: string;
+          name: string;
+          thru: number;
+          user_id: string;
+          username: string;
+        }[];
+      };
+      invite_to_group: {
+        Args: { p_group_id: string; p_invitee_ids: string[] };
+        Returns: number;
+      };
       is_blocked_between: {
         Args: { p_a: string; p_b: string };
         Returns: boolean;
@@ -1362,6 +1506,7 @@ export type Database = {
         Returns: boolean;
       };
       is_username_allowed: { Args: { p_username: string }; Returns: boolean };
+      join_attempt_limit: { Args: Record<PropertyKey, never>; Returns: number };
       join_group: {
         Args: { p_code: string; p_round_id: string };
         Returns: string;
@@ -1398,7 +1543,23 @@ export type Database = {
         };
         Returns: Json;
       };
+      my_invites: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          course_id: string;
+          course_name: string;
+          created_at: string;
+          expires_at: string;
+          group_id: string;
+          invite_id: string;
+          inviter_id: string;
+          inviter_name: string;
+          inviter_username: string;
+          members: number;
+        }[];
+      };
       new_join_code: { Args: Record<PropertyKey, never>; Returns: string };
+      open_group_for_code: { Args: { p_code: string }; Returns: string };
       owns_round: { Args: { p_round_id: string }; Returns: boolean };
       owns_round_hole: { Args: { p_round_hole_id: string }; Returns: boolean };
       peek_group: {
@@ -1409,6 +1570,14 @@ export type Database = {
           group_id: string;
           members: number;
         }[];
+      };
+      record_failed_join: {
+        Args: Record<PropertyKey, never>;
+        Returns: undefined;
+      };
+      register_push_token: {
+        Args: { p_platform: string; p_token: string };
+        Returns: undefined;
       };
       remove_friend: { Args: { p_user_id: string }; Returns: undefined };
       remove_guest: { Args: { p_guest_id: string }; Returns: undefined };
@@ -1442,6 +1611,7 @@ export type Database = {
         Returns: undefined;
       };
       round_stats: { Args: { p_round_id: string }; Returns: Json };
+      round_thru: { Args: { p_round_id: string }; Returns: number };
       score_trend: {
         Args: {
           p_course_id?: string;
@@ -1559,6 +1729,7 @@ export type Database = {
         Returns: Json;
       };
       unblock_user: { Args: { p_user_id: string }; Returns: undefined };
+      unregister_push_token: { Args: { p_token: string }; Returns: undefined };
     };
     Enums: {
       approach_distance_bucket:
@@ -1613,6 +1784,7 @@ export type Database = {
       drive_quality: "GOOD" | "NEUTRAL" | "BAD" | "DISASTER";
       friendship_status: "PENDING" | "ACCEPTED";
       hole_tracking: "FULL" | "QUICK" | "SKIPPED";
+      invite_status: "PENDING" | "ACCEPTED" | "DECLINED";
       nine: "FRONT" | "BACK";
       putt_bucket:
         "UNDER_3" | "FT_3_5" | "FT_6_10" | "FT_11_20" | "FT_21_30" | "OVER_30";
@@ -1816,6 +1988,7 @@ export const Constants = {
       drive_quality: ["GOOD", "NEUTRAL", "BAD", "DISASTER"],
       friendship_status: ["PENDING", "ACCEPTED"],
       hole_tracking: ["FULL", "QUICK", "SKIPPED"],
+      invite_status: ["PENDING", "ACCEPTED", "DECLINED"],
       nine: ["FRONT", "BACK"],
       putt_bucket: [
         "UNDER_3",
