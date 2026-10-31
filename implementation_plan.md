@@ -196,6 +196,10 @@ Same shape as SipPing's policies:
 - `round_holes`, `shots` — ownership checked through a `SECURITY DEFINER` helper `owns_round(round_id)` / `owns_round_hole(round_hole_id)`, avoiding recursive policy evaluation
 - `courses`, `tee_sets`, `tee_set_holes` — `SELECT` for any authenticated user; writes only via the Edge Function's service-role key
 - Cascade deletes: round → holes → shots; `auth.users` → everything (satisfies spec §15 account deletion)
+- *Phase 15:* `rounds` and `round_holes` gain a second, permissive SELECT policy,
+  `can_view_round()`. `shots` never does: every shots policy is `owns_round_hole()`,
+  and pgTAP asserts it. `friendships` / `blocks` are SELECT-only for participants;
+  every write is an RPC. `reports` has no client access at all.
 
 ---
 
@@ -580,13 +584,20 @@ There are two independent chains, which can be built in parallel:
 - **Done when:** `supabase test db` passes, a real round yields drive distances within
   ~10 yards of a rangefinder, and pre-G3 rounds show `—`, not 0.
 
-### Phase 15 — Friends (S1)
+### Phase 15 — Friends (S1) *(done)*
 - Migration: `users.username`, `friendships`, `blocks`, `reports`, `rounds.visibility`
   (default `FRIENDS`), `can_view_round()` + policies on `rounds` / `round_holes`
 - `friend_summary()` RPC. The existing stats RPCs stay `auth.uid()`-only
 - Username onboarding, friend requests, friend profile, block and report
 - **Done when:** a friend sees your finished scorecard but no shot, a blocked user sees
   nothing, and pgTAP covers every branch of `can_view_round()`.
+- *As built* (`20261102000200_friends.sql`, `supabase/tests/database/social.test.sql`):
+  profiles are read only through SECURITY DEFINER RPCs that return username + name, so
+  `users` (which holds the email) gets no new policy. `are_friends()` /
+  `is_blocked_between()` are not client-callable, so the graph can't be probed pair by
+  pair. A block reads as "no golfer has that username". The golfer's default
+  visibility is applied by an insert trigger; changing it offers to re-label past rounds.
+  Friends live under Overview (a header icon beside Settings), not a sixth tab.
 
 ### Phase 16 — Group rounds (S2)
 - Migration: `round_groups`, `rounds.group_id`; `can_view_round()` gains group members

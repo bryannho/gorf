@@ -1,0 +1,439 @@
+-- gorf — who sees what (overview §30, gps-and-social-spec B1–B4, Phases 15–17).
+--
+-- Two promises are tested here, and the second matters more than the first:
+--
+--   1. can_view_round() answers correctly on every branch: owner, friend on a
+--      FRIENDS round, friend on a PRIVATE round, friend on an in-progress round,
+--      pending request, a block in each direction, a stranger, and a group member
+--      on an in-progress round.
+--   2. Shots are never visible to anyone but their owner. Not through the table,
+--      not through the views, not through a stats RPC — for every viewer above.
+--
+-- Run with: npx supabase test db
+
+begin;
+
+create extension if not exists pgtap with schema extensions;
+set local search_path to pg_temp, extensions, public;
+
+select * from no_plan();
+
+-- ============================================================================
+-- FIXTURE
+-- ============================================================================
+--
+--   O   the owner of every round under test
+--   F   O's accepted friend
+--   P   has a PENDING request from O, not yet answered
+--   S   a stranger
+--   B1  was O's friend; O blocked them   (friendship row left in place on purpose:
+--   B2  was O's friend; they blocked O    the block must win even over ACCEPTED)
+--
+-- O's rounds:
+--   RF  COMPLETED, FRIENDS — the one a friend may see
+--   RP  COMPLETED, PRIVATE
+--   RL  IN_PROGRESS, FRIENDS
+--
+-- RF, by hand (9 holes, front nine):
+--   H1 par 4  fairway → GIR approach → 2 putts            = 4   FIR yes, GIR yes
+--   H2 par 4  missed fairway → short-right → chip → 1 putt = 4   FIR no,  GIR no
+--   H3–H9 QUICK: pars 3 5 4 4 4 3 5, scores 4 5 5 4 4 3 6  = 31
+--   Total 39 over 9 holes → 78 per 18. FIR 1 of 2. GIR 1 of 2 tracked holes.
+
+insert into auth.users (id, instance_id, aud, role, email, encrypted_password, created_at, updated_at)
+select v.id::uuid, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', v.email, 'x', now(), now()
+from (values
+  ('50000000-0000-4000-8000-00000000000a', 'owner@gorf.test'),
+  ('50000000-0000-4000-8000-00000000000f', 'friend@gorf.test'),
+  ('50000000-0000-4000-8000-000000000001', 'pending@gorf.test'),
+  ('50000000-0000-4000-8000-000000000005', 'stranger@gorf.test'),
+  ('50000000-0000-4000-8000-0000000000b1', 'blocked@gorf.test'),
+  ('50000000-0000-4000-8000-0000000000b2', 'blocker@gorf.test')
+) v(id, email);
+
+update public.users u set username = v.username
+from (values
+  ('50000000-0000-4000-8000-00000000000a', 'Owner'),
+  ('50000000-0000-4000-8000-00000000000f', 'friend_f'),
+  ('50000000-0000-4000-8000-000000000001', 'pending_p'),
+  ('50000000-0000-4000-8000-000000000005', 'stranger_s'),
+  ('50000000-0000-4000-8000-0000000000b1', 'blocked_b1'),
+  ('50000000-0000-4000-8000-0000000000b2', 'blocker_b2')
+) v(id, username)
+where u.id = v.id::uuid;
+
+insert into public.friendships (requester_id, addressee_id, status, accepted_at) values
+  ('50000000-0000-4000-8000-00000000000a','50000000-0000-4000-8000-00000000000f','ACCEPTED', now()),
+  ('50000000-0000-4000-8000-00000000000a','50000000-0000-4000-8000-000000000001','PENDING',  null),
+  ('50000000-0000-4000-8000-0000000000b1','50000000-0000-4000-8000-00000000000a','ACCEPTED', now()),
+  ('50000000-0000-4000-8000-00000000000a','50000000-0000-4000-8000-0000000000b2','ACCEPTED', now());
+
+insert into public.blocks (blocker_id, blocked_id) values
+  ('50000000-0000-4000-8000-00000000000a','50000000-0000-4000-8000-0000000000b1'),
+  ('50000000-0000-4000-8000-0000000000b2','50000000-0000-4000-8000-00000000000a');
+
+insert into public.courses (id, name, source, external_id) values
+  ('5c000000-0000-4000-8000-000000000001','Social Links','MANUAL','social-1');
+insert into public.tee_sets (id, course_id, name, par, hole_count) values
+  ('57ee0000-0000-4000-8000-000000000001','5c000000-0000-4000-8000-000000000001','Blue', 72, 18);
+insert into public.tee_set_holes (tee_set_id, hole_number, par)
+select '57ee0000-0000-4000-8000-000000000001'::uuid, v.hole, v.par
+from (values (1,4),(2,4),(3,3),(4,5),(5,4),(6,4),(7,4),(8,3),(9,5),
+             (10,4),(11,4),(12,3),(13,5),(14,4),(15,4),(16,4),(17,3),(18,5)) v(hole, par);
+
+insert into public.rounds (id, user_id, course_id, tee_set_id, played_at, status,
+                           hole_count, starting_nine, course_name, tee_set_name) values
+  ('5d000000-0000-4000-8000-0000000000f0','50000000-0000-4000-8000-00000000000a',
+   '5c000000-0000-4000-8000-000000000001','57ee0000-0000-4000-8000-000000000001',
+   '2026-09-01T15:00:00Z','COMPLETED',9,'FRONT','Social Links','Blue'),
+  ('5d000000-0000-4000-8000-0000000000e0','50000000-0000-4000-8000-00000000000a',
+   '5c000000-0000-4000-8000-000000000001','57ee0000-0000-4000-8000-000000000001',
+   '2026-09-02T15:00:00Z','COMPLETED',9,'FRONT','Social Links','Blue'),
+  ('5d000000-0000-4000-8000-0000000000d0','50000000-0000-4000-8000-00000000000a',
+   '5c000000-0000-4000-8000-000000000001','57ee0000-0000-4000-8000-000000000001',
+   '2026-09-03T15:00:00Z','IN_PROGRESS',9,'FRONT','Social Links','Blue');
+
+-- The insert trigger applies the owner's default (FRIENDS); RP is then made private
+-- the way the app does it, per round.
+update public.rounds set visibility = 'PRIVATE' where id = '5d000000-0000-4000-8000-0000000000e0';
+
+-- Holes: H1–H2 FULL on every round, H3–H9 QUICK with the scores above.
+insert into public.round_holes (id, round_id, hole_number, par, tracking_mode, score, putts)
+select
+  ('5e' || right(r.rid::text, 2) || '0000-0000-4000-8000-' || lpad(v.hole::text, 12, '0'))::uuid,
+  r.rid, v.hole, v.par, v.mode::public.hole_tracking, v.score, v.putts
+from (values
+  (1,4,'FULL',null,null),(2,4,'FULL',null,null),
+  (3,3,'QUICK',4,2),(4,5,'QUICK',5,2),(5,4,'QUICK',5,2),(6,4,'QUICK',4,2),
+  (7,4,'QUICK',4,2),(8,3,'QUICK',3,2),(9,5,'QUICK',6,2)
+) v(hole, par, mode, score, putts)
+cross join (values ('5d000000-0000-4000-8000-0000000000f0'::uuid),
+                   ('5d000000-0000-4000-8000-0000000000e0'::uuid),
+                   ('5d000000-0000-4000-8000-0000000000d0'::uuid)) r(rid);
+
+-- The same two FULL holes of shots on all three rounds.
+insert into public.shots (id, round_hole_id, shot_number, purpose, club,
+                          drive_direction, drive_quality, fairway, playable,
+                          approach_result, short_game_type, putt_bucket, made)
+select gen_random_uuid(), h.id, s.n, s.purpose::public.shot_purpose, s.club::public.club,
+       s.dir::public.drive_direction, s.quality::public.drive_quality, s.fairway, s.playable,
+       s.result::public.approach_result, s.sg::public.short_game_type,
+       s.bucket::public.putt_bucket, s.made
+from public.round_holes h
+join (values
+  (1,1,'TEE','DRIVER','CENTER','GOOD',true,true,null,null,null,null),
+  (1,2,'ATTACK_GREEN','IRON_8',null,null,null,null,'GIR',null,null,null),
+  (1,3,'PUTT','PUTTER',null,null,null,null,null,null,'FT_11_20',false),
+  (1,4,'PUTT','PUTTER',null,null,null,null,null,null,'UNDER_3',true),
+  (2,1,'TEE','DRIVER','RIGHT','NEUTRAL',false,true,null,null,null,null),
+  (2,2,'ATTACK_GREEN','IRON_7',null,null,null,null,'SHORT_RIGHT',null,null,null),
+  (2,3,'SHORT_GAME','SW',null,null,null,null,null,'CHIP',null,null),
+  (2,4,'PUTT','PUTTER',null,null,null,null,null,null,'UNDER_3',true)
+) s(hole, n, purpose, club, dir, quality, fairway, playable, result, sg, bucket, made)
+  on s.hole = h.hole_number
+where h.round_id in ('5d000000-0000-4000-8000-0000000000f0',
+                     '5d000000-0000-4000-8000-0000000000e0',
+                     '5d000000-0000-4000-8000-0000000000d0');
+
+-- ============================================================================
+-- PROBES
+-- ============================================================================
+-- Each viewer runs the same probe under the `authenticated` role, so RLS is really
+-- in force. Results land in a real table (that role can't reach this session's temp
+-- schema); the whole file rolls back.
+
+create table public._social_results (key text primary key, j jsonb);
+grant insert, select on public._social_results to authenticated;
+
+create or replace function public._social_probe(p_key text)
+returns void
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_owner constant uuid := '50000000-0000-4000-8000-00000000000a';
+begin
+  insert into public._social_results values (p_key, jsonb_build_object(
+    'rf', public.can_view_round('5d000000-0000-4000-8000-0000000000f0'),
+    'rp', public.can_view_round('5d000000-0000-4000-8000-0000000000e0'),
+    'rl', public.can_view_round('5d000000-0000-4000-8000-0000000000d0'),
+    'rounds', (select count(*) from public.rounds where user_id = v_owner),
+    'holes',  (select count(*) from public.round_holes h
+               where h.round_id in (select id from public.rounds where user_id = v_owner)),
+    -- Shots, every way there is to ask.
+    'shots_by_hole', (select count(*) from public.shots s
+                      where s.round_hole_id in ('5ef00000-0000-4000-8000-000000000001',
+                                                '5ee00000-0000-4000-8000-000000000001',
+                                                '5ed00000-0000-4000-8000-000000000001')),
+    'shots_all',     (select count(*) from public.shots),
+    'shots_embedded', (select count(*) from public.round_holes h
+                       join public.shots s on s.round_hole_id = h.id
+                       where h.round_id = '5d000000-0000-4000-8000-0000000000f0'),
+    'enriched',      (select count(*) from public.v_shots_enriched where user_id = v_owner),
+    'outcome_shots', (select coalesce(sum(shot_count), 0) from public.v_hole_outcomes where user_id = v_owner),
+    'summary_tee',   (select coalesce(sum(tee_shots), 0) from public.v_round_summary where user_id = v_owner),
+    -- The owner's profile row carries their email; nobody else reads it.
+    'users_row',     (select count(*) from public.users where id = v_owner),
+    -- The caller's own stats must never absorb a round they can merely see.
+    'overview_rounds', (public.stats_overview() ->> 'rounds')::int,
+    'rstats_rf_approaches', public.round_stats('5d000000-0000-4000-8000-0000000000f0') #> '{approach,attempts}'
+  ));
+end;
+$$;
+grant execute on function public._social_probe(text) to authenticated;
+
+create or replace function pg_temp.probe_as(p_user uuid, p_key text)
+returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', p_user, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  perform public._social_probe(p_key);
+  reset role;
+end;
+$$;
+
+select pg_temp.probe_as('50000000-0000-4000-8000-00000000000a', 'owner');
+select pg_temp.probe_as('50000000-0000-4000-8000-00000000000f', 'friend');
+select pg_temp.probe_as('50000000-0000-4000-8000-000000000001', 'pending');
+select pg_temp.probe_as('50000000-0000-4000-8000-000000000005', 'stranger');
+select pg_temp.probe_as('50000000-0000-4000-8000-0000000000b1', 'blocked_by_owner');
+select pg_temp.probe_as('50000000-0000-4000-8000-0000000000b2', 'blocked_owner');
+
+create or replace function pg_temp.r(p_key text, p_field text)
+returns jsonb language sql as $$
+  select j -> p_field from public._social_results where key = p_key;
+$$;
+
+-- ============================================================================
+-- can_view_round(): every branch
+-- ============================================================================
+
+select is(pg_temp.r('owner', 'rf'), 'true',  'owner sees their FRIENDS round');
+select is(pg_temp.r('owner', 'rp'), 'true',  'owner sees their PRIVATE round');
+select is(pg_temp.r('owner', 'rl'), 'true',  'owner sees their in-progress round');
+
+select is(pg_temp.r('friend', 'rf'), 'true',  'friend + FRIENDS + finished: visible');
+select is(pg_temp.r('friend', 'rp'), 'false', 'friend + PRIVATE: hidden');
+select is(pg_temp.r('friend', 'rl'), 'false', 'friend + in progress (no group): hidden');
+
+select is(pg_temp.r('pending', 'rf'), 'false', 'pending request: hidden');
+select is(pg_temp.r('stranger', 'rf'), 'false', 'stranger: hidden');
+select is(pg_temp.r('blocked_by_owner', 'rf'), 'false',
+  'owner blocked them: hidden, even with an ACCEPTED friendship row');
+select is(pg_temp.r('blocked_owner', 'rf'), 'false',
+  'they blocked the owner: hidden too — a block cuts both ways');
+
+-- The policies agree with the helper, row for row.
+select is(pg_temp.r('owner',  'rounds'), '3', 'owner reads all three rounds');
+select is(pg_temp.r('friend', 'rounds'), '1', 'friend reads exactly the one finished FRIENDS round');
+select is(pg_temp.r('friend', 'holes'),  '9', '…and its nine holes');
+select is(pg_temp.r('owner',  'holes'), '27', 'owner reads every hole');
+select is(pg_temp.r('pending',  'rounds'), '0', 'pending request reads no round');
+select is(pg_temp.r('stranger', 'rounds'), '0', 'stranger reads no round');
+select is(pg_temp.r('stranger', 'holes'),  '0', 'stranger reads no hole');
+select is(pg_temp.r('blocked_by_owner', 'rounds'), '0', 'blocked (by owner) reads no round');
+select is(pg_temp.r('blocked_owner', 'rounds'),    '0', 'blocked (owner) reads no round');
+
+-- ============================================================================
+-- Shots: owner only, every viewer, every route
+-- ============================================================================
+
+select is(pg_temp.r('owner', 'shots_by_hole'), '12', 'owner reads their own shots: hole 1 of each round, four apiece');
+select is(pg_temp.r('owner', 'shots_all'),    '24', 'owner reads all 24 of their shots');
+
+select is(pg_temp.r('friend', 'shots_by_hole'),  '0', 'a friend reads no shot by hole id');
+select is(pg_temp.r('friend', 'shots_all'),      '0', 'a friend reads no shot at all');
+select is(pg_temp.r('friend', 'shots_embedded'), '0',
+  'a friend who can read the hole still gets no shots joined to it');
+select is(pg_temp.r('friend', 'enriched'),       '0', 'no shot reaches a friend through v_shots_enriched');
+select is(pg_temp.r('friend', 'outcome_shots'),  '0', '…nor through v_hole_outcomes');
+select is(pg_temp.r('friend', 'summary_tee'),    '0', '…nor through v_round_summary');
+select is(pg_temp.r('friend', 'rstats_rf_approaches'), '0',
+  'round_stats() on a round the friend can see still answers from no shots');
+
+select ok((select bool_and(j -> 'shots_all' = '0' and j -> 'enriched' = '0')
+           from public._social_results where key <> 'owner'),
+  'no viewer other than the owner reads a single shot');
+
+select is((select count(*)::int from pg_policies
+           where schemaname = 'public' and tablename = 'shots'
+             and qual not like '%owns_round_hole%'), 0,
+  'every policy on shots is still owns_round_hole() — none was added for anyone else');
+
+-- ============================================================================
+-- The stats RPCs stay auth.uid()-only
+-- ============================================================================
+
+select is(pg_temp.r('owner',  'overview_rounds'), '2', 'owner''s overview counts their two finished rounds');
+select is(pg_temp.r('friend', 'overview_rounds'), '0',
+  'a friend''s own overview does not absorb a round they can merely see');
+select is(pg_temp.r('friend', 'users_row'), '0', 'a friend cannot read the owner''s users row (email)');
+
+-- ============================================================================
+-- friend_summary(): the headline line, by hand
+-- ============================================================================
+
+select set_config('request.jwt.claims', '{"sub":"50000000-0000-4000-8000-00000000000f","role":"authenticated"}', true);
+set local role authenticated;
+insert into public._social_results values
+  ('summary_by_friend', public.friend_summary('50000000-0000-4000-8000-00000000000a'));
+reset role;
+
+select is(pg_temp.r('summary_by_friend', 'username'), '"Owner"', 'the summary names the friend');
+select is(pg_temp.r('summary_by_friend', 'rounds'), '1',
+  'only the finished FRIENDS round counts — not the private one, not the one in progress');
+select is(pg_temp.r('summary_by_friend', 'avg_score_per_18') -> 'value', '78.000000',
+  'scoring average: 39 over 9 holes is 78 per 18');
+select is(pg_temp.r('summary_by_friend', 'fairway_pct'),
+  public.stat_metric(1, 2), 'FIR: 1 of 2 par-4 tee shots');
+select is(pg_temp.r('summary_by_friend', 'gir_pct'),
+  public.stat_metric(1, 2), 'GIR: 1 of 2 tracked holes');
+select is((select array_agg(k order by k) from jsonb_object_keys(
+            (select j from public._social_results where key = 'summary_by_friend')) k),
+  array['avg_score_per_18','fairway_pct','gir_pct','name','rounds','user_id','username'],
+  'the summary is a fixed handful of fields and nothing else');
+
+create or replace function pg_temp.throws_as(p_user uuid, p_sql text)
+returns text language plpgsql as $$
+declare v_msg text;
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', p_user, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  begin
+    execute p_sql;
+    v_msg := null;
+  exception when others then
+    v_msg := sqlerrm;
+  end;
+  reset role;
+  return v_msg;
+end;
+$$;
+
+select is(pg_temp.throws_as('50000000-0000-4000-8000-000000000005',
+  $$ select public.friend_summary('50000000-0000-4000-8000-00000000000a') $$),
+  'Not a friend.', 'a stranger gets no summary');
+select is(pg_temp.throws_as('50000000-0000-4000-8000-0000000000b1',
+  $$ select public.friend_summary('50000000-0000-4000-8000-00000000000a') $$),
+  'Not a friend.', 'a blocked friend gets no summary');
+select is(pg_temp.throws_as('50000000-0000-4000-8000-000000000001',
+  $$ select public.friend_summary('50000000-0000-4000-8000-00000000000a') $$),
+  'Not a friend.', 'a pending request gets no summary');
+
+-- ============================================================================
+-- Usernames
+-- ============================================================================
+
+select ok(public.is_username_allowed('grapefan'),  'a word containing a short bad word is fine: grapefan');
+select ok(public.is_username_allowed('dickens_fan'), '…and dickens_fan');
+select ok(public.is_username_allowed('Scunthorpe_Golf') is not null, 'the filter answers for any input');
+select ok(not public.is_username_allowed('sh1t_golfer'), 'digits for letters are caught: sh1t_golfer');
+select ok(not public.is_username_allowed('f_u_c_k'),    'underscores between letters are caught');
+select ok(not public.is_username_allowed('big_dick'),   'a standalone word is caught: big_dick');
+select ok(not public.is_username_allowed('Admin'),      'impersonating the app is refused: Admin');
+
+select is(pg_temp.throws_as('50000000-0000-4000-8000-000000000005',
+  $$ select public.set_username('OWNER') $$),
+  'That username is taken.', 'usernames are unique case-insensitively');
+select is(pg_temp.throws_as('50000000-0000-4000-8000-000000000005',
+  $$ select public.set_username('no spaces') $$),
+  'Usernames are 3 to 20 letters, numbers or underscores.', 'the format is enforced with a sentence');
+select is(pg_temp.throws_as('50000000-0000-4000-8000-000000000005',
+  $$ select public.set_username('5h1tshow') $$),
+  'That username isn''t allowed. Try another.', 'the filter is enforced with a sentence');
+select is(pg_temp.throws_as('50000000-0000-4000-8000-000000000005',
+  $$ update public.users set username = 'fuckface' where id = auth.uid() $$),
+  'new row for relation "users" violates check constraint "users_username_allowed"',
+  'a direct write cannot get past the filter either');
+
+-- ============================================================================
+-- Friendship writes go through the RPCs
+-- ============================================================================
+
+select is(pg_temp.throws_as('50000000-0000-4000-8000-000000000005',
+  $$ insert into public.friendships (requester_id, addressee_id, status)
+     values ('50000000-0000-4000-8000-000000000005', '50000000-0000-4000-8000-00000000000a', 'ACCEPTED') $$),
+  'permission denied for table friendships', 'nobody can forge an ACCEPTED friendship');
+select is(pg_temp.throws_as('50000000-0000-4000-8000-000000000005',
+  $$ select count(*) from public.reports $$),
+  'permission denied for table reports', 'no client reads reports');
+
+select is(pg_temp.throws_as('50000000-0000-4000-8000-0000000000b2',
+  $$ select public.send_friend_request('owner') $$),
+  'No golfer has that username.', 'a block reads as "not found", so it can''t be probed for');
+select is(pg_temp.throws_as('50000000-0000-4000-8000-000000000005',
+  $$ select public.send_friend_request('nobody_here') $$),
+  'No golfer has that username.', 'an unknown username is not found');
+select is(pg_temp.throws_as('50000000-0000-4000-8000-000000000005',
+  $$ select public.are_friends('50000000-0000-4000-8000-00000000000a', '50000000-0000-4000-8000-00000000000f') $$),
+  'permission denied for function are_friends', 'the social graph cannot be probed pair by pair');
+
+-- P answers O's request by asking back: that is an accept.
+select is(pg_temp.throws_as('50000000-0000-4000-8000-000000000001',
+  $$ select public.send_friend_request('OWNER') $$), null, 'P asks O back…');
+select is((select status::text from public.friendships
+           where requester_id = '50000000-0000-4000-8000-00000000000a'
+             and addressee_id = '50000000-0000-4000-8000-000000000001'),
+  'ACCEPTED', '…which accepts the pending request rather than opening a second one');
+select is((select count(*)::int from public.friendships
+           where '50000000-0000-4000-8000-000000000001' in (requester_id, addressee_id)), 1,
+  'still exactly one row for the pair');
+
+-- A stranger asks; the owner sees it as incoming and declines.
+select is(pg_temp.throws_as('50000000-0000-4000-8000-000000000005',
+  $$ select public.send_friend_request('owner') $$), null, 'S sends O a request');
+select pg_temp.probe_as('50000000-0000-4000-8000-000000000005', 'stranger_after_request');
+select is(pg_temp.r('stranger_after_request', 'rf'), 'false', 'an unanswered request shows nothing');
+
+select set_config('request.jwt.claims', '{"sub":"50000000-0000-4000-8000-00000000000a","role":"authenticated"}', true);
+set local role authenticated;
+insert into public._social_results
+select 'owner_list', jsonb_agg(jsonb_build_object('u', username, 's', state) order by username)
+from public.list_friends();
+reset role;
+select is((select j from public._social_results where key = 'owner_list'),
+  '[{"s": "FRIEND", "u": "friend_f"}, {"s": "FRIEND", "u": "pending_p"}, {"s": "INCOMING", "u": "stranger_s"}]'::jsonb,
+  'O''s list: two friends and one incoming — blocked pairs are left out');
+
+select is(pg_temp.throws_as('50000000-0000-4000-8000-00000000000a',
+  $$ select public.respond_friend_request('50000000-0000-4000-8000-000000000005', false) $$), null,
+  'O declines S');
+select is((select count(*)::int from public.friendships
+           where '50000000-0000-4000-8000-000000000005' in (requester_id, addressee_id)), 0,
+  'a declined request is gone, not left hanging');
+
+-- Blocking ends the friendship.
+select is(pg_temp.throws_as('50000000-0000-4000-8000-00000000000f',
+  $$ select public.block_user('50000000-0000-4000-8000-00000000000a') $$), null, 'F blocks O');
+select is((select count(*)::int from public.friendships
+           where '50000000-0000-4000-8000-00000000000f' in (requester_id, addressee_id)), 0,
+  'the block removed the friendship');
+select pg_temp.probe_as('50000000-0000-4000-8000-00000000000f', 'friend_after_block');
+select is(pg_temp.r('friend_after_block', 'rounds'), '0', 'and with it every round');
+
+select is(pg_temp.throws_as('50000000-0000-4000-8000-000000000005',
+  $$ select public.report_user('50000000-0000-4000-8000-00000000000a', 'OFFENSIVE_USERNAME', ' rude ') $$), null,
+  'S reports O');
+select is((select reported_username || '/' || details from public.reports
+           where reporter_id = '50000000-0000-4000-8000-000000000005'),
+  'Owner/rude', 'the report keeps the username as it was seen');
+
+-- ============================================================================
+-- Visibility defaults
+-- ============================================================================
+
+select is((select visibility::text from public.rounds where id = '5d000000-0000-4000-8000-0000000000f0'),
+  'FRIENDS', 'a new round is FRIENDS by default');
+update public.users set default_round_visibility = 'PRIVATE'
+where id = '50000000-0000-4000-8000-00000000000a';
+insert into public.rounds (id, user_id, status, hole_count, course_name, tee_set_name, visibility)
+values ('5d000000-0000-4000-8000-0000000000c0', '50000000-0000-4000-8000-00000000000a',
+        'COMPLETED', 18, 'Social Links', 'Blue', 'FRIENDS');
+select is((select visibility::text from public.rounds where id = '5d000000-0000-4000-8000-0000000000c0'),
+  'PRIVATE', 'a golfer who has gone private stays private on the next round');
+
+select * from finish();
+rollback;

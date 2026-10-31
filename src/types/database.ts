@@ -34,6 +34,40 @@ export type Database = {
   }
   public: {
     Tables: {
+      blocks: {
+        Row: {
+          blocked_id: string
+          blocker_id: string
+          created_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          blocked_id: string
+          blocker_id: string
+          created_at?: string
+        }
+        Update: {
+          blocked_id?: string
+          blocker_id?: string
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "blocks_blocked_id_fkey"
+            columns: ["blocked_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "blocks_blocker_id_fkey"
+            columns: ["blocker_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       course_search_cache: {
         Row: {
           fetched_at: string
@@ -101,6 +135,92 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      friendships: {
+        Row: {
+          accepted_at: string | null
+          addressee_id: string
+          created_at: string
+          requester_id: string
+          status: Database["public"]["Enums"]["friendship_status"]
+        }
+        ComputedFields: never
+        Insert: {
+          accepted_at?: string | null
+          addressee_id: string
+          created_at?: string
+          requester_id: string
+          status?: Database["public"]["Enums"]["friendship_status"]
+        }
+        Update: {
+          accepted_at?: string | null
+          addressee_id?: string
+          created_at?: string
+          requester_id?: string
+          status?: Database["public"]["Enums"]["friendship_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "friendships_addressee_id_fkey"
+            columns: ["addressee_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "friendships_requester_id_fkey"
+            columns: ["requester_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      reports: {
+        Row: {
+          created_at: string
+          details: string | null
+          id: string
+          reason: Database["public"]["Enums"]["report_reason"]
+          reported_id: string
+          reported_username: string | null
+          reporter_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          details?: string | null
+          id?: string
+          reason: Database["public"]["Enums"]["report_reason"]
+          reported_id: string
+          reported_username?: string | null
+          reporter_id: string
+        }
+        Update: {
+          created_at?: string
+          details?: string | null
+          id?: string
+          reason?: Database["public"]["Enums"]["report_reason"]
+          reported_id?: string
+          reported_username?: string | null
+          reporter_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reports_reported_id_fkey"
+            columns: ["reported_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reports_reporter_id_fkey"
+            columns: ["reporter_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       round_holes: {
         Row: {
@@ -185,6 +305,7 @@ export type Database = {
           tee_set_name: string
           updated_at: string
           user_id: string
+          visibility: Database["public"]["Enums"]["round_visibility"]
         }
         ComputedFields: never
         Insert: {
@@ -201,6 +322,7 @@ export type Database = {
           tee_set_name: string
           updated_at?: string
           user_id: string
+          visibility?: Database["public"]["Enums"]["round_visibility"]
         }
         Update: {
           course_id?: string | null
@@ -216,6 +338,7 @@ export type Database = {
           tee_set_name?: string
           updated_at?: string
           user_id?: string
+          visibility?: Database["public"]["Enums"]["round_visibility"]
         }
         Relationships: [
           {
@@ -470,25 +593,31 @@ export type Database = {
       users: {
         Row: {
           created_at: string
+          default_round_visibility: Database["public"]["Enums"]["round_visibility"]
           email: string
           id: string
           name: string | null
           updated_at: string
+          username: string | null
         }
         ComputedFields: never
         Insert: {
           created_at?: string
+          default_round_visibility?: Database["public"]["Enums"]["round_visibility"]
           email: string
           id: string
           name?: string | null
           updated_at?: string
+          username?: string | null
         }
         Update: {
           created_at?: string
+          default_round_visibility?: Database["public"]["Enums"]["round_visibility"]
           email?: string
           id?: string
           name?: string | null
           updated_at?: string
+          username?: string | null
         }
         Relationships: []
       }
@@ -740,6 +869,9 @@ export type Database = {
         }
         Returns: Json
       }
+      are_friends: { Args: { p_a: string; p_b: string }; Returns: boolean }
+      block_user: { Args: { p_user_id: string }; Returns: undefined }
+      can_view_round: { Args: { p_round_id: string }; Returns: boolean }
       complete_round: { Args: { p_round_id: string }; Returns: undefined }
       create_manual_course: {
         Args: {
@@ -759,6 +891,31 @@ export type Database = {
         }[]
       }
       delete_account: { Args: Record<PropertyKey, never>; Returns: undefined }
+      friend_summary: { Args: { p_user_id: string }; Returns: Json }
+      is_blocked_between: {
+        Args: { p_a: string; p_b: string }
+        Returns: boolean
+      }
+      is_username_allowed: { Args: { p_username: string }; Returns: boolean }
+      list_blocked: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          blocked_at: string
+          name: string
+          user_id: string
+          username: string
+        }[]
+      }
+      list_friends: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          name: string
+          since: string
+          state: string
+          user_id: string
+          username: string
+        }[]
+      }
       matrix_cell_shots: {
         Args: {
           p_cell: Database["public"]["Enums"]["approach_result"]
@@ -773,6 +930,15 @@ export type Database = {
       }
       owns_round: { Args: { p_round_id: string }; Returns: boolean }
       owns_round_hole: { Args: { p_round_hole_id: string }; Returns: boolean }
+      remove_friend: { Args: { p_user_id: string }; Returns: undefined }
+      report_user: {
+        Args: {
+          p_details?: string
+          p_reason: Database["public"]["Enums"]["report_reason"]
+          p_user_id: string
+        }
+        Returns: undefined
+      }
       reset_club_bag: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -789,6 +955,10 @@ export type Database = {
           isOneToOne: false
           isSetofReturn: true
         }
+      }
+      respond_friend_request: {
+        Args: { p_accept: boolean; p_requester_id: string }
+        Returns: undefined
       }
       round_stats: { Args: { p_round_id: string }; Returns: Json }
       score_trend: {
@@ -811,6 +981,10 @@ export type Database = {
         }
         Returns: string[]
       }
+      send_friend_request: {
+        Args: { p_username: string }
+        Returns: Database["public"]["Enums"]["friendship_status"]
+      }
       set_round_hole_count: {
         Args: {
           p_hole_count: number
@@ -819,6 +993,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      set_username: { Args: { p_username: string }; Returns: string }
       skip_unplayed_holes: { Args: { p_round_id: string }; Returns: number }
       start_round: {
         Args: {
@@ -884,6 +1059,7 @@ export type Database = {
         Args: { p_hole: Json; p_round_id: string }
         Returns: Json
       }
+      unblock_user: { Args: { p_user_id: string }; Returns: undefined }
     }
     Enums: {
       approach_result:
@@ -932,6 +1108,7 @@ export type Database = {
         | "PUTTER"
       drive_direction: "LEFT" | "CENTER" | "RIGHT"
       drive_quality: "GOOD" | "NEUTRAL" | "BAD" | "DISASTER"
+      friendship_status: "PENDING" | "ACCEPTED"
       hole_tracking: "FULL" | "QUICK" | "SKIPPED"
       nine: "FRONT" | "BACK"
       putt_bucket:
@@ -941,7 +1118,9 @@ export type Database = {
         | "FT_11_20"
         | "FT_21_30"
         | "OVER_30"
+      report_reason: "OFFENSIVE_USERNAME" | "HARASSMENT" | "SPAM" | "OTHER"
       round_status: "IN_PROGRESS" | "COMPLETED"
+      round_visibility: "PRIVATE" | "FRIENDS"
       short_game_type: "CHIP" | "PITCH" | "BUNKER" | "FLOP" | "OTHER"
       shot_purpose: "TEE" | "ATTACK_GREEN" | "RECOVERY" | "SHORT_GAME" | "PUTT"
     }
@@ -1122,6 +1301,7 @@ export const Constants = {
       ],
       drive_direction: ["LEFT", "CENTER", "RIGHT"],
       drive_quality: ["GOOD", "NEUTRAL", "BAD", "DISASTER"],
+      friendship_status: ["PENDING", "ACCEPTED"],
       hole_tracking: ["FULL", "QUICK", "SKIPPED"],
       nine: ["FRONT", "BACK"],
       putt_bucket: [
@@ -1132,7 +1312,9 @@ export const Constants = {
         "FT_21_30",
         "OVER_30",
       ],
+      report_reason: ["OFFENSIVE_USERNAME", "HARASSMENT", "SPAM", "OTHER"],
       round_status: ["IN_PROGRESS", "COMPLETED"],
+      round_visibility: ["PRIVATE", "FRIENDS"],
       short_game_type: ["CHIP", "PITCH", "BUNKER", "FLOP", "OTHER"],
       shot_purpose: ["TEE", "ATTACK_GREEN", "RECOVERY", "SHORT_GAME", "PUTT"],
     },

@@ -46,7 +46,7 @@ import type {
 // --- wire shapes -------------------------------------------------------------
 // snake_case, exactly as the RPCs build them. Nothing outside this file sees these.
 
-type MetricRow = {
+export type MetricRow = {
   value: number | null;
   numerator: number;
   denominator: number;
@@ -368,7 +368,7 @@ const NO_METRIC: Metric = {
  * costs the golfer one figure instead of the screen, and it is the same reading
  * §7.3 already gives anything with no observations behind it.
  */
-function toMetric(row: MetricRow | null | undefined): Metric {
+export function toMetric(row: MetricRow | null | undefined): Metric {
   if (!row) return NO_METRIC;
   return {
     // Never coerce a null value to 0 — that is the whole point of §7.3.

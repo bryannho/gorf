@@ -50,6 +50,18 @@ insert into public.shots (id, round_hole_id, shot_number, purpose, club, putt_bu
   (gen_random_uuid(),'dd100000-0000-4000-8000-000000000001',1,'PUTT','PUTTER','UNDER_3',true),
   (gen_random_uuid(),'dd100000-0000-4000-8000-000000000002',1,'PUTT','PUTTER','UNDER_3',true);
 
+-- The social layer (Phase 15): D is K's friend, K has blocked and reported D, and D
+-- reported K — rows on both sides of every relationship.
+update public.users set username = 'doomed_d' where id = 'd0000000-0000-4000-8000-00000000000d';
+update public.users set username = 'keeper_k' where id = 'd0000000-0000-4000-8000-00000000000e';
+insert into public.friendships (requester_id, addressee_id, status) values
+  ('d0000000-0000-4000-8000-00000000000d','d0000000-0000-4000-8000-00000000000e','ACCEPTED');
+insert into public.blocks (blocker_id, blocked_id) values
+  ('d0000000-0000-4000-8000-00000000000e','d0000000-0000-4000-8000-00000000000d');
+insert into public.reports (reporter_id, reported_id, reason) values
+  ('d0000000-0000-4000-8000-00000000000e','d0000000-0000-4000-8000-00000000000d','SPAM'),
+  ('d0000000-0000-4000-8000-00000000000d','d0000000-0000-4000-8000-00000000000e','OTHER');
+
 -- Every (table, column) in the database that references a user id.
 create or replace function pg_temp.user_fk_columns()
 returns table (tbl text, col text)
@@ -86,7 +98,7 @@ $$;
 -- Sanity: the walker sees the tables it should, and D really is everywhere first.
 select ok((select count(*) from pg_temp.user_fk_columns()) >= 4,
   'the foreign-key walker finds the user-keyed columns');
-select ok(cardinality(pg_temp.rows_keyed_to('d0000000-0000-4000-8000-00000000000d')) >= 4,
+select ok(cardinality(pg_temp.rows_keyed_to('d0000000-0000-4000-8000-00000000000d')) >= 8,
   'before deletion, D owns rows in several tables');
 
 -- ACT -------------------------------------------------------------------------
@@ -121,6 +133,12 @@ select is((select count(*)::int from public.courses where id = 'dc000000-0000-40
 -- The bystander.
 select is((select count(*)::int from public.users where id = 'd0000000-0000-4000-8000-00000000000e'), 1,
   'K keeps their profile');
+select is((select count(*)::int from public.friendships
+           where 'd0000000-0000-4000-8000-00000000000e' in (requester_id, addressee_id)), 0,
+  'the friendship went with D');
+select is((select count(*)::int from public.blocks), 0, 'so did the block on D');
+select is((select count(*)::int from public.reports), 0,
+  'and the reports on both sides: no row is left naming D');
 select is((select count(*)::int from public.user_clubs where user_id = 'd0000000-0000-4000-8000-00000000000e'), 13,
   'K keeps their bag');
 select is((select count(*)::int from public.shots where round_hole_id = 'dd100000-0000-4000-8000-000000000002'), 1,

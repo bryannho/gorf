@@ -1,6 +1,6 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
@@ -8,11 +8,15 @@ import { ErrorText } from '../../components/ErrorText';
 import { Screen } from '../../components/Screen';
 import { SectionHeader } from '../../components/SectionHeader';
 import { TextField } from '../../components/TextField';
-import { updateProfileName } from '../../api/profile';
+import { VISIBILITY_LABELS } from '../../api/friends';
+import { setDefaultRoundVisibility, updateProfileName } from '../../api/profile';
 import { useAuth } from '../../hooks/useAuth';
 import { describeError } from '../../lib/errors';
 import type { OverviewStackParamList } from '../../navigation/types';
-import { colors, sizes, spacing, typography } from '../../theme';
+import { colors, hitSize, radii, sizes, spacing, typography } from '../../theme';
+import type { RoundVisibility } from '../../types/domain';
+
+const VISIBILITIES: RoundVisibility[] = ['FRIENDS', 'PRIVATE'];
 
 type Props = NativeStackScreenProps<OverviewStackParamList, 'Settings'>;
 
@@ -24,6 +28,40 @@ export function SettingsScreen({ navigation }: Props) {
   const [saved, setSaved] = useState(false);
 
   const dirty = (profile?.name ?? '') !== name.trim();
+  const [visibilityError, setVisibilityError] = useState<string | null>(null);
+  const defaultVisibility = profile?.defaultRoundVisibility ?? 'FRIENDS';
+
+  function applyVisibility(next: RoundVisibility, applyToPast: boolean) {
+    if (!user) return;
+    setVisibilityError(null);
+    setDefaultRoundVisibility(user.id, next, applyToPast)
+      .then(refreshProfile)
+      .catch((e: unknown) => setVisibilityError(describeError(e)));
+  }
+
+  /**
+   * Changing the default asks about the rounds already played. Going private usually
+   * means "all of it"; going back to friends usually means "from now on" — so each
+   * direction leads with the answer it most likely wants.
+   */
+  function onChooseVisibility(next: RoundVisibility) {
+    if (next === defaultVisibility) return;
+    Alert.alert(
+      next === 'PRIVATE' ? 'Keep new rounds to yourself?' : 'Share new rounds with friends?',
+      'Should rounds you have already played change too?',
+      next === 'PRIVATE'
+        ? [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Only new rounds', onPress: () => applyVisibility(next, false) },
+            { text: 'Hide every round', style: 'destructive', onPress: () => applyVisibility(next, true) },
+          ]
+        : [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Share every round', onPress: () => applyVisibility(next, true) },
+            { text: 'Only new rounds', onPress: () => applyVisibility(next, false) },
+          ],
+    );
+  }
 
   async function onSaveName() {
     if (!user || !dirty) return;
@@ -76,6 +114,58 @@ export function SettingsScreen({ navigation }: Props) {
       </Card>
 
       <View style={styles.spacer} />
+      <SectionHeader title="Friends" />
+      <Card onPress={() => navigation.navigate('Username')} style={styles.linkCard}>
+        <View style={styles.linkRow}>
+          <View style={styles.linkText}>
+            <Text style={styles.linkTitle}>
+              {profile?.username ? `@${profile.username}` : 'Choose a username'}
+            </Text>
+            <Text style={styles.linkSubtitle}>How friends find you</Text>
+          </View>
+          <Text style={styles.chevron}>›</Text>
+        </View>
+      </Card>
+      <View style={styles.cardGap} />
+      <Card style={styles.card}>
+        <View style={styles.readonly}>
+          <Text style={styles.label}>Who sees new rounds</Text>
+          <Text style={styles.linkSubtitle}>
+            Friends see finished rounds — course, date and scorecard. Never your shots.
+          </Text>
+        </View>
+        <View style={styles.segment}>
+          {VISIBILITIES.map((option) => {
+            const selected = option === defaultVisibility;
+            return (
+              <Pressable
+                key={option}
+                onPress={() => onChooseVisibility(option)}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                style={[styles.segmentButton, selected && styles.segmentActive]}
+              >
+                <Text style={[styles.segmentText, selected && styles.segmentTextActive]}>
+                  {VISIBILITY_LABELS[option]}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <ErrorText message={visibilityError} />
+      </Card>
+      <View style={styles.cardGap} />
+      <Card onPress={() => navigation.navigate('Friends')} style={styles.linkCard}>
+        <View style={styles.linkRow}>
+          <View style={styles.linkText}>
+            <Text style={styles.linkTitle}>Friends and requests</Text>
+            <Text style={styles.linkSubtitle}>Add by username, block or report</Text>
+          </View>
+          <Text style={styles.chevron}>›</Text>
+        </View>
+      </Card>
+
+      <View style={styles.spacer} />
       <SectionHeader title="Equipment" />
       <Card onPress={() => navigation.navigate('ClubBag')} style={styles.linkCard}>
         <View style={styles.linkRow}>
@@ -111,6 +201,21 @@ const styles = StyleSheet.create({
   label: { ...typography.label, color: colors.textSecondary, textTransform: 'uppercase' },
   value: { ...typography.body, color: colors.text },
   spacer: { height: spacing.xl },
+  cardGap: { height: spacing.sm },
+  segment: { flexDirection: 'row', gap: spacing.sm },
+  segmentButton: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: hitSize.min,
+    borderRadius: radii.md,
+    borderWidth: sizes.ruleWidth,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.surface,
+  },
+  segmentActive: { backgroundColor: colors.text, borderColor: colors.text },
+  segmentText: { ...typography.bodyStrong, color: colors.textSecondary },
+  segmentTextActive: { color: colors.textInverse },
   linkRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   linkText: { flex: 1, gap: spacing.xxs },
   linkTitle: { ...typography.bodyStrong, color: colors.text },

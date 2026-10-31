@@ -16,6 +16,11 @@ import { RoundsListScreen } from '../screens/rounds/RoundsListScreen';
 import { ShotEditScreen } from '../screens/rounds/ShotEditScreen';
 import { ClubBagScreen } from '../screens/settings/ClubBagScreen';
 import { DeleteAccountScreen } from '../screens/settings/DeleteAccountScreen';
+import { BlockedUsersScreen } from '../screens/friends/BlockedUsersScreen';
+import { FriendProfileScreen } from '../screens/friends/FriendProfileScreen';
+import { FriendRoundScreen } from '../screens/friends/FriendRoundScreen';
+import { FriendsScreen } from '../screens/friends/FriendsScreen';
+import { UsernameScreen } from '../screens/friends/UsernameScreen';
 import { SettingsScreen } from '../screens/settings/SettingsScreen';
 import { colors, sizes, spacing, typography } from '../theme';
 import { stackScreenOptions } from './screenOptions';
@@ -45,6 +50,17 @@ function OverviewStack() {
         name="DeleteAccount"
         component={DeleteAccountScreen}
         options={{ title: 'Delete account' }}
+      />
+      {/* Friends live under Overview, beside Settings: five tabs is the spec's
+          shape (§8), and friends are something you visit, not a view of your game. */}
+      <OverviewNav.Screen name="Friends" component={FriendsScreen} options={{ title: 'Friends' }} />
+      <OverviewNav.Screen name="Username" component={UsernameScreen} options={{ title: 'Username' }} />
+      <OverviewNav.Screen name="FriendProfile" component={FriendProfileScreen} options={{ title: 'Friend' }} />
+      <OverviewNav.Screen name="FriendRound" component={FriendRoundScreen} options={{ title: 'Round' }} />
+      <OverviewNav.Screen
+        name="BlockedUsers"
+        component={BlockedUsersScreen}
+        options={{ title: 'Blocked golfers' }}
       />
     </OverviewNav.Navigator>
   );

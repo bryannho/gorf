@@ -3,10 +3,12 @@ import type { NativeStackNavigationProp, NativeStackScreenProps } from '@react-n
 import { useCallback, useLayoutEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { VISIBILITY_LABELS } from '../../api/friends';
 import {
   deleteRound,
   fetchRoundDetail,
   setRoundHoleCount,
+  setRoundVisibility,
   type RoundDetail,
 } from '../../api/rounds';
 import { Board, BoardCaption } from '../../components/Board';
@@ -122,6 +124,15 @@ export function RoundDetailScreen({ navigation, route }: Props) {
         },
       ],
     );
+  }
+
+  /** Per-round override of the default (§30). One tap, no confirmation: it is reversible and says what it does. */
+  function toggleVisibility() {
+    if (!detail) return;
+    const next = detail.round.visibility === 'FRIENDS' ? 'PRIVATE' : 'FRIENDS';
+    setRoundVisibility(roundId, next)
+      .then(load)
+      .catch((e: unknown) => setError(describeError(e)));
   }
 
   function confirmDelete() {
@@ -322,6 +333,23 @@ export function RoundDetailScreen({ navigation, route }: Props) {
         ))}
 
         <EyebrowRule title="Manage" />
+        <Pressable
+          onPress={toggleVisibility}
+          accessibilityRole="switch"
+          accessibilityState={{ checked: round.visibility === 'FRIENDS' }}
+          accessibilityLabel={`Visible to ${VISIBILITY_LABELS[round.visibility].toLowerCase()}. Tap to change.`}
+          style={({ pressed }) => [styles.visibilityRow, pressed && styles.pressed]}
+        >
+          <View style={styles.visibilityText}>
+            <Text style={styles.visibilityLabel}>WHO SEES THIS ROUND</Text>
+            <Text style={styles.visibilityNote}>
+              {round.visibility === 'FRIENDS'
+                ? 'Friends see the scorecard once it is finished. Never the shots.'
+                : 'Only you.'}
+            </Text>
+          </View>
+          <Text style={styles.visibilityValue}>{VISIBILITY_LABELS[round.visibility].toUpperCase()}</Text>
+        </Pressable>
         {editable ? null : (
           <Text style={styles.modeNote}>
             This round is still in progress. Finish it and its shots become editable here.
@@ -437,4 +465,18 @@ const styles = StyleSheet.create({
   },
   addShotText: { ...typography.label, color: colors.textSecondary, textTransform: 'uppercase' },
   manageGap: { height: spacing.sm },
+  visibilityRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    minHeight: hitSize.min,
+    paddingVertical: spacing.sm,
+    borderBottomWidth: sizes.ruleWidth,
+    borderBottomColor: colors.border,
+    marginBottom: spacing.sm,
+  },
+  visibilityText: { flex: 1, gap: spacing.xxs },
+  visibilityLabel: { ...typography.label, color: colors.textMuted },
+  visibilityNote: { ...typography.caption, color: colors.textSecondary },
+  visibilityValue: { ...typography.label, color: colors.text },
 });

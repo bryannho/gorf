@@ -14,6 +14,16 @@ export type OverviewStackParamList = {
   Settings: undefined;
   ClubBag: undefined;
   DeleteAccount: undefined;
+  /**
+   * Friends home. `add` pre-fills the username field — it is what a share link
+   * (`gorf://friend/<username>`) opens with. Nothing is sent until the golfer taps.
+   */
+  Friends: { add?: string } | undefined;
+  /** Choose or change a username. `then: 'Friends'` continues into Friends after saving. */
+  Username: { then?: 'Friends'; add?: string } | undefined;
+  FriendProfile: { userId: string; username: string | null };
+  FriendRound: { roundId: string; username: string | null };
+  BlockedUsers: undefined;
 };
 
 export type DrivingStackParamList = {

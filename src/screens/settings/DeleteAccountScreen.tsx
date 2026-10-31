@@ -28,6 +28,7 @@ const CONFIRM_WORD = 'DELETE';
 const WHAT_GOES = [
   'Every round, hole and shot you have logged',
   'Your club bag and any courses you entered by hand',
+  'Your username, your friends, requests, blocks and reports',
   'Your sign-in, on every device',
 ];
 
