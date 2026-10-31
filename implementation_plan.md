@@ -542,10 +542,14 @@ Spec: overview.md §29–§30. Design detail: [gps-and-social-spec.md](gps-and-s
 There are two independent chains, which can be built in parallel:
 **11 → 15 → 16 → 17** (social) and **12 → 13 → 14** (GPS).
 
-### Phase 11 — Account deletion
+### Phase 11 — Account deletion *(done)*
 - `delete_account()` RPC (or an Edge Function using the service role, if `auth.users`
   needs it) cascading every user-owned row; a confirm flow in Settings
 - **Done when:** deleting a test account leaves no row anywhere keyed to that user.
+- *Built as an RPC.* The `postgres` role owns `delete_account()` and holds DELETE on
+  `auth.users`, so no Edge Function or service-role key is needed. The pgTAP suite walks
+  every foreign key that points at a user, so a later table that forgets
+  `on delete cascade` / `set null` fails `supabase test db`.
 
 ### Phase 12 — Course geometry and yardages (G1)
 - Migration: `course_feature_kind` enum, `course_hole_features`, `green_marks` + RLS

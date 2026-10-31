@@ -13,6 +13,7 @@ export type OverviewStackParamList = {
   Overview: undefined;
   Settings: undefined;
   ClubBag: undefined;
+  DeleteAccount: undefined;
 };
 
 export type DrivingStackParamList = {

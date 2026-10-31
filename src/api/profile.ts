@@ -72,3 +72,16 @@ export async function resetClubBag(): Promise<void> {
   const { error } = await supabase.rpc('reset_club_bag');
   if (error) throw error;
 }
+
+/**
+ * Deletes the signed-in golfer's account and every row they own (overview §15).
+ *
+ * One RPC, not an Edge Function: `delete_account()` removes the `auth.users` row and
+ * the schema's cascades take everything else with it. The caller still has to sign
+ * out locally afterwards, because the session it holds now names a user who no
+ * longer exists.
+ */
+export async function deleteAccount(): Promise<void> {
+  const { error } = await supabase.rpc('delete_account');
+  if (error) throw error;
+}

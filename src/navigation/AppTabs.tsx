@@ -15,6 +15,7 @@ import { RoundStatsScreen } from '../screens/rounds/RoundStatsScreen';
 import { RoundsListScreen } from '../screens/rounds/RoundsListScreen';
 import { ShotEditScreen } from '../screens/rounds/ShotEditScreen';
 import { ClubBagScreen } from '../screens/settings/ClubBagScreen';
+import { DeleteAccountScreen } from '../screens/settings/DeleteAccountScreen';
 import { SettingsScreen } from '../screens/settings/SettingsScreen';
 import { colors, sizes, spacing, typography } from '../theme';
 import { stackScreenOptions } from './screenOptions';
@@ -40,6 +41,11 @@ function OverviewStack() {
       />
       <OverviewNav.Screen name="Settings" component={SettingsScreen} options={{ title: 'Settings' }} />
       <OverviewNav.Screen name="ClubBag" component={ClubBagScreen} options={{ title: 'Club Bag' }} />
+      <OverviewNav.Screen
+        name="DeleteAccount"
+        component={DeleteAccountScreen}
+        options={{ title: 'Delete account' }}
+      />
     </OverviewNav.Navigator>
   );
 }

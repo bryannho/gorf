@@ -12,7 +12,7 @@ import { updateProfileName } from '../../api/profile';
 import { useAuth } from '../../hooks/useAuth';
 import { describeError } from '../../lib/errors';
 import type { OverviewStackParamList } from '../../navigation/types';
-import { colors, spacing, typography } from '../../theme';
+import { colors, sizes, spacing, typography } from '../../theme';
 
 type Props = NativeStackScreenProps<OverviewStackParamList, 'Settings'>;
 
@@ -89,6 +89,17 @@ export function SettingsScreen({ navigation }: Props) {
 
       <View style={styles.spacer} />
       <Button title="Sign out" onPress={onSignOut} variant="ghost" fullWidth />
+
+      {/* Below its own rule, apart from Sign out: one of these two keeps everything,
+          the other keeps nothing, and they must not read as a pair. */}
+      <View style={styles.destructive}>
+        <Button
+          title="Delete account"
+          onPress={() => navigation.navigate('DeleteAccount')}
+          variant="dangerGhost"
+          fullWidth
+        />
+      </View>
     </Screen>
   );
 }
@@ -105,4 +116,10 @@ const styles = StyleSheet.create({
   linkTitle: { ...typography.bodyStrong, color: colors.text },
   linkSubtitle: { ...typography.body, color: colors.textSecondary },
   chevron: { ...typography.heading, color: colors.textMuted },
+  destructive: {
+    marginTop: spacing.lg,
+    paddingTop: spacing.md,
+    borderTopWidth: sizes.ruleWidth,
+    borderTopColor: colors.border,
+  },
 });

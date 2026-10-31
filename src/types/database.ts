@@ -7,11 +7,6 @@ export type Json =
   | Json[]
 
 export type Database = {
-  // Allows to automatically instantiate createClient with right options
-  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
-  __InternalSupabase: {
-    PostgrestVersion: "14.15"
-  }
   graphql_public: {
     Tables: {
       [_ in never]: never
@@ -45,6 +40,7 @@ export type Database = {
           hit_count: number
           query: string
         }
+        ComputedFields: never
         Insert: {
           fetched_at?: string
           hit_count?: number
@@ -73,6 +69,7 @@ export type Database = {
           state: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           city?: string | null
           country?: string | null
@@ -120,6 +117,7 @@ export type Database = {
           updated_at: string
           yardage: number | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           handicap?: number | null
@@ -188,6 +186,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           course_id?: string | null
           course_name: string
@@ -266,6 +265,7 @@ export type Database = {
           shot_number: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           approach_result?:
             | Database["public"]["Enums"]["approach_result"]
@@ -350,6 +350,7 @@ export type Database = {
           tee_set_id: string
           yardage: number | null
         }
+        ComputedFields: never
         Insert: {
           handicap?: number | null
           hole_number: number
@@ -391,6 +392,7 @@ export type Database = {
           slope_rating: number | null
           yardage: number | null
         }
+        ComputedFields: never
         Insert: {
           color?: string | null
           course_id: string
@@ -438,6 +440,7 @@ export type Database = {
           sort_order: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           club: Database["public"]["Enums"]["club"]
           created_at?: string
@@ -472,6 +475,7 @@ export type Database = {
           name: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email: string
@@ -496,8 +500,8 @@ export type Database = {
           gir_opportunity: boolean | null
           green_strokes: number | null
           has_penalty: boolean | null
-          hole_count: number | null
-          hole_number: number | null
+          hole_count: number
+          hole_number: number
           is_birdie: boolean | null
           is_bogey: boolean | null
           is_double_plus: boolean | null
@@ -505,29 +509,30 @@ export type Database = {
           is_gir: boolean | null
           is_par: boolean | null
           one_putt: boolean | null
-          par: number | null
+          par: number
           penalties: number | null
-          played_at: string | null
+          played_at: string
           putts: number | null
           regulation_cell: Database["public"]["Enums"]["approach_result"] | null
           regulation_club: Database["public"]["Enums"]["club"] | null
           regulation_proximity_feet: number | null
           regulation_shot_id: string | null
-          round_hole_id: string | null
-          round_id: string | null
+          round_hole_id: string
+          round_id: string
           score: number | null
           shot_count: number | null
-          status: Database["public"]["Enums"]["round_status"] | null
+          status: Database["public"]["Enums"]["round_status"]
           tee_direction: Database["public"]["Enums"]["drive_direction"] | null
           tee_quality: Database["public"]["Enums"]["drive_quality"] | null
           tee_set_id: string | null
           three_putt: boolean | null
           to_par: number | null
-          tracking_mode: Database["public"]["Enums"]["hole_tracking"] | null
+          tracking_mode: Database["public"]["Enums"]["hole_tracking"]
           ud_opportunity: boolean | null
           ud_success: boolean | null
-          user_id: string | null
+          user_id: string
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "round_holes_round_id_fkey"
@@ -570,30 +575,31 @@ export type Database = {
         Row: {
           approaches: number | null
           course_id: string | null
-          course_name: string | null
+          course_name: string
           fairway_attempts: number | null
           fairways_hit: number | null
           greens_in_regulation: number | null
-          hole_count: number | null
+          hole_count: number
           holes_scored: number | null
-          played_at: string | null
+          played_at: string
           putt_holes: number | null
           putts_to_18: number | null
           regulation_holes: number | null
-          round_id: string | null
+          round_id: string
           score_to_18: number | null
           starting_nine: Database["public"]["Enums"]["nine"] | null
-          status: Database["public"]["Enums"]["round_status"] | null
+          status: Database["public"]["Enums"]["round_status"]
           tee_set_id: string | null
-          tee_set_name: string | null
+          tee_set_name: string
           tee_shots: number | null
           to_par: number | null
           to_par_to_18: number | null
           total_par: number | null
           total_putts: number | null
           total_score: number | null
-          user_id: string | null
+          user_id: string
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "rounds_course_id_fkey"
@@ -623,15 +629,15 @@ export type Database = {
           approach_result: Database["public"]["Enums"]["approach_result"] | null
           club: Database["public"]["Enums"]["club"] | null
           course_id: string | null
-          course_name: string | null
+          course_name: string
           decision_error: boolean | null
           drive_direction: Database["public"]["Enums"]["drive_direction"] | null
           drive_quality: Database["public"]["Enums"]["drive_quality"] | null
           execution_error: boolean | null
           fairway: boolean | null
           gir_opportunity: boolean | null
-          hole_count: number | null
-          hole_number: number | null
+          hole_count: number
+          hole_number: number
           is_gir: boolean | null
           is_regulation_approach: boolean | null
           made: boolean | null
@@ -639,26 +645,27 @@ export type Database = {
           miss_long: boolean | null
           miss_right: boolean | null
           miss_short: boolean | null
-          par: number | null
-          penalty_strokes: number | null
+          par: number
+          penalty_strokes: number
           playable: boolean | null
-          played_at: string | null
+          played_at: string
           proximity_feet: number | null
-          purpose: Database["public"]["Enums"]["shot_purpose"] | null
+          purpose: Database["public"]["Enums"]["shot_purpose"]
           putt_bucket: Database["public"]["Enums"]["putt_bucket"] | null
           putt_distance_feet: number | null
-          round_hole_id: string | null
-          round_id: string | null
+          round_hole_id: string
+          round_id: string
           short_game_type: Database["public"]["Enums"]["short_game_type"] | null
-          shot_id: string | null
-          shot_number: number | null
-          status: Database["public"]["Enums"]["round_status"] | null
+          shot_id: string
+          shot_number: number
+          status: Database["public"]["Enums"]["round_status"]
           strokes_used: number | null
           tee_set_id: string | null
-          tee_set_name: string | null
-          tracking_mode: Database["public"]["Enums"]["hole_tracking"] | null
-          user_id: string | null
+          tee_set_name: string
+          tracking_mode: Database["public"]["Enums"]["hole_tracking"]
+          user_id: string
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "round_holes_round_id_fkey"
@@ -745,12 +752,13 @@ export type Database = {
         Returns: string
       }
       default_club_bag: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           club: Database["public"]["Enums"]["club"]
           sort_order: number
         }[]
       }
+      delete_account: { Args: Record<PropertyKey, never>; Returns: undefined }
       matrix_cell_shots: {
         Args: {
           p_cell: Database["public"]["Enums"]["approach_result"]
@@ -766,7 +774,7 @@ export type Database = {
       owns_round: { Args: { p_round_id: string }; Returns: boolean }
       owns_round_hole: { Args: { p_round_hole_id: string }; Returns: boolean }
       reset_club_bag: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           club: Database["public"]["Enums"]["club"]
           created_at: string
@@ -1130,4 +1138,3 @@ export const Constants = {
     },
   },
 } as const
-
