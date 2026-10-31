@@ -8,6 +8,7 @@
  * | Round in progress, same course, no group      | ATTACH — that round joins the group    |
  * | Same course, already in another group         | SWITCH_GROUP — confirm, leave, join    |
  * | Round in progress at a different course       | FINISH_FIRST — confirm, finish, then START_ROUND |
+ * | …with nothing logged on it yet                | DISCARD_FIRST — confirm, discard, then START_ROUND |
  *
  * Two more fall out of the data rather than the table: the round may already be on
  * this very group (ALREADY_IN — just settle the invite), and with no round the group's
@@ -30,6 +31,8 @@ export type JoinRound = {
   courseId: string;
   courseName: string;
   groupId: string | null;
+  /** No shot and no quick score on any hole. Finishing it would save an empty round. */
+  nothingLogged: boolean;
 };
 
 export type JoinPath =
@@ -38,7 +41,8 @@ export type JoinPath =
   | { kind: 'ATTACH'; roundId: string }
   | { kind: 'ALREADY_IN'; roundId: string }
   | { kind: 'SWITCH_GROUP'; roundId: string; fromGroupId: string }
-  | { kind: 'FINISH_FIRST'; roundId: string; courseName: string; thenCourseId: string };
+  | { kind: 'FINISH_FIRST'; roundId: string; courseName: string; thenCourseId: string }
+  | { kind: 'DISCARD_FIRST'; roundId: string; courseName: string; thenCourseId: string };
 
 export function decideJoinPath(invite: JoinInvite, round: JoinRound | null): JoinPath {
   if (round && round.groupId === invite.groupId) return { kind: 'ALREADY_IN', roundId: round.roundId };
@@ -52,7 +56,9 @@ export function decideJoinPath(invite: JoinInvite, round: JoinRound | null): Joi
 
   if (round.courseId !== invite.courseId) {
     return {
-      kind: 'FINISH_FIRST',
+      // A round with nothing in it isn't worth keeping: finishing it would put an
+      // empty "0 holes" round in history and in every stat window's round count.
+      kind: round.nothingLogged ? 'DISCARD_FIRST' : 'FINISH_FIRST',
       roundId: round.roundId,
       courseName: round.courseName,
       thenCourseId: invite.courseId,

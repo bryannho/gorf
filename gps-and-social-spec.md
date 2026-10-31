@@ -445,6 +445,7 @@ noticed:
 | Round in progress, **same course**, not in a group | That round joins the group. No new round, no shots touched |
 | Same course, already in another group | Confirm "Leave Pat's group and join Jo's?"; leave, then join |
 | Round in progress at a **different course** | Confirm "Finish your round at Brookside first?" with *Finish & join* / *Cancel*. Finish runs the normal finish flow, then continues as "no round" |
+| Different course, **nothing logged yet** | Confirm "Leave your round at Brookside?" with *Discard & join* / *Cancel*. The empty round is discarded rather than saved, so history never gets a "0 holes" round; then continues as "no round" |
 
 Join re-checks capacity, expiry and blocks on the server. A failure shows as a plain
 sentence on the bar, such as "That group is full."

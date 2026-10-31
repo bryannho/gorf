@@ -73,7 +73,7 @@ export const InviteContext = createContext<InviteContextValue | null>(null);
 export function InviteProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const { isOnline } = useNetwork();
-  const { round, hydrating, dispatch } = useActiveRound();
+  const { round, hydrating, dispatch, discard } = useActiveRound();
 
   const [invites, setInvites] = useState<GroupInvite[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -247,6 +247,36 @@ export function InviteProvider({ children }: { children: ReactNode }) {
           ]);
           return;
         }
+        case 'DISCARD_FIRST':
+          Alert.alert(
+            `Leave your round at ${path.courseName}?`,
+            `Nothing's logged on it yet, so it's discarded rather than saved. ${possessive(who)} group is at ${invite.courseName ?? 'another course'}.`,
+            [
+              { text: 'Cancel', style: 'cancel' },
+              {
+                text: 'Discard & join',
+                style: 'destructive',
+                onPress: () => {
+                  setBusyId(invite.id);
+                  setError(null);
+                  void discard().then((serverDeleted) => {
+                    if (alive.current) setBusyId(null);
+                    resetRoundFlow([
+                      { name: 'TeeSetSelect', params: { courseId: path.thenCourseId, inviteId: invite.id } },
+                    ]);
+                    if (!serverDeleted) {
+                      // Same caveat as discarding from the tracker (useDiscardRound).
+                      Alert.alert(
+                        'Removed from this phone',
+                        "We couldn't reach the server, so the empty round is still listed under Rounds. Delete it there once you're back online.",
+                      );
+                    }
+                  });
+                },
+              },
+            ],
+          );
+          return;
         case 'FINISH_FIRST':
           Alert.alert(
             `Finish your round at ${path.courseName} first?`,
@@ -267,7 +297,7 @@ export function InviteProvider({ children }: { children: ReactNode }) {
           return;
       }
     },
-    [attach, confirmFinish, round?.meta.courseName, userId],
+    [attach, confirmFinish, discard, round?.meta.courseName, userId],
   );
 
   const join = useCallback(
@@ -282,6 +312,9 @@ export function InviteProvider({ children }: { children: ReactNode }) {
               courseId: round.meta.courseId,
               courseName: round.meta.courseName,
               groupId: round.meta.groupId ?? null,
+              nothingLogged: Object.values(round.holes).every(
+                (h) => h.shots.length === 0 && h.quickScore === null,
+              ),
             }
           : null,
       );

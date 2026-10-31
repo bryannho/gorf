@@ -7,6 +7,7 @@ const round = (over: Partial<JoinRound> = {}): JoinRound => ({
   courseId: 'rancho',
   courseName: 'Rancho Park',
   groupId: null,
+  nothingLogged: false,
   ...over,
 });
 
@@ -73,5 +74,17 @@ describe('labels', () => {
   it('possessives', () => {
     expect(possessive('Jo')).toBe("Jo's");
     expect(possessive('James')).toBe("James'");
+  });
+});
+
+describe('decideJoinPath — a round with nothing logged', () => {
+  it('a different course: discard it instead of saving an empty round', () => {
+    expect(
+      decideJoinPath(invite, round({ courseId: 'brookside', courseName: 'Brookside', nothingLogged: true })),
+    ).toEqual({ kind: 'DISCARD_FIRST', roundId: 'r-me', courseName: 'Brookside', thenCourseId: 'rancho' });
+  });
+
+  it('the same course: still attached, since the round carries on in the group', () => {
+    expect(decideJoinPath(invite, round({ nothingLogged: true }))).toEqual({ kind: 'ATTACH', roundId: 'r-me' });
   });
 });
