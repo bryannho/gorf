@@ -176,13 +176,17 @@ export const mapOverlay = {
   waterFill: 'rgba(198, 96, 77, 0.28)',
   /** The mapped hole, tee → green: quiet, because it is reference, not advice. */
   holeLine: 'rgba(240, 244, 238, 0.45)',
-  /** You → target → green: the line being measured. */
+  /** You → target: the shot being planned. */
   playLine: palette.onInk,
+  /** Target → green: the shot after it — lighter, so the two read as a sequence. */
+  nextLine: 'rgba(240, 244, 238, 0.6)',
   /** The target and shot dots: ink discs with a light ring, legible on any grass. */
   markerFill: palette.ink,
   markerRing: palette.onInk,
   /** Behind the attribution, so it reads over bright sand or dark trees alike. */
   attributionScrim: 'rgba(20, 33, 28, 0.55)',
+  /** Behind the yardages drawn on the map — the hole's length and each leg's. */
+  labelScrim: 'rgba(20, 33, 28, 0.78)',
 } as const;
 
 export const spacing = {

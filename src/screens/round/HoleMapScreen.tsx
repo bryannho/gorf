@@ -10,7 +10,11 @@ import { holeGeometry, type Polygon } from '../../geo/courseGeometry';
 import {
   bearingDeg,
   hazardsOnLine,
+  holeCamera,
+  holePath,
   mapOrigin,
+  measuredHoleYards,
+  suggestedTarget,
   targetDistances,
   type HazardOnLine,
 } from '../../geo/holeMap';
@@ -37,10 +41,20 @@ const SIDE_LABEL: Record<HazardOnLine['side'], string> = { LEFT: 'LEFT', RIGHT: 
 const MAX_HAZARD_ROWS = 4;
 
 /**
- * Pick a camera that frames the shot: heading-up from where the golfer stands (or
- * the tee) to the green, the way a yardage book page is drawn.
+ * The hole the way a yardage book draws it: tee at the bottom, green at the top, the
+ * whole hole in view. Only an unmapped hole (no hole line, so no tee) falls back to
+ * framing the golfer and the green.
  */
-function cameraFor(from: LatLng | null, to: LatLng | null): Camera | null {
+function cameraFor(path: LatLng[] | null, from: LatLng | null, to: LatLng | null): Camera | null {
+  if (path) {
+    const { center, heading, altitude } = holeCamera(path);
+    return { center: toMap(center), heading, pitch: 0, altitude, zoom: 17 };
+  }
+  return shotCamera(from, to);
+}
+
+/** Heading-up from the golfer to the green, for a hole with no mapped line. */
+function shotCamera(from: LatLng | null, to: LatLng | null): Camera | null {
   const a = from ?? to;
   const b = to ?? from;
   if (!a || !b) return null;
@@ -75,23 +89,36 @@ export function HoleMapScreen({ navigation, route }: Props) {
   const hole = round?.holes[holeNumber];
   const geo = holeGeometry(geometry, holeNumber);
   const green = hole?.green ?? geo?.greenCentre ?? null;
-  const [target, setTarget] = useState<LatLng | null>(null);
+  const path = holePath(geo, green);
+  // The card's yardage when the tee set has one; otherwise the mapped hole, measured.
+  const holeYards = hole?.yardage ?? measuredHoleYards(path);
+  // A target the golfer placed. Until they do, the suggestion stands in for it.
+  const [placedTarget, setPlacedTarget] = useState<LatLng | null>(null);
 
   useLayoutEffect(() => {
     navigation.setOptions({ title: `Hole ${holeNumber}` });
   }, [navigation, holeNumber]);
 
   const origin = mapOrigin(fix, geo, green);
+  const suggested = suggestedTarget({
+    par: hole?.par ?? 4,
+    path,
+    green,
+    // From the tee, the suggestion is the tee shot; from the fairway, the next one.
+    origin: origin && !origin.fromTee ? origin.point : null,
+    fairways: geo?.fairways ?? [],
+  });
+  const target = placedTarget ?? suggested;
   const yardages = greenYardages(
     origin?.point ?? null,
     green,
     green?.source === 'OSM' ? geo?.greenPolygons ?? [] : [],
   );
   // You → (target →) green: the line every figure on the board is measured along.
-  const path: LatLng[] = origin ? [origin.point, ...(target ? [target] : []), ...(green ? [green] : [])] : [];
+  const playPath: LatLng[] = origin ? [origin.point, ...(target ? [target] : []), ...(green ? [green] : [])] : [];
   const hazards =
-    origin && path.length >= 2
-      ? hazardsOnLine(origin.point, path, [
+    origin && playPath.length >= 2
+      ? hazardsOnLine(origin.point, playPath, [
           { kind: 'BUNKER', polygons: geo?.bunkers ?? [] },
           { kind: 'WATER', polygons: geo?.water ?? [] },
         ])
@@ -101,21 +128,37 @@ export function HoleMapScreen({ navigation, route }: Props) {
   // Frame the hole once, as soon as there is something to frame. Never again: the
   // golfer may have panned, and yanking the map back on the next GPS fix is hostile.
   const [initialCamera] = useState(() =>
-    cameraFor(origin?.point ?? null, green ?? geo?.holeLine?.[geo.holeLine.length - 1] ?? null),
+    cameraFor(path, origin?.point ?? null, green ?? geo?.holeLine?.[geo.holeLine.length - 1] ?? null),
   );
+  // Framed by the hole line when there is one, so a camera made before the course
+  // map arrived (golfer → green) is replaced once, by the tee-at-the-bottom view.
+  const framedByHole = useRef(initialCamera !== null && path !== null);
   const framed = useRef(initialCamera !== null);
   useEffect(() => {
-    if (framed.current) return;
-    const camera = cameraFor(origin?.point ?? null, green ?? null);
+    if (framedByHole.current || (framed.current && !path)) return;
+    const camera = cameraFor(path, origin?.point ?? null, green ?? null);
     if (!camera) return;
     framed.current = true;
+    framedByHole.current = path !== null;
     mapRef.current?.setCamera(camera);
-  }, [origin, green]);
+  }, [path, origin, green]);
 
   const onSetTarget = (p: LatLng) => {
     tapFeedback();
-    setTarget(p);
+    setPlacedTarget(p);
   };
+
+  // Each leg's yardage, drawn halfway along it.
+  const legs =
+    origin && target
+      ? [
+          { key: 'to-target', a: origin.point, b: target, yards: toTarget?.carry ?? null },
+          // A target on the green has no second leg to label.
+          ...(green && (toTarget?.remaining ?? 0) > 0
+            ? [{ key: 'to-green', a: target, b: green, yards: toTarget?.remaining ?? null }]
+            : []),
+        ]
+      : [];
 
   // Shots played from a known spot, as numbered dots. Dragging one is the only way a
   // position is corrected (A4) — the shot's own fields are untouched, and the shot
@@ -208,14 +251,37 @@ export function HoleMapScreen({ navigation, route }: Props) {
               strokeWidth={sizes.mapStroke}
             />
           ) : null}
-          {path.length >= 2 ? (
+          {origin && target ? (
             <Polyline
-              coordinates={path.map(toMap)}
+              coordinates={[toMap(origin.point), toMap(target)]}
               strokeColor={mapOverlay.playLine}
+              strokeWidth={sizes.mapStroke}
+            />
+          ) : null}
+          {target && green && (toTarget?.remaining ?? 0) > 0 ? (
+            <Polyline
+              coordinates={[toMap(target), toMap(green)]}
+              strokeColor={mapOverlay.nextLine}
               strokeWidth={sizes.mapStroke}
               lineDashPattern={sizes.mapDash}
             />
           ) : null}
+          {legs.map((leg) =>
+            leg.yards === null ? null : (
+              <Marker
+                // Keyed by value: a marker's image is a snapshot, so new text needs a new marker.
+                key={`${leg.key}-${leg.yards}`}
+                coordinate={toMap({ lat: (leg.a.lat + leg.b.lat) / 2, lng: (leg.a.lng + leg.b.lng) / 2 })}
+                anchor={{ x: 0.5, y: 0.5 }}
+                tracksViewChanges={false}
+                tappable={false}
+              >
+                <View style={styles.legLabel}>
+                  <Text style={styles.legYards}>{leg.yards}</Text>
+                </View>
+              </Marker>
+            ),
+          )}
           {green && green.source !== 'OSM' ? (
             // A centre with no outline — pin, crowd or the golfer's own mark — still
             // gets drawn, so the line has somewhere visible to end.
@@ -245,8 +311,11 @@ export function HoleMapScreen({ navigation, route }: Props) {
               coordinate={toMap(target)}
               anchor={{ x: 0.5, y: 0.5 }}
               draggable
+              // Live while dragging, so both legs' yardages follow the finger.
+              onDrag={(e) => setPlacedTarget(fromMap(e.nativeEvent.coordinate))}
               onDragEnd={(e) => onSetTarget(fromMap(e.nativeEvent.coordinate))}
               tracksViewChanges={false}
+              accessibilityLabel="Target. Drag to move it."
             >
               <View style={styles.targetHit}>
                 <View style={styles.target} />
@@ -254,6 +323,12 @@ export function HoleMapScreen({ navigation, route }: Props) {
             </Marker>
           ) : null}
         </MapView>
+
+        {/* The hole's length, up top, the way a yardage book page is headed. */}
+        <View style={styles.holeChip} pointerEvents="none">
+          <Text style={styles.holeChipLabel}>{`HOLE ${holeNumber} · PAR ${hole?.par ?? '—'}`}</Text>
+          <Text style={styles.holeChipYards}>{holeYards === null ? '—' : `${holeYards}Y`}</Text>
+        </View>
 
         {/* ODbL: the map has to say where its outlines came from (A1). */}
         {mapped ? (
@@ -276,25 +351,31 @@ export function HoleMapScreen({ navigation, route }: Props) {
         </View>
 
         {toTarget ? (
-          <View style={styles.row}>
-            <Text style={styles.boardLabel}>TARGET</Text>
+          // Always a full touch-target tall, so RESET appearing doesn't grow the board
+          // and shrink (and so re-frame) the map above it.
+          <View style={[styles.row, styles.targetRow]}>
+            <Text style={styles.boardLabel}>{placedTarget ? 'TARGET' : 'SUGGESTED'}</Text>
             <View style={styles.figures}>
-              <Figure label="CARRY" value={toTarget.carry} />
+              <Figure label="TO IT" value={toTarget.carry} />
               <Figure label="THEN" value={toTarget.remaining} />
-              <Pressable
-                onPress={() => setTarget(null)}
-                accessibilityRole="button"
-                accessibilityLabel="Clear target"
-                hitSlop={spacing.sm}
-                style={styles.clear}
-              >
-                <Text style={styles.clearText}>CLEAR</Text>
-              </Pressable>
+              {placedTarget ? (
+                <Pressable
+                  onPress={() => {
+                    tapFeedback();
+                    setPlacedTarget(null);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Back to the suggested target"
+                  hitSlop={spacing.sm}
+                  style={styles.clear}
+                >
+                  <Text style={styles.clearText}>RESET</Text>
+                </Pressable>
+              ) : null}
             </View>
           </View>
-        ) : (
-          <Text style={styles.hint}>Tap the map to set a target. Drag it to move it.</Text>
-        )}
+        ) : null}
+        <Text style={styles.hint}>Drag the target to move it, or tap the map to drop it there.</Text>
 
         {hazards.length > 0 ? (
           <View style={styles.hazards}>
@@ -346,6 +427,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
   },
   row: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.md },
+  targetRow: { minHeight: hitSize.min, alignItems: 'center' },
   figures: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.lg },
   figure: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.xs },
   boardLabel: { ...typography.label, color: colors.textInverseMuted },
@@ -365,6 +447,29 @@ const styles = StyleSheet.create({
   clear: { minHeight: hitSize.min, justifyContent: 'center' },
   clearText: { ...typography.label, color: colors.textInverse },
 
+  holeChip: {
+    position: 'absolute',
+    left: spacing.sm,
+    top: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    borderRadius: radii.sm,
+    backgroundColor: mapOverlay.labelScrim,
+  },
+  holeChipLabel: { ...typography.label, color: colors.textInverseMuted },
+  holeChipYards: { ...typography.figureLg, color: colors.textInverse },
+  legLabel: {
+    paddingHorizontal: spacing.xs,
+    borderRadius: radii.sm,
+    backgroundColor: mapOverlay.labelScrim,
+  },
+  legYards: { ...typography.figure, color: colors.textInverse },
+
+  // Top-right, across from the hole chip: the bottom is the tee, where the golfer's
+  // own dot sits, and a credit there covers it.
   attribution: {
     position: 'absolute',
     right: spacing.sm,

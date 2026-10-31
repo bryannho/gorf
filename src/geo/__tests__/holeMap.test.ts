@@ -1,6 +1,16 @@
 import type { HoleGeometry, Polygon } from '../courseGeometry';
-import { bearingDeg, hazardsOnLine, mapOrigin, targetDistances } from '../holeMap';
-import { unproject, type LatLng } from '../math';
+import {
+  bearingDeg,
+  hazardsOnLine,
+  holeCamera,
+  holePath,
+  mapOrigin,
+  measuredHoleYards,
+  pointAlong,
+  suggestedTarget,
+  targetDistances,
+} from '../holeMap';
+import { distanceM, project, unproject, type LatLng } from '../math';
 
 const ORIGIN: LatLng = { lat: 33.72, lng: -117.94 };
 const at = (x: number, y: number): LatLng => unproject(ORIGIN, { x, y });
@@ -37,6 +47,10 @@ describe('mapOrigin', () => {
 
   it('measures from the tee when the golfer is nowhere near it', () => {
     expect(mapOrigin(at(5000, 5000), hole, green)).toEqual({ point: at(0, 0), fromTee: true });
+    // On another hole a few hundred metres away: still the tee, not a line across the course.
+    expect(mapOrigin(at(-300, 100), hole, green)).toEqual({ point: at(0, 0), fromTee: true });
+    // Sprayed wide but still playing it.
+    expect(mapOrigin(at(60, 150), hole, green)).toEqual({ point: at(60, 150), fromTee: false });
     expect(mapOrigin(null, hole, green)).toEqual({ point: at(0, 0), fromTee: true });
   });
 
@@ -100,3 +114,95 @@ describe('hazardsOnLine', () => {
     expect(found.map((h) => h.reach)).toEqual([268, 410]);
   });
 });
+
+const yd = (m: number) => m / 0.9144;
+const green = at(0, 400);
+const line = [at(0, 0), at(0, 200), at(0, 400)];
+
+describe('holePath / measuredHoleYards', () => {
+  it('ends the mapped line at the green on file', () => {
+    const moved = { lat: green.lat + 0.0001, lng: green.lng };
+    expect(holePath(hole, moved)?.at(-1)).toEqual(moved);
+    expect(holePath(hole, green)).toBe(hole.holeLine);
+  });
+
+  it('is null without a hole line, so nothing pretends to know where the tee is', () => {
+    expect(holePath({ ...hole, holeLine: null }, green)).toBeNull();
+  });
+
+  it('measures the hole along the line', () => {
+    expect(measuredHoleYards(line)).toBe(Math.round(yd(400)));
+    expect(measuredHoleYards(null)).toBeNull();
+  });
+});
+
+describe('pointAlong', () => {
+  it('walks the polyline and clamps at both ends', () => {
+    expect(distanceM(pointAlong(line, 250), at(0, 250))).toBeLessThan(0.01);
+    expect(pointAlong(line, -5)).toEqual(line[0]);
+    expect(pointAlong(line, 9999)).toEqual(line[2]);
+  });
+});
+
+describe('suggestedTarget', () => {
+  const base = { path: line, green, origin: at(0, 0), fairways: [] as Polygon[] };
+
+  it('a par 3 aims at the green', () => {
+    expect(suggestedTarget({ ...base, par: 3 })).toEqual(green);
+  });
+
+  it('a par 4 from the tee: a 230-yard drive down the line', () => {
+    const t = suggestedTarget({ ...base, par: 4 }) as LatLng;
+    expect(yd(distanceM(at(0, 0), t))).toBeCloseTo(230, 0);
+  });
+
+  it('never leaves less than 100 yards in', () => {
+    const short = [at(0, 0), at(0, 280)]; // 306 yards
+    const t = suggestedTarget({ ...base, par: 4, path: short, green: at(0, 280) }) as LatLng;
+    expect(yd(distanceM(t, at(0, 280)))).toBeCloseTo(100, 0);
+  });
+
+  it('within a drive of the green, the target is the green', () => {
+    expect(suggestedTarget({ ...base, par: 4, origin: at(0, 250) })).toEqual(green);
+  });
+
+  it('measures from the golfer, not the tee, once they are down the hole', () => {
+    const long = [at(0, 0), at(0, 500)];
+    const t = suggestedTarget({ ...base, par: 5, path: long, green: at(0, 500), origin: at(5, 100) }) as LatLng;
+    // 100 m played; 230 yards on from there, and still 100+ yards short of the green.
+    expect(project(at(0, 0), t).y).toBeCloseTo(100 + 230 * 0.9144, 0);
+  });
+
+  it('follows a dogleg rather than cutting the corner', () => {
+    const dogleg = [at(0, 0), at(0, 180), at(150, 300)];
+    const t = suggestedTarget({ ...base, par: 4, path: dogleg, green: at(150, 300) }) as LatLng;
+    expect(project(at(0, 0), t).x).toBeGreaterThan(5); // past the corner, turned right
+  });
+
+  it('moves a spot that misses the fairway onto it', () => {
+    const fairway = box(25, 210, 30, 80); // offset to the right of the line
+    const t = suggestedTarget({ ...base, par: 4, fairways: [fairway] }) as LatLng;
+    const v = project(at(0, 0), t);
+    expect(v.x).toBeGreaterThanOrEqual(10);
+    expect(v.x).toBeLessThanOrEqual(40);
+  });
+
+  it('with no green on file there is nothing to aim at', () => {
+    expect(suggestedTarget({ ...base, par: 4, green: null })).toBeNull();
+  });
+});
+
+describe('holeCamera', () => {
+  it('puts the tee at the bottom: heading runs tee → green', () => {
+    expect(holeCamera(line).heading).toBeCloseTo(0, 3);
+    expect(holeCamera([at(0, 0), at(300, 0)]).heading).toBeCloseTo(90, 3);
+  });
+
+  it('centres on the hole and climbs for a wide dogleg', () => {
+    const straight = holeCamera(line);
+    expect(distanceM(straight.center, at(0, 200))).toBeLessThan(0.5);
+    const wide = holeCamera([at(0, 0), at(-400, 200), at(0, 400)]);
+    expect(wide.altitude).toBeGreaterThan(straight.altitude);
+  });
+});
+

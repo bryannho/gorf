@@ -205,7 +205,24 @@ tracker. It sits over the tracker and doesn't replace it.
 - Satellite base via **`react-native-maps`** (Apple Maps on iOS: no API key, no tile
   bill). This dependency passes the "40 lines" test: map tiles can't be hand-rolled.
 - Vector overlays from the OSM features, styled from `theme.ts`, never inline hex.
-- Drag a target: show carry from you, then remaining to the middle of the green.
+- **Oriented like a yardage book:** tee at the bottom, green at the top, the whole hole
+  in view, a dogleg's corner included. A hole with no mapped line falls back to
+  framing you and the green.
+- **The hole's length up top**, from the card's yardage, or measured along the mapped
+  hole when the tee set has none.
+- **A target is always set.**
+  - **Suggested:** a par 3 aims at the green. A par 4 or 5 aims 230 yards down the hole
+    line, so it follows a dogleg. It never leaves less than 100 yards to the green, and
+    becomes the green once the green is within a drive.
+  - **Adjusted:** a spot that misses the mapped fairway is moved onto it.
+  - **From where you are:** measured from your position along the hole, so in the
+    fairway it suggests your next shot.
+  - **Moving it:** drag it, or tap the map to drop it. RESET goes back to the suggestion.
+- **Two legs:** a solid line from you (or the tee) to the target, and a dashed line on to
+  the green. Each leg's yardage is drawn on the map at its midpoint and repeated on the
+  board.
+- **You vs the tee:** the map measures from you only within 100 m of the hole.
+  Otherwise, on another hole or previewing the next, it measures from the tee.
 - Hazards: carry-to-clear and distance-to-reach for bunkers and water on the line of
   play.
 - Attribution in the corner.
