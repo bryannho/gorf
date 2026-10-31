@@ -154,6 +154,37 @@ export const boardStrokes = {
   trendLine: 'rgba(240, 244, 238, 0.42)',
 } as const;
 
+/**
+ * The hole map's overlays, drawn over satellite imagery (Phase 13).
+ *
+ * Imagery is dark and busy, so outlines take the *on-ink* ramp — the same reasoning
+ * as the board — and fills stay translucent enough that the grass underneath still
+ * reads. The ramp keeps its meaning here: bunkers are sand and water is the hazard
+ * clay, exactly as a BAD and a DISASTER drive are on the stats tabs. The green is
+ * the one fairway-green outline, because it is the target.
+ */
+export const mapOverlay = {
+  greenStroke: palette.fairwayLite,
+  greenFill: 'rgba(63, 168, 124, 0.22)',
+  fairwayStroke: 'rgba(147, 169, 78, 0.75)',
+  fairwayFill: 'rgba(147, 169, 78, 0.08)',
+  teeStroke: palette.onInk2,
+  teeFill: 'rgba(147, 166, 155, 0.18)',
+  bunkerStroke: palette.sandLite,
+  bunkerFill: 'rgba(206, 154, 51, 0.30)',
+  waterStroke: palette.hazardLite,
+  waterFill: 'rgba(198, 96, 77, 0.28)',
+  /** The mapped hole, tee → green: quiet, because it is reference, not advice. */
+  holeLine: 'rgba(240, 244, 238, 0.45)',
+  /** You → target → green: the line being measured. */
+  playLine: palette.onInk,
+  /** The target and shot dots: ink discs with a light ring, legible on any grass. */
+  markerFill: palette.ink,
+  markerRing: palette.onInk,
+  /** Behind the attribution, so it reads over bright sand or dark trees alike. */
+  attributionScrim: 'rgba(20, 33, 28, 0.55)',
+} as const;
+
 export const spacing = {
   xxs: 2,
   xs: 4,
@@ -307,6 +338,13 @@ export const sizes = {
   barRowHeight: 30,
   /** Scorecard strip markers — glyph only, no score inside. */
   markerXs: 9,
+  /** Hole-map outline weight. Heavier than a rule: it sits on photography. */
+  mapStroke: 2,
+  /** The hole map's line of play, dashed: dash, gap. */
+  mapDash: [8, 6] as number[],
+  /** Drag target and shot dots on the hole map. Drawn small; dragged by a larger hit area. */
+  mapDot: 20,
+  mapDotRing: 2,
 } as const;
 
 /** Minimum touch target for in-round entry controls (CLAUDE.md "Styling"). */
@@ -321,6 +359,7 @@ export const theme = {
   colors,
   matrixHeat,
   boardStrokes,
+  mapOverlay,
   spacing,
   sizes,
   radii,

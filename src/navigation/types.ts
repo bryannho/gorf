@@ -67,6 +67,8 @@ export type RoundStackParamList = {
    */
   RoundScorecard: { holedOut?: boolean } | undefined;
   RoundSummary: { roundId: string };
+  /** The satellite hole map (Phase 13), over the tracker and back to it. */
+  HoleMap: { holeNumber: number };
 };
 
 export type RootStackParamList = {

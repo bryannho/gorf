@@ -24,15 +24,22 @@ import { MetricBar } from '../../components/stats/MetricBar';
 import { countText, hasValue, metricText } from '../../components/stats/statsDisplay';
 import { compareBinder, type TileComparison } from '../../components/stats/compareTile';
 import { useFilters } from '../../hooks/useFilters';
-import { useApproachByClub, useApproachMatrix, useStatsApproach } from '../../hooks/useStats';
+import {
+  useApproachByClub,
+  useApproachByDistance,
+  useApproachMatrix,
+  useStatsApproach,
+} from '../../hooks/useStats';
 import type { ApproachStackParamList } from '../../navigation/types';
 import { colors, spacing, typography } from '../../theme';
 import { APPROACH_RESULT_LABELS, type ApproachResult } from '../../types/domain';
-import type {
-  ApproachClubBreakdown,
-  ApproachMatrix as ApproachMatrixData,
-  Metric,
-  StatsApproach,
+import {
+  APPROACH_DISTANCE_BUCKET_LABELS,
+  type ApproachByDistance,
+  type ApproachClubBreakdown,
+  type ApproachMatrix as ApproachMatrixData,
+  type Metric,
+  type StatsApproach,
 } from '../../types/stats';
 
 type ApproachNav = NativeStackNavigationProp<ApproachStackParamList, 'Approach'>;
@@ -64,6 +71,9 @@ export function ApproachScreen() {
   const vs = compareBinder(compareLabel, compareFilters === null ? null : baseline.data);
   const matrix = useApproachMatrix(filters);
   const byClub = useApproachByClub(filters);
+  // Phase 14. Not part of `error` / `loading` below: this section is new and
+  // optional, and its failing should not take the rest of the tab down with it.
+  const byDistance = useApproachByDistance(filters);
 
   // Which cell the golfer last drilled into, so the grid shows where they've been.
   const [selectedCell, setSelectedCell] = useState<ApproachResult | null>(null);
@@ -76,9 +86,16 @@ export function ApproachScreen() {
   const refetchMatrix = matrix.refetch;
   const refetchByClub = byClub.refetch;
   const refetchBaseline = baseline.refetch;
+  const refetchByDistance = byDistance.refetch;
   const retry = useCallback(() => {
-    void Promise.all([refetchApproach(), refetchMatrix(), refetchByClub(), refetchBaseline()]);
-  }, [refetchApproach, refetchMatrix, refetchByClub, refetchBaseline]);
+    void Promise.all([
+      refetchApproach(),
+      refetchMatrix(),
+      refetchByClub(),
+      refetchBaseline(),
+      refetchByDistance(),
+    ]);
+  }, [refetchApproach, refetchMatrix, refetchByClub, refetchBaseline, refetchByDistance]);
 
   function openCell(cell: ApproachResult) {
     setSelectedCell(cell);
@@ -177,6 +194,8 @@ export function ApproachScreen() {
                 count={`${countText(stats.holes, 'hole')} · ${countText(attempts, APPROACH, APPROACHES)}`}
               />
               <Quality stats={stats} vs={vs} />
+
+              {byDistance.data ? <ByDistance data={byDistance.data} /> : null}
 
               <EyebrowRule title="Miss tendency" count="holes · these overlap" />
               <MetricBar
@@ -285,6 +304,56 @@ function Quality({ stats, vs }: { stats: StatsApproach; vs: HeadlineCompare }) {
         {...vs((c) => c.headline.executionErrorPct, 'lower')}
       />
     </StatGrid>
+  );
+}
+
+/**
+ * Approach by starting distance (§10 Phase 14): GIR % and proximity for each hole's
+ * first approach, by how far out it started. The bars carry their counts; the
+ * proximity row says so when it is partial — the same two rules as everywhere else
+ * on the tab. Every bucket is drawn, so an empty one reads `—` rather than vanishing.
+ */
+function ByDistance({ data }: { data: ApproachByDistance }) {
+  return (
+    <>
+      <EyebrowRule
+        title="From distance"
+        count={`${data.observations} of ${countText(data.attempts, APPROACH, APPROACHES)}`}
+      />
+      {data.observations === 0 ? (
+        <Text style={styles.note}>
+          Starting distances come from where you stood when you logged each approach. They
+          fill in on their own once you play a round with location on.
+        </Text>
+      ) : (
+        <>
+          {data.buckets.map((b) => (
+            <MetricBar
+              key={b.bucket}
+              label={APPROACH_DISTANCE_BUCKET_LABELS[b.bucket]}
+              metric={b.girPct}
+              noun="hole"
+              sample="share"
+              color={girTint(b.girPct)}
+            />
+          ))}
+          <StatGrid columns={4}>
+            {data.buckets.map((b) => (
+              <StatTile
+                key={b.bucket}
+                label={APPROACH_DISTANCE_BUCKET_LABELS[b.bucket]}
+                metric={b.avgProximity}
+                format="feet"
+                sampleLabel={proximitySampleShort(b.avgProximity)}
+              />
+            ))}
+          </StatGrid>
+          <Text style={styles.caption}>
+            GIR % by yards out, then proximity · each hole&apos;s first approach
+          </Text>
+        </>
+      )}
+    </>
   );
 }
 

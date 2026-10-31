@@ -78,8 +78,13 @@ export function ShotEditScreen({ navigation, route }: Props) {
 
   function onCommit(input: ShotInput) {
     // Keep the id when editing so the sync stays idempotent and the row is updated,
-    // not churned. A new shot gets a fresh client-generated one.
-    const next = createShot(input, shot ? { id: shot.id } : undefined);
+    // not churned. A new shot gets a fresh client-generated one. The position stays
+    // too: editing a shot here never moves where it was played from (A4) — only
+    // dragging its dot on the hole map does. A shot added after the round has none.
+    const next = createShot(
+      input,
+      shot ? { id: shot.id, startPosition: shot.startPosition ?? null } : undefined,
+    );
     setShot(shot ? { ...next, shotNumber: shot.shotNumber } : next);
     setDirty(true);
     commitFeedback();

@@ -21,6 +21,7 @@ import type {
   ShortGameShot,
   ShortGameType,
   ShotPurpose,
+  StartPosition,
   TeeShot,
 } from '../types/domain';
 
@@ -130,6 +131,12 @@ export const newShotId: ShotIdFactory = () => Crypto.randomUUID();
 export type CreateShotOptions = {
   /** Explicit id — used when re-creating an edited shot, and by tests. */
   id?: string;
+  /**
+   * Where the shot was hit from. Passed through untouched: a new shot gets whatever
+   * the capture guardrails allowed, and an edited one keeps the position it had —
+   * changing the club is not a reason to move where it was played from (A4).
+   */
+  startPosition?: StartPosition | null;
   /** The reducer renumbers on every mutation, so this is only a starting guess. */
   shotNumber?: number;
   /** Injectable id source; tests pass a counter. */
@@ -141,6 +148,7 @@ function identity(options: CreateShotOptions | undefined, fallbackNumber: number
   return {
     id: options?.id ?? makeId(),
     shotNumber: options?.shotNumber ?? fallbackNumber,
+    ...(options?.startPosition !== undefined ? { startPosition: options.startPosition } : {}),
   };
 }
 

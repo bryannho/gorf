@@ -15,7 +15,7 @@ import type { Metric, Rate18, ScoreBucket } from '../../types/stats';
 /** The one place the no-data glyph is spelled, so it can never drift into a `0`. */
 export const NO_DATA = '—';
 
-export type MetricFormat = 'percent' | 'decimal1' | 'feet' | 'count';
+export type MetricFormat = 'percent' | 'decimal1' | 'feet' | 'yards' | 'count';
 
 /** True when the metric has something real to show, as opposed to no observations. */
 export function hasValue(metric: Metric | null | undefined): metric is Metric {
@@ -34,6 +34,8 @@ export function metricText(
       return value.toFixed(1);
     case 'feet':
       return `${Math.round(value)} ft`;
+    case 'yards':
+      return `${Math.round(value)}y`;
     case 'count':
       return `${Math.round(value)}`;
     case 'percent':
@@ -69,6 +71,24 @@ export function barFraction(metric: Metric | null | undefined): number | null {
 
 function plural(count: number, noun: string, pluralNoun?: string): string {
   return count === 1 ? noun : (pluralNoun ?? `${noun}s`);
+}
+
+/**
+ * The weak-evidence line under a distance (Phase 14), on the same rule as a partial
+ * proximity: say so only when some shots had no position. Every shot from before
+ * positions existed is an attempt without an observation, so for a while this line
+ * is the honest one — "from 9 of 40 drives".
+ */
+export function distanceSampleLabel(
+  metric: Metric | null | undefined,
+  noun: string,
+  pluralNoun?: string,
+): string | null {
+  if (!metric || metric.attempts === 0) return null;
+  const nouns = plural(metric.attempts, noun, pluralNoun);
+  if (metric.observations === 0) return `no distance on ${metric.attempts} ${nouns}`;
+  if (metric.observations >= metric.attempts) return null;
+  return `from ${metric.observations} of ${metric.attempts} ${nouns}`;
 }
 
 /** "3 drives", "1 round" — a bare count, always with its unit. */

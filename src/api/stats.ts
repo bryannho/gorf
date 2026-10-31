@@ -12,6 +12,10 @@
 import { supabase } from '../lib/supabase';
 import type {
   ApproachByClub,
+  ApproachByDistance,
+  ApproachDistanceBucket,
+  ClubDistances,
+  DriveDistance,
   ApproachClubBreakdown,
   ApproachMatrix,
   DirectionBreakdown,
@@ -788,6 +792,82 @@ export async function fetchScoreTrend(filters: StatsFilters = {}): Promise<Score
   if (error) throw error;
   const row = narrow<TrendRow>(data, 'score_trend');
   return { rounds: row.rounds, points: row.points.map(toTrendPoint) };
+}
+
+// --- distances (Phase 14) ----------------------------------------------------
+
+type DriveDistanceRow = {
+  attempts: number;
+  drive_distance: MetricRow;
+  clubs: { club: Club; attempts: number; drive_distance: MetricRow }[];
+};
+
+type ClubDistancesRow = {
+  attempts: number;
+  observations: number;
+  clubs: { club: Club; attempts: number; observations: number; median_yards: number | null }[];
+};
+
+type ApproachByDistanceRow = {
+  attempts: number;
+  observations: number;
+  buckets: {
+    bucket: ApproachDistanceBucket;
+    attempts: number;
+    gir_pct: MetricRow;
+    avg_proximity: MetricRow;
+  }[];
+};
+
+/** Drive distance (§10 Phase 14): mean yards off the tee, overall and per club. */
+export async function fetchDriveDistance(filters: StatsFilters = {}): Promise<DriveDistance> {
+  const { data, error } = await supabase.rpc('stats_drive_distance', rpcArgs(filters));
+  if (error) throw error;
+  const row = narrow<DriveDistanceRow>(data, 'stats_drive_distance');
+  return {
+    attempts: Number(row.attempts),
+    driveDistance: toMetric(row.drive_distance),
+    clubs: (row.clubs ?? []).map((c) => ({
+      club: c.club,
+      attempts: Number(c.attempts),
+      driveDistance: toMetric(c.drive_distance),
+    })),
+  };
+}
+
+/** Club distances (§10 Phase 14): median yards per club, tee shots and approaches. */
+export async function fetchClubDistances(filters: StatsFilters = {}): Promise<ClubDistances> {
+  const { data, error } = await supabase.rpc('club_distances', rpcArgs(filters));
+  if (error) throw error;
+  const row = narrow<ClubDistancesRow>(data, 'club_distances');
+  return {
+    attempts: Number(row.attempts),
+    observations: Number(row.observations),
+    clubs: (row.clubs ?? []).map((c) => ({
+      club: c.club,
+      attempts: Number(c.attempts),
+      observations: Number(c.observations),
+      // Null stays null: no observed shot is "no distance", not "0 yards".
+      medianYards: c.median_yards === null ? null : Number(c.median_yards),
+    })),
+  };
+}
+
+/** Approach by starting distance (§10 Phase 14): all four buckets, nearest first. */
+export async function fetchApproachByDistance(filters: StatsFilters = {}): Promise<ApproachByDistance> {
+  const { data, error } = await supabase.rpc('approach_by_distance', rpcArgs(filters));
+  if (error) throw error;
+  const row = narrow<ApproachByDistanceRow>(data, 'approach_by_distance');
+  return {
+    attempts: Number(row.attempts),
+    observations: Number(row.observations),
+    buckets: (row.buckets ?? []).map((b) => ({
+      bucket: b.bucket,
+      attempts: Number(b.attempts),
+      girPct: toMetric(b.gir_pct),
+      avgProximity: toMetric(b.avg_proximity),
+    })),
+  };
 }
 
 /**

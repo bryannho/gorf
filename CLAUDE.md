@@ -44,6 +44,11 @@ These come from the spec and are not negotiable without changing it first:
   it is serialized to source, so it can import nothing and everything it needs —
   formatted figures, ramp colours — arrives as props. `index.ts` is the controller
   the app talks to. See live-activity-spec.md.
+- **GPS:** `src/location/` is the only code that touches `expo-location` (the round's
+  watcher) and the on-device copy of a course's map. `src/geo/` is pure geometry —
+  haversine, front/middle/back, hazards on the line of play — and unit-tested. `RoundGeoContext`
+  runs the watcher for exactly as long as a round exists. See gps-and-social-spec.md
+  Part A.
 - **Supabase client:** `src/lib/supabase.ts` — singleton, imported everywhere
 
 ### Backend (Supabase)
@@ -51,7 +56,7 @@ These come from the spec and are not negotiable without changing it first:
 - **Database:** Postgres 17, project ref `fujyceiqhnvxaegoutpc`
 - **Auth:** Supabase Auth, email/password only (no Google SSO)
 - **RLS:** enabled on every table, scoped to `auth.uid()` through `owns_round()` / `owns_round_hole()` helpers
-- **Edge Functions:** `supabase/functions/course-search` — GolfCourseAPI proxy; the vendor key lives in the `GOLF_COURSE_API_KEY` secret and never reaches the client
+- **Edge Functions:** `supabase/functions/course-search` — GolfCourseAPI proxy; the vendor key lives in the `GOLF_COURSE_API_KEY` secret and never reaches the client. `supabase/functions/course-geometry` — OpenStreetMap (Overpass) → numbered holes → `course_hole_features`, cached per course; the matching is pure code in `matching.ts`, tested under Jest
 - **Analytics:** SQL views + `SECURITY INVOKER` RPCs. See §7 and the metric table in §10 of the implementation plan.
 - **Migrations:** `supabase/migrations/`, timestamped. Never edit an applied migration — add a new one.
 

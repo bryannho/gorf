@@ -1,3 +1,4 @@
+import type { GreenCentre } from '../geo/courseGeometry';
 import type { HoleTracking, Shot } from '../types/domain';
 import type { ActiveRound, LocalHole, SyncState } from './types';
 
@@ -13,6 +14,14 @@ export type ActiveRoundAction =
   | { type: 'SET_TRACKING_MODE'; holeNumber: number; mode: HoleTracking }
   | { type: 'SET_QUICK_SCORE'; holeNumber: number; score: number | null; putts: number | null }
   | { type: 'MARK_SYNC'; holeNumbers: number[]; sync: SyncState; resetAttempts?: boolean }
+  /** Snapshot green centres from course data. Fills only holes that have none. */
+  | { type: 'SET_GREEN_CENTRES'; centres: Record<number, GreenCentre> }
+  | {
+      type: 'MARK_GREEN';
+      holeNumber: number;
+      mark: { id: string; lat: number; lng: number; accuracyM: number };
+    }
+  | { type: 'GREEN_MARK_SYNCED'; holeNumber: number; markId: string }
   | { type: 'CLEAR' };
 
 /**
@@ -121,9 +130,61 @@ export function activeRoundReducer(
       return changed ? { ...state, holes } : state;
     }
 
+    case 'SET_GREEN_CENTRES': {
+      // Fill, never overwrite: a centre already on the hole is the one this round
+      // has been measuring to, and moving it would move the round's numbers (§4).
+      // A filled hole goes PENDING so the snapshot reaches `round_holes.green_*`,
+      // where the distance metrics read it.
+      const holes = { ...state.holes };
+      let changed = false;
+      for (const [key, centre] of Object.entries(action.centres)) {
+        const hole = holes[Number(key)];
+        if (!hole || hole.green) continue;
+        holes[hole.holeNumber] = { ...hole, green: centre, sync: 'PENDING', syncAttempts: 0 };
+        changed = true;
+      }
+      return changed ? touch({ ...state, holes }) : state;
+    }
+
+    case 'MARK_GREEN': {
+      const hole = state.holes[action.holeNumber];
+      // Marking is offered only where a hole has no green; a second tap is a no-op
+      // rather than a way to drag a centre around mid-round.
+      if (!hole || hole.green) return state;
+      const { id, lat, lng, accuracyM } = action.mark;
+      return replaceHole(state, {
+        ...hole,
+        green: { lat, lng, source: 'MARK' },
+        greenMark: { id, lat, lng, accuracyM, synced: false },
+        sync: 'PENDING',
+        syncAttempts: 0,
+      });
+    }
+
+    case 'GREEN_MARK_SYNCED': {
+      const hole = state.holes[action.holeNumber];
+      if (!hole?.greenMark || hole.greenMark.id !== action.markId || hole.greenMark.synced) return state;
+      // Bookkeeping, like MARK_SYNC: no updatedAt bump.
+      return {
+        ...state,
+        holes: { ...state.holes, [hole.holeNumber]: { ...hole, greenMark: { ...hole.greenMark, synced: true } } },
+      };
+    }
+
     default:
       return state;
   }
+}
+
+/** Green marks the server has not acknowledged yet, in play order. */
+export function unsyncedGreenMarks(round: ActiveRound): { holeNumber: number; id: string; lat: number; lng: number; accuracyM: number }[] {
+  return Object.values(round.holes)
+    .filter((h) => h.greenMark && !h.greenMark.synced)
+    .sort((a, b) => a.holeNumber - b.holeNumber)
+    .map((h) => {
+      const m = h.greenMark as NonNullable<LocalHole['greenMark']>;
+      return { holeNumber: h.holeNumber, id: m.id, lat: m.lat, lng: m.lng, accuracyM: m.accuracyM };
+    });
 }
 
 // --- helpers -----------------------------------------------------------------
