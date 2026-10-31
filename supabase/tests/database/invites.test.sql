@@ -226,7 +226,7 @@ select is(pg_temp.throws_as(pg_temp.uid('I'), pg_temp.invite_sql(pg_temp.g1(), '
   'a friend with a block against someone already on the card can''t be invited — and the sentence names nobody');
 select is(pg_temp.throws_as(pg_temp.uid('I'), pg_temp.invite_sql(pg_temp.g1(), 'F1', 'N')),
   'You can only invite friends.', 'one bad pick refuses the whole batch…');
-select is((select count(*)::int from public.group_invites), 0, '…so nothing was sent');
+select is((select count(*)::int from public.group_invites where group_id = pg_temp.g1()), 0, '…so nothing was sent');
 select is(pg_temp.throws_as(pg_temp.uid('F1'), pg_temp.invite_sql(pg_temp.g1(), 'F2')),
   'Not in this group.', 'only a member can invite to a group');
 
