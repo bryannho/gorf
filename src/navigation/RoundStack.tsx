@@ -2,6 +2,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Pressable, StyleSheet, Text } from 'react-native';
 
 import { CourseSearchScreen } from '../screens/round/CourseSearchScreen';
+import { HoleMapScreen } from '../screens/round/HoleMapScreen';
 import { HoleTrackerScreen } from '../screens/round/HoleTrackerScreen';
 import { ManualCourseScreen } from '../screens/round/ManualCourseScreen';
 import { RoundScorecardScreen } from '../screens/round/RoundScorecardScreen';
@@ -56,6 +57,14 @@ export function RoundStack() {
         // HoleTracker has no header and therefore no title, so the back button
         // would otherwise fall back to printing the route name at the golfer.
         options={{ title: 'Scorecard', headerBackTitle: 'Round' }}
+      />
+      <Stack.Screen
+        name="HoleMap"
+        component={HoleMapScreen}
+        // Pushed over the tracker rather than replacing it, so the tracker — and
+        // whatever was half-entered on it — is exactly where it was on the way back.
+        // The map's own pan gesture owns horizontal swipes, so back is the button.
+        options={{ title: 'Hole', headerBackTitle: 'Round', gestureEnabled: false }}
       />
       <Stack.Screen
         name="RoundSummary"

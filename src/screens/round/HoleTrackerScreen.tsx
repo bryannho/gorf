@@ -1,7 +1,7 @@
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as Crypto from 'expo-crypto';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -67,11 +67,24 @@ export function HoleTrackerScreen({ navigation }: Props) {
    * The card can move the golfer to another hole while this screen sits mounted
    * underneath it, so the panel's per-hole state is dropped on the way back in —
    * otherwise a purpose overridden on hole 5 would still be selected on hole 7.
+   *
+   * Only when the hole actually changed, though. The hole map is pushed over this
+   * screen too, and a golfer who checks a carry mid-edit should come back to the
+   * edit they left, not to a reset panel.
    */
+  const currentHoleNumber = round?.currentHole ?? null;
+  const holeWhenLeft = useRef<number | null>(null);
+  const currentHoleRef = useRef(currentHoleNumber);
+  currentHoleRef.current = currentHoleNumber;
   useFocusEffect(
     useCallback(() => {
-      setEditingShotId(null);
-      setPurposeOverride(null);
+      if (holeWhenLeft.current !== null && holeWhenLeft.current !== currentHoleRef.current) {
+        setEditingShotId(null);
+        setPurposeOverride(null);
+      }
+      return () => {
+        holeWhenLeft.current = currentHoleRef.current;
+      };
     }, []),
   );
 
@@ -369,6 +382,10 @@ export function HoleTrackerScreen({ navigation }: Props) {
           yardages={yardages}
           note={yardageNote}
           onMarkGreen={showMarkGreen ? onMarkGreen : undefined}
+          onOpenMap={() => {
+            tapFeedback();
+            navigation.navigate('HoleMap', { holeNumber: hole.holeNumber });
+          }}
         />
       </View>
 

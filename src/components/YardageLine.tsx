@@ -1,8 +1,7 @@
-import type { ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { GreenYardages } from '../geo/yardage';
-import { colors, hitSize, spacing, typography } from '../theme';
+import { colors, hitSize, radii, sizes, spacing, typography } from '../theme';
 import { Button } from './Button';
 
 /** Why a yardage is missing, said once beside the `—` rather than left to guess at. */
@@ -19,8 +18,8 @@ type Props = {
   note: YardageNote;
   /** "Mark this green" — offered only where a hole has no green and you're on it. */
   onMarkGreen?: () => void;
-  /** The trailing slot: the map button, when there is one. */
-  trailing?: ReactNode;
+  /** Opens the hole map. */
+  onOpenMap?: () => void;
 };
 
 /**
@@ -35,7 +34,7 @@ type Props = {
  * Figures are the mono `figure` tier — this is data, not a headline — with the
  * middle a size up, since it is the one a club gets chosen from.
  */
-export function YardageLine({ yardages, note, onMarkGreen, trailing }: Props) {
+export function YardageLine({ yardages, note, onMarkGreen, onOpenMap }: Props) {
   const hasEdges = yardages.front !== null && yardages.back !== null;
 
   return (
@@ -49,7 +48,16 @@ export function YardageLine({ yardages, note, onMarkGreen, trailing }: Props) {
       {onMarkGreen ? (
         <Button title="Mark this green" onPress={onMarkGreen} variant="secondary" size="sm" />
       ) : null}
-      {trailing}
+      {onOpenMap ? (
+        <Pressable
+          onPress={onOpenMap}
+          accessibilityRole="button"
+          accessibilityLabel="Open the hole map"
+          style={({ pressed }) => [styles.mapButton, pressed && styles.pressed]}
+        >
+          <Text style={styles.mapText}>MAP</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -92,4 +100,16 @@ const styles = StyleSheet.create({
   valueLg: { ...typography.figureLg, color: colors.text },
   missing: { color: colors.borderStrong },
   note: { ...typography.count, color: colors.textMuted },
+  mapButton: {
+    minWidth: hitSize.min,
+    minHeight: hitSize.min,
+    paddingHorizontal: spacing.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radii.sm,
+    borderWidth: sizes.ruleWidth,
+    borderColor: colors.borderStrong,
+  },
+  mapText: { ...typography.label, color: colors.text },
+  pressed: { opacity: 0.6 },
 });

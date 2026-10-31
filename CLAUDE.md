@@ -46,7 +46,7 @@ These come from the spec and are not negotiable without changing it first:
   the app talks to. See live-activity-spec.md.
 - **GPS:** `src/location/` is the only code that touches `expo-location` (the round's
   watcher) and the on-device copy of a course's map. `src/geo/` is pure geometry —
-  haversine and front/middle/back — and unit-tested. `RoundGeoContext`
+  haversine, front/middle/back, hazards on the line of play — and unit-tested. `RoundGeoContext`
   runs the watcher for exactly as long as a round exists. See gps-and-social-spec.md
   Part A.
 - **Supabase client:** `src/lib/supabase.ts` — singleton, imported everywhere
