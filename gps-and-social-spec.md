@@ -395,7 +395,105 @@ Start round → course → tees → [ Play alone | Start a group | Join a group 
 - **Group size:** 4 players plus guests, matching a tee time.
 - **Live Activity stays solo.** Showing friends' scores on the Lock Screen means pushing
   updates while the app is closed, which is the APNs half that
-  live-activity-spec.md §2 deliberately avoids.
+  live-activity-spec.md §2 deliberately avoids. Invites (B3.1) use push. The Live
+  Activity still doesn't.
+
+### B3.1 Inviting friends (Phase 18)
+
+Invites replace "get the code to them yourself". Nothing is texted: the group share link
+is removed, and the code is only read out or scanned.
+
+```text
+Start round → course → tees → Who's playing?  [ Sam ✓ ] [ Jo ✓ ] [ Alex ]  → Start
+                                     ↓ (push + in-app)
+     Sam's phone:  ┌─────────────────────────────────────────┐
+                   │ JO INVITED YOU · RANCHO PARK  [Not now] [Join] │  ← stays until answered
+                   └─────────────────────────────────────────┘
+```
+
+**Sending.** Picking friends is optional, so "Start" with nobody picked is still a
+solo round. If you pick someone, a group is created and an invite goes to each friend
+picked. Recent playing partners are listed first. Members plus pending invites are
+capped at 4. You can also invite more friends mid-round from the group card.
+
+**Friends who are already in a round can be invited.** The invite says so
+("Sam · thru 6"), and Sam decides what to do when answering it (below).
+
+**Receiving.** The **invite bar** is the main surface, and push is only how it gets
+noticed:
+
+- **Placement:** a bar pinned to the bottom of the screen, mounted at the root so it
+  shows over every tab and over the round flow.
+  - On the tabs it sits just above the tab bar.
+  - On the HoleTracker it sits directly above the footer, and the screen's layout
+    *makes room for it*. It never floats over the entry panel, so no control is covered
+    and the 44 pt targets hold.
+- **Contents:** who invited you, the course, and **Join** / **Not now**. With more than
+  one invite pending, it shows the newest with "+1".
+- **How long it stays:** until you answer it or it expires. It isn't swiped away.
+  "Not now" declines that invite and the bar goes.
+- **How it arrives:** Realtime on the golfer's own `group_invites` rows while the app
+  is open, plus a fetch on launch and on returning to the foreground. When the app is
+  closed, a push notification ("Jo invited you to play Rancho Park") deep-links to
+  `gorf://invite/<id>`, which opens the bar's Join flow.
+
+**Join** depends on what the invitee is doing. A device holds one active round.
+
+| Invitee's state | What Join does |
+| --- | --- |
+| No round in progress | Group's course → pick tees → round starts in the group |
+| Round in progress, **same course**, not in a group | That round joins the group. No new round, no shots touched |
+| Same course, already in another group | Confirm "Leave Pat's group and join Jo's?"; leave, then join |
+| Round in progress at a **different course** | Confirm "Finish your round at Brookside first?" with *Finish & join* / *Cancel*. Finish runs the normal finish flow, then continues as "no round" |
+
+Join re-checks capacity, expiry and blocks on the server. A failure shows as a plain
+sentence on the bar, such as "That group is full."
+
+**Schema.**
+
+```sql
+create table group_invites (
+  id          uuid primary key default gen_random_uuid(),
+  group_id    uuid not null references round_groups (id) on delete cascade,
+  inviter_id  uuid references users (id) on delete set null,
+  invitee_id  uuid not null references users (id) on delete cascade,
+  status      invite_status not null default 'PENDING',  -- PENDING, ACCEPTED, DECLINED
+  notified_at timestamptz,                               -- push sent; makes sending idempotent
+  created_at  timestamptz not null default now(),
+  unique (group_id, invitee_id)
+);
+
+create table push_tokens (
+  user_id    uuid not null references users (id) on delete cascade,
+  token      text not null,                 -- Expo push token
+  platform   text not null,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, token)
+);
+```
+
+- **RLS:** an invitee reads their own invites. An inviter reads the invites for groups
+  they're in. All writes go through RPCs (`invite_to_group`, `answer_invite`), which
+  require an accepted friendship, no block in either direction, an open group, and
+  capacity. An invite is "expired" when its group is no longer open
+  (`group_is_open()`). It's never a stored status.
+- **Push sending:** after `invite_to_group` returns, the client calls an Edge Function,
+  `notify-group-invites`, with the group id. Using the service role, it sends to each
+  pending invitee whose `notified_at` is null, through the Expo push API, then sets
+  `notified_at`. A retry never double-sends. Push failures are logged and swallowed,
+  because the bar still shows the invite.
+- **Permission:** asked the first time you send an invite, or the first time you
+  accept a friend request ("so friends can invite you to rounds"). Never at launch.
+  Refusing is fine, since the bar still works.
+- **Entitlement:** the push entitlement is now needed, so
+  `plugins/withoutPushEntitlement` is removed and `expo-notifications` is configured.
+  The EAS APNs key is a manual step.
+
+**Codes: four characters.** The alphabet has no 0/O or 1/I, which leaves 32 symbols,
+so 32⁴ ≈ 1.05 M codes, live for at most 12 hours. `join_group` and `peek_group` allow
+10 failed attempts per user per hour (a `join_attempts` table). The format check
+accepts the old 6-character codes too, until they expire. The code and QR stay for
+golfers who aren't friends in the app yet.
 
 ### B4. One scorer for the group (guests)
 

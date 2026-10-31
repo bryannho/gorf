@@ -135,7 +135,7 @@ In `.env` (gitignored):
 
 ## Working Agreements
 
-- **Follow the phase order** in §9 of the implementation plan. Phases 0→3 are a dependency chain; don't start Phase 4 work before the active-round reducer exists. Phases 11–17 are two chains, 11→15→16→17 (social) and 12→13→14 (GPS). They can run in parallel, but stay in order within each chain.
+- **Follow the phase order** in §9 of the implementation plan. Phases 0→3 are a dependency chain; don't start Phase 4 work before the active-round reducer exists. Phases 11–18 are two chains, 11→15→16→17→18 (social) and 12→13→14 (GPS). They can run in parallel, but stay in order within each chain.
 - **Migrations are additive.** Applied migration files are immutable.
 - **Run `npx tsc --noEmit` before declaring anything done.** For SQL work, run `npx supabase test db`.
 - **Metric changes require a test.** Anything touching a view or stats RPC updates the pgTAP fixture assertions in `supabase/tests/`.

@@ -1226,7 +1226,13 @@ honestly.
 
 ## Group Rounds
 
-* Up to four golfers join one round with a short code or link.
+* Up to four golfers play together. When starting a round, the golfer picks friends
+  to invite. Each friend gets a push notification, plus a bar at the bottom of the app
+  with **Join** / **Not now** that stays until they answer.
+* Friends already in a round can be invited. Joining attaches their round if it's at
+  the same course, and otherwise asks them to finish it first.
+* Golfers who aren't friends in the app join with a 4-character code or QR code, read
+  out or scanned. Nothing is sent by text.
 * Each golfer keeps **their own round**, on their own phone and tees. Their stats are
   unaffected by playing in a group.
 * A live group scorecard shows each player's score and "thru" hole. A player who loses

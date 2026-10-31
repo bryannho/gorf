@@ -544,7 +544,7 @@ See [phase-10-corrections.md](phase-10-corrections.md).
 
 Spec: overview.md §29–§30. Design detail: [gps-and-social-spec.md](gps-and-social-spec.md).
 There are two independent chains, which can be built in parallel:
-**11 → 15 → 16 → 17** (social) and **12 → 13 → 14** (GPS).
+**11 → 15 → 16 → 17 → 18** (social) and **12 → 13 → 14** (GPS).
 
 ### Phase 11 — Account deletion *(done)*
 - `delete_account()` RPC (or an Edge Function using the service role, if `auth.users`
@@ -633,6 +633,22 @@ There are two independent chains, which can be built in parallel:
   the scorer's round is still in progress; it creates the claimer's own COMPLETED round
   on the scorer's hole snapshot, scored holes QUICK and blank ones SKIPPED, outside the
   group. Guest entry needs a connection; it is not queued offline.
+
+### Phase 18 — Invites and push (S4)
+- Design: gps-and-social-spec.md B3.1
+- Migration: `invite_status` enum, `group_invites`, `push_tokens`, `join_attempts`;
+  RPCs `invite_to_group()` / `answer_invite()`; 4-character codes (the check accepts
+  6 until those expire); attempt limiting in `join_group()` / `peek_group()`
+- Edge Function `notify-group-invites` (service role → Expo push API, idempotent on
+  `notified_at`)
+- `expo-notifications` + token registration; `withoutPushEntitlement` removed
+- "Who's playing?" step in Round Setup; invite from the group card mid-round; the root
+  invite bar (Realtime + fetch on launch/foreground); `gorf://invite/<id>`; the four
+  Join paths; the group share link removed
+- **Done when:** pgTAP covers invite RLS, friendship/block/capacity/expiry refusals and
+  attempt limiting. Each of the four Join paths is unit-tested. On a device, a push
+  arrives with the app closed and opens the Join flow, and the bar never covers a
+  tracker control.
 
 ---
 
