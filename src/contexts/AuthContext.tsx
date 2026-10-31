@@ -23,6 +23,12 @@ type AuthContextValue = {
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string, name?: string) => Promise<{ needsConfirmation: boolean }>;
   signOut: () => Promise<void>;
+  /**
+   * Drops the session on this device only, without telling the server. The one
+   * caller is account deletion: the user is already gone server-side, so a global
+   * sign-out would only fail on a session that no longer has an owner.
+   */
+  forgetSession: () => Promise<void>;
   sendPasswordReset: (email: string) => Promise<void>;
   updatePassword: (password: string) => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -175,6 +181,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setPasswordRecovery(false);
   }, []);
 
+  const forgetSession = useCallback(async () => {
+    await supabase.auth.signOut({ scope: 'local' });
+    setPasswordRecovery(false);
+  }, []);
+
   const sendPasswordReset = useCallback(async (email: string) => {
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
       redirectTo: RECOVERY_REDIRECT,
@@ -205,6 +216,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signIn,
       signUp,
       signOut,
+      forgetSession,
       sendPasswordReset,
       updatePassword,
       refreshProfile,
@@ -219,6 +231,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signIn,
       signUp,
       signOut,
+      forgetSession,
       sendPasswordReset,
       updatePassword,
       refreshProfile,

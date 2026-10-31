@@ -303,3 +303,24 @@ describe('isHoleComplete', () => {
     expect(isHoleComplete(hole(1), 1)).toBe(false);
   });
 });
+
+describe('SET_GROUP', () => {
+  it('records the group on the round without marking any hole for sync', () => {
+    const state = round([hole(1), hole(2)]);
+    const next = activeRoundReducer(state, { type: 'SET_GROUP', groupId: 'group-1' });
+
+    expect(next?.meta.groupId).toBe('group-1');
+    // Membership is server state; echoing it locally must not re-send a hole.
+    expect(next && pendingHoleNumbers(next)).toEqual([]);
+  });
+
+  it('is a no-op when nothing changes, so a round from before groups stays as it was', () => {
+    const state = round([hole(1)]);
+    expect(activeRoundReducer(state, { type: 'SET_GROUP', groupId: null })).toBe(state);
+  });
+
+  it('clears the group when the golfer leaves it', () => {
+    const joined = activeRoundReducer(round([hole(1)]), { type: 'SET_GROUP', groupId: 'g' });
+    expect(activeRoundReducer(joined, { type: 'SET_GROUP', groupId: null })?.meta.groupId).toBeNull();
+  });
+});

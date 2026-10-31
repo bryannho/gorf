@@ -3,6 +3,9 @@ import { Pressable, StyleSheet, Text } from 'react-native';
 
 import { CourseSearchScreen } from '../screens/round/CourseSearchScreen';
 import { HoleMapScreen } from '../screens/round/HoleMapScreen';
+import { GroupScreen } from '../screens/round/GroupScreen';
+import { GuestScoresScreen } from '../screens/round/GuestScoresScreen';
+import { JoinGroupScreen } from '../screens/round/JoinGroupScreen';
 import { HoleTrackerScreen } from '../screens/round/HoleTrackerScreen';
 import { ManualCourseScreen } from '../screens/round/ManualCourseScreen';
 import { RoundScorecardScreen } from '../screens/round/RoundScorecardScreen';
@@ -44,6 +47,19 @@ export function RoundStack() {
         })}
       />
       <Stack.Screen name="ManualCourse" component={ManualCourseScreen} options={{ title: 'New course' }} />
+      <Stack.Screen
+        name="JoinGroup"
+        component={JoinGroupScreen}
+        options={({ navigation }) => ({
+          title: 'Join a group',
+          // A link can open this as the modal's first screen, with nothing behind it.
+          headerLeft: navigation.canGoBack()
+            ? undefined
+            : () => <CancelButton onPress={() => navigation.getParent()?.goBack()} />,
+        })}
+      />
+      <Stack.Screen name="Group" component={GroupScreen} options={{ title: 'Group', headerBackTitle: 'Round' }} />
+      <Stack.Screen name="GuestScores" component={GuestScoresScreen} options={{ title: 'Guest', headerBackTitle: 'Group' }} />
       <Stack.Screen name="TeeSetSelect" component={TeeSetSelectScreen} options={{ title: 'Select tees' }} />
       <Stack.Screen name="RoundSetup" component={RoundSetupScreen} options={{ title: 'Round setup' }} />
       <Stack.Screen

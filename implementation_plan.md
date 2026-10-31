@@ -22,7 +22,7 @@ Architecture follows the SipPing app (Expo + Supabase), with deliberate departur
 | Scope | Through TestFlight beta, reusing SipPing's `scripts/` release helpers |
 | Auth | Supabase Auth — email/password only (no Google SSO) |
 | Course geometry | OpenStreetMap via Overpass, proxied and cached by an Edge Function (`course-geometry`); crowd-marked greens fill the gaps. GeoJSON in `jsonb`, no PostGIS |
-| Maps & location | `react-native-maps` (Apple Maps satellite) and `expo-location`, When In Use, continuing in the background during a round |
+| Maps & location | `react-native-maps` (Apple Maps satellite) and `expo-location`, When In Use, continuing in the background during a round through an `expo-task-manager` task (`watchPositionAsync` cannot run in the background) |
 | Shot positions | Captured at log time, no extra tap; distances derived in SQL, never stored |
 | Social | Friends by username/link, rounds `FRIENDS`-visible by default, shots never shared; group rounds link members' own rounds; guests in their own tables |
 
@@ -196,6 +196,10 @@ Same shape as SipPing's policies:
 - `round_holes`, `shots` — ownership checked through a `SECURITY DEFINER` helper `owns_round(round_id)` / `owns_round_hole(round_hole_id)`, avoiding recursive policy evaluation
 - `courses`, `tee_sets`, `tee_set_holes` — `SELECT` for any authenticated user; writes only via the Edge Function's service-role key
 - Cascade deletes: round → holes → shots; `auth.users` → everything (satisfies spec §15 account deletion)
+- *Phase 15:* `rounds` and `round_holes` gain a second, permissive SELECT policy,
+  `can_view_round()`. `shots` never does: every shots policy is `owns_round_hole()`,
+  and pgTAP asserts it. `friendships` / `blocks` are SELECT-only for participants;
+  every write is an RPC. `reports` has no client access at all.
 
 ---
 
@@ -542,10 +546,14 @@ Spec: overview.md §29–§30. Design detail: [gps-and-social-spec.md](gps-and-s
 There are two independent chains, which can be built in parallel:
 **11 → 15 → 16 → 17** (social) and **12 → 13 → 14** (GPS).
 
-### Phase 11 — Account deletion
+### Phase 11 — Account deletion *(done)*
 - `delete_account()` RPC (or an Edge Function using the service role, if `auth.users`
   needs it) cascading every user-owned row; a confirm flow in Settings
 - **Done when:** deleting a test account leaves no row anywhere keyed to that user.
+- *Built as an RPC.* The `postgres` role owns `delete_account()` and holds DELETE on
+  `auth.users`, so no Edge Function or service-role key is needed. The pgTAP suite walks
+  every foreign key that points at a user, so a later table that forgets
+  `on delete cascade` / `set null` fails `supabase test db`.
 
 ### Phase 12 — Course geometry and yardages (G1)
 - Migration: `course_feature_kind` enum, `course_hole_features`, `green_marks` + RLS
@@ -576,25 +584,55 @@ There are two independent chains, which can be built in parallel:
 - **Done when:** `supabase test db` passes, a real round yields drive distances within
   ~10 yards of a rangefinder, and pre-G3 rounds show `—`, not 0.
 
-### Phase 15 — Friends (S1)
+### Phase 15 — Friends (S1) *(done)*
 - Migration: `users.username`, `friendships`, `blocks`, `reports`, `rounds.visibility`
   (default `FRIENDS`), `can_view_round()` + policies on `rounds` / `round_holes`
 - `friend_summary()` RPC. The existing stats RPCs stay `auth.uid()`-only
 - Username onboarding, friend requests, friend profile, block and report
 - **Done when:** a friend sees your finished scorecard but no shot, a blocked user sees
   nothing, and pgTAP covers every branch of `can_view_round()`.
+- *As built* (`20261102000200_friends.sql`, `supabase/tests/database/social.test.sql`):
+  profiles are read only through SECURITY DEFINER RPCs that return username + name, so
+  `users` (which holds the email) gets no new policy. `are_friends()` /
+  `is_blocked_between()` are not client-callable, so the graph can't be probed pair by
+  pair. A block reads as "no golfer has that username". The golfer's default
+  visibility is applied by an insert trigger; changing it offers to re-label past rounds.
+  Friends live under Overview (a header icon beside Settings), not a sixth tab.
 
-### Phase 16 — Group rounds (S2)
+### Phase 16 — Group rounds (S2) *(done, bar the four-phone check)*
 - Migration: `round_groups`, `rounds.group_id`; `can_view_round()` gains group members
 - Start / join a group (code, QR, link); a Realtime group scorecard; one standings line
   on the tracker
 - **Done when:** four phones play a group round with one of them in airplane mode for
   three holes, and every card converges after reconnecting.
+- *As built* (`20261102000300_group_rounds.sql`): membership is "has a round in the
+  group", set only by `create_group()` / `join_group()`; a trigger refuses a client
+  write to `rounds.group_id`. Codes are 6 characters from `gen_random_bytes`, open for
+  12 hours or until every member's round is COMPLETED. Group members see each other's
+  in-group round whatever its visibility (joining is agreeing to share the card); a
+  block still wins. `group_scorecard()` returns each hole's score plus a `complete`
+  flag (holed putt, quick-scored, or a later hole scored — the tracker's own rule), so
+  a hole in play is never shown as a 1. Realtime on `round_holes` / `rounds` only
+  triggers a re-read; reconnects, foregrounding and channel re-subscription re-read
+  too, which is what makes cards converge. The QR code is a hand-rolled byte-mode
+  encoder (`src/group/qr.ts`, versions 1–3, level M), cross-checked against an
+  independent encoder. Verified on the local stack with two clients: a member's hole
+  sync reaches the other over Realtime, and the other still reads no shots. The
+  four-phone airplane-mode check has not been run.
 
-### Phase 17 — Guests (S3)
+### Phase 17 — Guests (S3) *(done)*
 - Migration: `group_guests`, `guest_hole_scores`
 - Guest entry on the group scorecard; "claim this round" creates a `QUICK` round
 - **Done when:** guest scores appear on the group card and in no stats RPC result.
+- *As built* (`20261102000400_guests.sql`): any member may add up to four guests; only
+  the golfer who added a guest scores them. Guest scores are written through
+  `set_guest_score()` and live only in `guest_hole_scores` — pgTAP snapshots every stats
+  RPC before and after and asserts no view or other function reads the table. The claim
+  link carries a random token that only the scorer can read (column-level grant; the
+  table isn't published to Realtime). Claiming is refused to group members and while
+  the scorer's round is still in progress; it creates the claimer's own COMPLETED round
+  on the scorer's hole snapshot, scored holes QUICK and blank ones SKIPPED, outside the
+  group. Guest entry needs a connection; it is not queued offline.
 
 ---
 
@@ -772,7 +810,8 @@ game.
 Phases 0–10 are done. The MVP tracks a round end to end, derives every metric in §10
 from raw shots, and renders all five spec views in the Yardage Book language.
 
-Next: Phases 11–17, GPS and friends (§9). They have not been started.
+The social chain, Phases 11 and 15–17, is built (§9); the four-phone group check in
+Phase 16 is still to run on devices. The GPS chain, Phases 12–14, is separate.
 
 Standing decisions worth re-reading before the next change: §3.3 A–G (the schema
 forks, expensive to reverse), §7.3 (attempts vs observations), and §13 (the UI

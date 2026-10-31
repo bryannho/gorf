@@ -46,6 +46,12 @@ export type ActiveRoundMeta = {
   holeCount: HoleCount;
   startingNine: Nine | null;
   playedAt: string;
+  /**
+   * The group this round is on (Phase 16), or null/absent for a round played alone.
+   * Optional so rounds persisted before groups existed hydrate unchanged — no schema
+   * version bump, no discarded round.
+   */
+  groupId?: string | null;
 };
 
 export type ActiveRound = {

@@ -112,10 +112,20 @@ export const PUTT_BUCKET_FEET: Record<PuttBucket, number> = {
 
 // --- profile / bag -----------------------------------------------------------
 
+/**
+ * Who may see a finished round besides its owner (§30). FRIENDS by default; shots
+ * are never shared whichever this is.
+ */
+export type RoundVisibility = 'PRIVATE' | 'FRIENDS';
+
 export type UserProfile = {
   id: string;
   email: string;
   name: string | null;
+  /** Chosen at onboarding to Friends. Null until then — solo golfers never need one. */
+  username: string | null;
+  /** Applied to each new round by the database on insert. */
+  defaultRoundVisibility: RoundVisibility;
 };
 
 export type UserClub = {
@@ -262,6 +272,9 @@ export type RoundSummary = {
   startingNine: Nine | null;
   status: RoundStatus;
   notes: string | null;
+  visibility: RoundVisibility;
+  /** The group round this was played in, if any (Phase 16). */
+  groupId: string | null;
   score: number | null;
   toPar: number | null;
   putts: number | null;

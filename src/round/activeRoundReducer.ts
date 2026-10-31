@@ -22,6 +22,7 @@ export type ActiveRoundAction =
       mark: { id: string; lat: number; lng: number; accuracyM: number };
     }
   | { type: 'GREEN_MARK_SYNCED'; holeNumber: number; markId: string }
+  | { type: 'SET_GROUP'; groupId: string | null }
   | { type: 'CLEAR' };
 
 /**
@@ -169,6 +170,13 @@ export function activeRoundReducer(
         ...state,
         holes: { ...state.holes, [hole.holeNumber]: { ...hole, greenMark: { ...hole.greenMark, synced: true } } },
       };
+    }
+
+    case 'SET_GROUP': {
+      // Membership is server state echoed locally so the tracker knows to show the
+      // standings line; no hole changes, so nothing is marked for sync.
+      if ((state.meta.groupId ?? null) === action.groupId) return state;
+      return touch({ ...state, meta: { ...state.meta, groupId: action.groupId } });
     }
 
     default:

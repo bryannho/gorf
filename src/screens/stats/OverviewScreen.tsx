@@ -123,14 +123,24 @@ export function OverviewScreen() {
       >
         <View style={styles.header}>
           <Text style={styles.wordmark}>gorf</Text>
-          <Pressable
-            onPress={() => navigation.navigate('Settings')}
-            accessibilityRole="button"
-            accessibilityLabel="Settings"
-            hitSlop={spacing.md}
-          >
-            <Icon name="gear" size={21} />
-          </Pressable>
+          <View style={styles.headerActions}>
+            <Pressable
+              onPress={() => navigation.navigate('Friends')}
+              accessibilityRole="button"
+              accessibilityLabel="Friends"
+              hitSlop={spacing.md}
+            >
+              <Icon name="friends" size={21} />
+            </Pressable>
+            <Pressable
+              onPress={() => navigation.navigate('Settings')}
+              accessibilityRole="button"
+              accessibilityLabel="Settings"
+              hitSlop={spacing.md}
+            >
+              <Icon name="gear" size={21} />
+            </Pressable>
+          </View>
         </View>
 
         <View style={styles.bannerWrap}>
@@ -372,6 +382,7 @@ const styles = StyleSheet.create({
   },
   // The wordmark is one of the three places green survives on chrome (§11.1).
   wordmark: { ...typography.wordmark, color: colors.good },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.xl },
   bannerWrap: { paddingHorizontal: spacing.lg },
   startButton: { marginHorizontal: spacing.lg, marginBottom: spacing.xs },
   cta: {
