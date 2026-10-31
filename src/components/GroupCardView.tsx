@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { Alert, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 
 import { groupLink, groupShareLink, type GroupCard } from '../api/groups';
-import { standings, withLocalRound } from '../group/standings';
+import { standingsWithGuests, withLocalRound } from '../group/standings';
 import { useGroupCard } from '../hooks/useGroupCard';
 import { useSafetyActions } from '../hooks/useSafetyActions';
 import { formatToPar } from '../round/scoring';
@@ -23,8 +23,6 @@ type GroupCardViewProps = {
   /** The round on this phone, when it is in the group — its column comes from local state. */
   round: ActiveRound | null;
   myUserId: string | null;
-  /** Extra columns appended after the members (guests, Phase 17). */
-  extraColumns?: (card: GroupCard) => GroupColumn[];
   /** Rendered under the card — guest entry, leave button. */
   children?: (card: GroupCard) => ReactNode;
 };
@@ -37,12 +35,12 @@ type GroupCardViewProps = {
  * side and a column each. While the group is open the code, the QR and the link are
  * on the card too, so the fourth player can join from the first tee.
  */
-export function GroupCardView({ groupId, round, myUserId, extraColumns, children }: GroupCardViewProps) {
+export function GroupCardView({ groupId, round, myUserId, children }: GroupCardViewProps) {
   const { card: serverCard, loading, error } = useGroupCard(groupId);
   const { confirmBlock, report } = useSafetyActions();
 
   const card = useMemo(() => (serverCard ? withLocalRound(serverCard, round) : null), [serverCard, round]);
-  const table = useMemo(() => (card ? standings(card, myUserId) : []), [card, myUserId]);
+  const table = useMemo(() => (card ? standingsWithGuests(card, myUserId) : []), [card, myUserId]);
 
   if (loading && !card) return <LoadingView label="Loading the group" />;
   if (!card) return <ErrorText message={error ?? 'The group card could not be read.'} />;
@@ -61,7 +59,14 @@ export function GroupCardView({ groupId, round, myUserId, extraColumns, children
     // An unfinished hole stays blank on the card, never a "1" for the tee shot.
     scores: Object.fromEntries(m.holes.map((h) => [h.holeNumber, h.complete ? h.score : null])),
   }));
-  const columns = [...memberColumns, ...(extraColumns ? extraColumns(card) : [])];
+  // Guests go last, after everyone who keeps their own round (B4).
+  const guestColumns: GroupColumn[] = card.guests.map((g) => ({
+    key: g.id,
+    label: g.name,
+    guest: true,
+    scores: Object.fromEntries(g.holes.map((h) => [h.holeNumber, h.strokes])),
+  }));
+  const columns = [...memberColumns, ...guestColumns];
 
   function onMember(userId: string, username: string | null) {
     const person = { userId, username };
@@ -88,7 +93,9 @@ export function GroupCardView({ groupId, round, myUserId, extraColumns, children
           </View>
         ))}
         <BoardCaption>
-          {card.members.length} of {card.maxMembers} · each phone keeps its own round · updates as phones sync
+          {card.members.length} of {card.maxMembers}
+          {card.guests.length > 0 ? ` + ${card.guests.length} ${card.guests.length === 1 ? 'guest' : 'guests'}` : ''}
+          {' · each phone keeps its own round · updates as phones sync'}
         </BoardCaption>
       </Board>
 

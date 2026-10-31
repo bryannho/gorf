@@ -29,7 +29,7 @@ const WHAT_GOES = [
   'Every round, hole and shot you have logged',
   'Your club bag and any courses you entered by hand',
   'Your username, your friends, requests, blocks and reports',
-  'Your column on any group card — the card stays for the others',
+  'Your column on any group card — the card, and guests you scored, stay for the others',
   'Your sign-in, on every device',
 ];
 

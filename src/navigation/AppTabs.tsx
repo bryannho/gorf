@@ -15,6 +15,7 @@ import { RoundStatsScreen } from '../screens/rounds/RoundStatsScreen';
 import { RoundsListScreen } from '../screens/rounds/RoundsListScreen';
 import { ShotEditScreen } from '../screens/rounds/ShotEditScreen';
 import { GroupCardScreen } from '../screens/rounds/GroupCardScreen';
+import { ClaimGuestScreen } from '../screens/rounds/ClaimGuestScreen';
 import { ClubBagScreen } from '../screens/settings/ClubBagScreen';
 import { DeleteAccountScreen } from '../screens/settings/DeleteAccountScreen';
 import { BlockedUsersScreen } from '../screens/friends/BlockedUsersScreen';
@@ -109,6 +110,7 @@ function RoundsStack() {
       <RoundsNav.Screen name="HoleEdit" component={HoleEditScreen} options={{ title: 'Edit hole' }} />
       <RoundsNav.Screen name="ShotEdit" component={ShotEditScreen} options={{ title: 'Edit shot' }} />
       <RoundsNav.Screen name="GroupCard" component={GroupCardScreen} options={{ title: 'Group card' }} />
+      <RoundsNav.Screen name="ClaimGuest" component={ClaimGuestScreen} options={{ title: 'Claim round' }} />
     </RoundsNav.Navigator>
   );
 }

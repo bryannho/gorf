@@ -36,13 +36,29 @@ export type GroupMember = {
   holes: GroupHole[];
 };
 
+/**
+ * A golfer without the app, scored on someone else's phone (B4). Their strokes live in
+ * their own table and never enter anybody's statistics.
+ */
+export type GroupGuest = {
+  id: string;
+  name: string;
+  addedBy: string | null;
+  claimed: boolean;
+  /** Only returned to the guest's scorer, and only until the guest is claimed. */
+  claimToken: string | null;
+  holes: { holeNumber: number; strokes: number }[];
+};
+
 export type GroupCard = {
   id: string;
   joinCode: string;
   createdBy: string | null;
   open: boolean;
   maxMembers: number;
+  maxGuests: number;
   members: GroupMember[];
+  guests: GroupGuest[];
 };
 
 export type GroupPeek = {
@@ -97,6 +113,7 @@ type CardJson = {
     created_by: string | null;
     open: boolean;
     max_members: number;
+    max_guests?: number;
   } | null;
   members: {
     user_id: string;
@@ -107,6 +124,14 @@ type CardJson = {
     course_name: string;
     tee_set_name: string;
     holes: { hole_number: number; par: number; score: number | null; complete: boolean }[];
+  }[];
+  guests?: {
+    id: string;
+    name: string;
+    added_by: string | null;
+    claimed: boolean;
+    claim_token: string | null;
+    holes: { hole_number: number; strokes: number }[];
   }[];
 };
 
@@ -126,6 +151,7 @@ export async function fetchGroupCard(groupId: string): Promise<GroupCard> {
     createdBy: card.group.created_by,
     open: card.group.open,
     maxMembers: card.group.max_members,
+    maxGuests: card.group.max_guests ?? 0,
     members: card.members.map((m) => ({
       userId: m.user_id,
       username: m.username,
@@ -140,6 +166,14 @@ export async function fetchGroupCard(groupId: string): Promise<GroupCard> {
         score: h.score,
         complete: h.complete,
       })),
+    })),
+    guests: (card.guests ?? []).map((g) => ({
+      id: g.id,
+      name: g.name,
+      addedBy: g.added_by,
+      claimed: g.claimed,
+      claimToken: g.claim_token,
+      holes: g.holes.map((h) => ({ holeNumber: h.hole_number, strokes: h.strokes })),
     })),
   };
 }
@@ -171,6 +205,11 @@ export function subscribeToGroup(
       onChange,
     );
   }
+  // Guest scores carry no group id, so they are filtered by RLS alone: a golfer only
+  // ever hears about the guests of groups they are in. (group_guests itself is not
+  // published — it holds the claim token — so a new guest arrives with its first score.)
+  channel = channel.on('postgres_changes', { event: '*', schema: 'public', table: 'guest_hole_scores' }, onChange);
+
   channel.subscribe((status) => {
     if (status === 'SUBSCRIBED') onSubscribed();
   });
@@ -178,6 +217,42 @@ export function subscribeToGroup(
   return () => {
     void supabase.removeChannel(channel);
   };
+}
+
+// --- guests (B4) -------------------------------------------------------------------
+
+export async function addGuest(groupId: string, name: string): Promise<string> {
+  const { data, error } = await supabase.rpc('add_guest', { p_group_id: groupId, p_name: name });
+  if (error) throw error;
+  return data;
+}
+
+/** One hole's gross score for a guest; `null` clears it. Only the guest's scorer may. */
+export async function setGuestScore(guestId: string, holeNumber: number, strokes: number | null): Promise<void> {
+  const { error } = await supabase.rpc('set_guest_score', {
+    p_guest_id: guestId,
+    p_hole_number: holeNumber,
+    // The RPC takes NULL to clear; the generated Args type has no way to say so.
+    p_strokes: strokes as number,
+  });
+  if (error) throw error;
+}
+
+export async function removeGuest(guestId: string): Promise<void> {
+  const { error } = await supabase.rpc('remove_guest', { p_guest_id: guestId });
+  if (error) throw error;
+}
+
+/** Turns a guest line into the caller's own finished round of QUICK holes. Returns its id. */
+export async function claimGuestRound(token: string): Promise<string> {
+  const { data, error } = await supabase.rpc('claim_guest_round', { p_claim_token: token.trim() });
+  if (error) throw error;
+  return data;
+}
+
+/** `gorf://claim/<token>` — sent by the scorer to the guest, once they have the app. */
+export function guestClaimLink(token: string): string {
+  return Linking.createURL(`claim/${encodeURIComponent(token)}`);
 }
 
 // --- codes and links ---------------------------------------------------------------

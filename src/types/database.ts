@@ -176,6 +176,106 @@ export type Database = {
           },
         ]
       }
+      group_guests: {
+        Row: {
+          added_by: string | null
+          claim_token: string
+          claimed_by: string | null
+          claimed_round_id: string | null
+          created_at: string
+          group_id: string
+          id: string
+          name: string
+        }
+        ComputedFields: never
+        Insert: {
+          added_by?: string | null
+          claim_token?: string
+          claimed_by?: string | null
+          claimed_round_id?: string | null
+          created_at?: string
+          group_id: string
+          id?: string
+          name: string
+        }
+        Update: {
+          added_by?: string | null
+          claim_token?: string
+          claimed_by?: string | null
+          claimed_round_id?: string | null
+          created_at?: string
+          group_id?: string
+          id?: string
+          name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "group_guests_added_by_fkey"
+            columns: ["added_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "group_guests_claimed_by_fkey"
+            columns: ["claimed_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "group_guests_claimed_round_id_fkey"
+            columns: ["claimed_round_id"]
+            isOneToOne: false
+            referencedRelation: "rounds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "group_guests_claimed_round_id_fkey"
+            columns: ["claimed_round_id"]
+            isOneToOne: false
+            referencedRelation: "v_round_summary"
+            referencedColumns: ["round_id"]
+          },
+          {
+            foreignKeyName: "group_guests_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "round_groups"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      guest_hole_scores: {
+        Row: {
+          guest_id: string
+          hole_number: number
+          strokes: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          guest_id: string
+          hole_number: number
+          strokes: number
+          updated_at?: string
+        }
+        Update: {
+          guest_id?: string
+          hole_number?: number
+          strokes?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "guest_hole_scores_guest_id_fkey"
+            columns: ["guest_id"]
+            isOneToOne: false
+            referencedRelation: "group_guests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       reports: {
         Row: {
           created_at: string
@@ -903,6 +1003,10 @@ export type Database = {
       }
     }
     Functions: {
+      add_guest: {
+        Args: { p_group_id: string; p_name: string }
+        Returns: string
+      }
       approach_by_club: {
         Args: {
           p_course_id?: string
@@ -925,7 +1029,9 @@ export type Database = {
       }
       are_friends: { Args: { p_a: string; p_b: string }; Returns: boolean }
       block_user: { Args: { p_user_id: string }; Returns: undefined }
+      can_view_guest: { Args: { p_guest_id: string }; Returns: boolean }
       can_view_round: { Args: { p_round_id: string }; Returns: boolean }
+      claim_guest_round: { Args: { p_claim_token: string }; Returns: string }
       complete_round: { Args: { p_round_id: string }; Returns: undefined }
       create_group: {
         Args: { p_round_id: string }
@@ -962,6 +1068,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      group_max_guests: { Args: Record<PropertyKey, never>; Returns: number }
       group_max_members: { Args: Record<PropertyKey, never>; Returns: number }
       group_scorecard: { Args: { p_group_id: string }; Returns: Json }
       in_group: { Args: { p_group_id: string }; Returns: boolean }
@@ -1023,6 +1130,7 @@ export type Database = {
         }[]
       }
       remove_friend: { Args: { p_user_id: string }; Returns: undefined }
+      remove_guest: { Args: { p_guest_id: string }; Returns: undefined }
       report_user: {
         Args: {
           p_details?: string
@@ -1063,6 +1171,7 @@ export type Database = {
         }
         Returns: Json
       }
+      scores_guest: { Args: { p_guest_id: string }; Returns: boolean }
       select_rounds: {
         Args: {
           p_course_id?: string
@@ -1076,6 +1185,10 @@ export type Database = {
       send_friend_request: {
         Args: { p_username: string }
         Returns: Database["public"]["Enums"]["friendship_status"]
+      }
+      set_guest_score: {
+        Args: { p_guest_id: string; p_hole_number: number; p_strokes: number }
+        Returns: undefined
       }
       set_round_hole_count: {
         Args: {

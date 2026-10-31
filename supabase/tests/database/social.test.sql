@@ -622,6 +622,228 @@ select is(pg_temp.throws_as('50000000-0000-4000-8000-0000000000a5',
   'That code isn''t open. Ask for a fresh one.', 'an ended group''s code no longer opens it');
 
 -- ============================================================================
+-- Guests (Phase 17): on the group card, in nobody's statistics
+-- ============================================================================
+--
+--   H1  scores for the group's guest, "Uncle Bob"
+--   H2  another member
+--   CL  Uncle Bob, who later joins the app and claims the round
+--   X   a stranger
+
+insert into auth.users (id, instance_id, aud, role, email, encrypted_password, created_at, updated_at)
+select v.id::uuid, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', v.email, 'x', now(), now()
+from (values
+  ('50000000-0000-4000-8000-0000000000c1', 'h1@gorf.test'),
+  ('50000000-0000-4000-8000-0000000000c2', 'h2@gorf.test'),
+  ('50000000-0000-4000-8000-0000000000cc', 'uncle.bob@gorf.test'),
+  ('50000000-0000-4000-8000-0000000000c9', 'x@gorf.test')
+) v(id, email);
+
+insert into public.rounds (id, user_id, course_id, tee_set_id, played_at, status, hole_count, starting_nine, course_name, tee_set_name)
+select v.rid::uuid, v.uid::uuid, '5c000000-0000-4000-8000-000000000001', '57ee0000-0000-4000-8000-000000000001',
+       '2026-10-01T15:00:00Z', 'IN_PROGRESS', 9, 'FRONT', 'Social Links', 'Blue'
+from (values
+  ('5d000000-0000-4000-8000-0000000000c1', '50000000-0000-4000-8000-0000000000c1'),
+  ('5d000000-0000-4000-8000-0000000000c2', '50000000-0000-4000-8000-0000000000c2')
+) v(rid, uid);
+
+-- Both members quick-score the front nine: 4 4 3 5 4 4 4 3 5 = level par 36.
+insert into public.round_holes (round_id, hole_number, par, yardage, tracking_mode, score, putts)
+select r.rid, v.hole, v.par, 300 + v.hole, 'QUICK', v.par, 2
+from (values (1,4),(2,4),(3,3),(4,5),(5,4),(6,4),(7,4),(8,3),(9,5)) v(hole, par)
+cross join (values ('5d000000-0000-4000-8000-0000000000c1'::uuid),
+                   ('5d000000-0000-4000-8000-0000000000c2'::uuid)) r(rid);
+
+select set_config('request.jwt.claims', '{"sub":"50000000-0000-4000-8000-0000000000c1","role":"authenticated"}', true);
+set local role authenticated;
+insert into public._social_results
+select 'g2', jsonb_build_object('id', g.group_id, 'code', g.join_code)
+from public.create_group('5d000000-0000-4000-8000-0000000000c1') g;
+reset role;
+
+create or replace function pg_temp.g2() returns uuid language sql as $$
+  select (j ->> 'id')::uuid from public._social_results where key = 'g2';
+$$;
+
+select is(pg_temp.throws_as('50000000-0000-4000-8000-0000000000c2',
+  format($$ select public.join_group('5d000000-0000-4000-8000-0000000000c2', %L) $$,
+         (select j ->> 'code' from public._social_results where key = 'g2'))), null, 'H2 joins H1''s group');
+
+-- H1 finishes, so H1's round is in H1's stats from here on.
+update public.rounds set status = 'COMPLETED' where id = '5d000000-0000-4000-8000-0000000000c1';
+
+-- Everything a stats RPC can say, for a golfer, before and after guest scores exist.
+create or replace function public._stats_snapshot()
+returns jsonb language sql security invoker set search_path = public as $$
+  select jsonb_build_object(
+    'overview', public.stats_overview(),
+    'driving',  public.stats_driving(),
+    'approach', public.stats_approach(),
+    'scoring',  public.stats_scoring(),
+    'matrix',   public.approach_matrix(),
+    'byclub',   public.approach_by_club(),
+    'trend',    public.score_trend(),
+    'rounds',   (select coalesce(jsonb_agg(x order by x), '[]') from public.select_rounds() x),
+    'rstats',   public.round_stats('5d000000-0000-4000-8000-0000000000c1')
+  );
+$$;
+grant execute on function public._stats_snapshot() to authenticated;
+
+create or replace function pg_temp.snapshot_as(p_user uuid, p_key text)
+returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', p_user, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  insert into public._social_results values (p_key, public._stats_snapshot());
+  reset role;
+end;
+$$;
+
+select pg_temp.snapshot_as('50000000-0000-4000-8000-0000000000c1', 'h1_before');
+select pg_temp.snapshot_as('50000000-0000-4000-8000-0000000000c2', 'h2_before');
+select is((select (j #>> '{overview,rounds}')::int from public._social_results where key = 'h1_before'), 1,
+  'the snapshot is not vacuous: H1''s finished round is in their stats');
+insert into public._social_results values ('holes_before', to_jsonb((select count(*) from public.round_holes)));
+
+-- H1 adds Uncle Bob and scores eight holes for him (hole 9 left blank): 5 5 4 6 5 5 5 4.
+select set_config('request.jwt.claims', '{"sub":"50000000-0000-4000-8000-0000000000c1","role":"authenticated"}', true);
+set local role authenticated;
+insert into public._social_results values ('bob', to_jsonb(public.add_guest(pg_temp.g2(), '  Uncle Bob ')));
+reset role;
+
+create or replace function pg_temp.bob() returns uuid language sql as $$
+  select (j #>> '{}')::uuid from public._social_results where key = 'bob';
+$$;
+
+select is(pg_temp.throws_as('50000000-0000-4000-8000-0000000000c1',
+  format($$ select public.set_guest_score(%L, %s::smallint, %s::smallint) $$, pg_temp.bob(), h, s)), null,
+  format('H1 scores hole %s for the guest', h))
+from (values (1,5),(2,5),(3,4),(4,6),(5,5),(6,5),(7,5),(8,4)) v(h, s);
+
+select is(pg_temp.throws_as('50000000-0000-4000-8000-0000000000c2',
+  format($$ select public.set_guest_score(%L, 9::smallint, 3::smallint) $$, pg_temp.bob())),
+  'Only the golfer who added this guest can score for them.', 'H2 cannot score H1''s guest');
+select is(pg_temp.throws_as('50000000-0000-4000-8000-0000000000c9',
+  format($$ select public.add_guest(%L, 'Gatecrasher') $$, pg_temp.g2())),
+  'Not in this group.', 'a stranger cannot add a guest');
+
+-- Guest scores never became anyone's holes…
+select is((select count(*)::int from public.round_holes),
+          (select (j #>> '{}')::int from public._social_results where key = 'holes_before'),
+  'entering guest scores wrote no round_holes row');
+
+-- …and moved no stats RPC result, for the scorer or anyone else in the group.
+select pg_temp.snapshot_as('50000000-0000-4000-8000-0000000000c1', 'h1_after');
+select pg_temp.snapshot_as('50000000-0000-4000-8000-0000000000c2', 'h2_after');
+select is((select j from public._social_results where key = 'h1_after'),
+          (select j from public._social_results where key = 'h1_before'),
+  'every stats RPC answers the scorer exactly as it did before the guest was scored');
+select is((select j from public._social_results where key = 'h2_after'),
+          (select j from public._social_results where key = 'h2_before'),
+  '…and the other member too');
+
+-- And structurally: nothing that computes a statistic reads the guest tables.
+select is((select count(*)::int from pg_views
+           where schemaname = 'public' and definition ilike '%guest%'), 0,
+  'no view reads a guest table');
+select is((select array_agg(p.proname::text order by p.proname)
+           from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+           where n.nspname = 'public' and p.prosrc ilike '%guest_hole_scores%'),
+  array['claim_guest_round', 'group_scorecard', 'set_guest_score']::text[],
+  'the only functions that touch guest scores are the card, scoring a guest, and claiming');
+
+-- The card.
+select pg_temp.g_scorecard_as('50000000-0000-4000-8000-0000000000c1', 'card_h1', pg_temp.g2());
+select pg_temp.g_scorecard_as('50000000-0000-4000-8000-0000000000c2', 'card_h2', pg_temp.g2());
+select is(pg_temp.r('card_h1', 'guests') -> 0 -> 'name', '"Uncle Bob"', 'the guest is on the card, name trimmed');
+select is(jsonb_array_length(pg_temp.r('card_h2', 'guests') -> 0 -> 'holes'), 8,
+  'every member sees the guest''s eight scores');
+select isnt(pg_temp.r('card_h1', 'guests') -> 0 ->> 'claim_token', null, 'the scorer gets the claim link');
+select is(pg_temp.r('card_h2', 'guests') -> 0 ->> 'claim_token', null, 'nobody else does');
+select is(pg_temp.throws_as('50000000-0000-4000-8000-0000000000c2',
+  $$ select claim_token from public.group_guests $$),
+  'permission denied for table group_guests', 'and it can''t be read off the table either');
+
+select set_config('request.jwt.claims', '{"sub":"50000000-0000-4000-8000-0000000000c9","role":"authenticated"}', true);
+set local role authenticated;
+insert into public._social_results values ('x_guests', jsonb_build_object(
+  'guests', (select count(*) from public.group_guests),
+  'scores', (select count(*) from public.guest_hole_scores)));
+reset role;
+select is((select j from public._social_results where key = 'x_guests'), '{"guests": 0, "scores": 0}'::jsonb,
+  'a stranger reads no guest and no guest score');
+
+-- Claiming.
+insert into public._social_results values ('token',
+  to_jsonb((select claim_token from public.group_guests where id = pg_temp.bob())));
+create or replace function pg_temp.token() returns text language sql as $$
+  select j #>> '{}' from public._social_results where key = 'token';
+$$;
+
+select is(pg_temp.throws_as('50000000-0000-4000-8000-0000000000c2',
+  format($$ select public.claim_guest_round(%L) $$, pg_temp.token())),
+  'You played in this group as yourself, so there''s nothing to claim.', 'a member can''t claim a guest');
+select is(pg_temp.throws_as('50000000-0000-4000-8000-0000000000cc',
+  $$ select public.claim_guest_round('not-a-real-token') $$),
+  'That claim link isn''t valid.', 'a made-up token claims nothing');
+
+update public.rounds set status = 'IN_PROGRESS' where id = '5d000000-0000-4000-8000-0000000000c1';
+select is(pg_temp.throws_as('50000000-0000-4000-8000-0000000000cc',
+  format($$ select public.claim_guest_round(%L) $$, pg_temp.token())),
+  'That round is still being played. Claim it once it''s finished.',
+  'a guest claims "later": not while the scorer is still adding holes');
+update public.rounds set status = 'COMPLETED' where id = '5d000000-0000-4000-8000-0000000000c1';
+
+select pg_temp.snapshot_as('50000000-0000-4000-8000-0000000000cc', 'cl_before');
+select set_config('request.jwt.claims', '{"sub":"50000000-0000-4000-8000-0000000000cc","role":"authenticated"}', true);
+set local role authenticated;
+insert into public._social_results values ('claimed', to_jsonb(public.claim_guest_round(pg_temp.token())));
+reset role;
+
+create or replace function pg_temp.claimed() returns uuid language sql as $$
+  select (j #>> '{}')::uuid from public._social_results where key = 'claimed';
+$$;
+
+select is((select row(user_id, status, hole_count, starting_nine, course_name, group_id)::text
+           from public.rounds where id = pg_temp.claimed()),
+  row('50000000-0000-4000-8000-0000000000cc'::uuid, 'COMPLETED'::public.round_status, 9::smallint,
+      'FRONT'::public.nine, 'Social Links'::text, null::uuid)::text,
+  'the claim is the claimer''s own finished 9-hole round on the course, outside the group');
+select is((select jsonb_agg(jsonb_build_object('h', hole_number, 'm', tracking_mode, 's', score, 'p', par, 'y', yardage) order by hole_number)
+           from public.round_holes where round_id = pg_temp.claimed()),
+  '[{"h":1,"m":"QUICK","p":4,"s":5,"y":301},{"h":2,"m":"QUICK","p":4,"s":5,"y":302},
+    {"h":3,"m":"QUICK","p":3,"s":4,"y":303},{"h":4,"m":"QUICK","p":5,"s":6,"y":304},
+    {"h":5,"m":"QUICK","p":4,"s":5,"y":305},{"h":6,"m":"QUICK","p":4,"s":5,"y":306},
+    {"h":7,"m":"QUICK","p":4,"s":5,"y":307},{"h":8,"m":"QUICK","p":3,"s":4,"y":308},
+    {"h":9,"m":"SKIPPED","p":5,"s":null,"y":309}]'::jsonb,
+  'QUICK holes with the guest''s strokes on the scorer''s snapshot; the blank hole is SKIPPED');
+select is((select count(*)::int from public.shots s join public.round_holes h on h.id = s.round_hole_id
+           where h.round_id = pg_temp.claimed()), 0, 'a claimed round has no shots');
+
+select pg_temp.snapshot_as('50000000-0000-4000-8000-0000000000cc', 'cl_after');
+select is((select (j #>> '{overview,rounds}')::int from public._social_results where key = 'cl_before'), 0,
+  'before claiming, the guest had no stats');
+select is((select j #> '{overview,scoring,avg_score}' -> 'value' from public._social_results where key = 'cl_after'),
+  '39.000000', 'after claiming, it is their own round: 39 over 8 holes, like any quick-scored round');
+
+select is(pg_temp.throws_as('50000000-0000-4000-8000-0000000000c9',
+  format($$ select public.claim_guest_round(%L) $$, pg_temp.token())),
+  'This round has already been claimed.', 'a guest can be claimed once');
+select pg_temp.g_scorecard_as('50000000-0000-4000-8000-0000000000c1', 'card_after_claim', pg_temp.g2());
+select is(pg_temp.r('card_after_claim', 'guests') -> 0 -> 'claimed', 'true', 'the card shows the guest as claimed');
+select is(pg_temp.r('card_after_claim', 'guests') -> 0 ->> 'claim_token', null, '…and stops offering the link');
+select is(pg_temp.throws_as('50000000-0000-4000-8000-0000000000c1',
+  format($$ select public.set_guest_score(%L, 9::smallint, 5::smallint) $$, pg_temp.bob())),
+  'Only the golfer who added this guest can score for them.', 'a claimed guest''s scores are frozen');
+
+-- Stats for the rest of the group are still untouched by any of it.
+select pg_temp.snapshot_as('50000000-0000-4000-8000-0000000000c1', 'h1_after_claim');
+select is((select j from public._social_results where key = 'h1_after_claim'),
+          (select j from public._social_results where key = 'h1_before'),
+  'the scorer''s stats are unchanged after the claim too');
+
+-- ============================================================================
 -- Visibility defaults
 -- ============================================================================
 

@@ -620,10 +620,19 @@ There are two independent chains, which can be built in parallel:
   sync reaches the other over Realtime, and the other still reads no shots. The
   four-phone airplane-mode check has not been run.
 
-### Phase 17 — Guests (S3)
+### Phase 17 — Guests (S3) *(done)*
 - Migration: `group_guests`, `guest_hole_scores`
 - Guest entry on the group scorecard; "claim this round" creates a `QUICK` round
 - **Done when:** guest scores appear on the group card and in no stats RPC result.
+- *As built* (`20261102000400_guests.sql`): any member may add up to four guests; only
+  the golfer who added a guest scores them. Guest scores are written through
+  `set_guest_score()` and live only in `guest_hole_scores` — pgTAP snapshots every stats
+  RPC before and after and asserts no view or other function reads the table. The claim
+  link carries a random token that only the scorer can read (column-level grant; the
+  table isn't published to Realtime). Claiming is refused to group members and while
+  the scorer's round is still in progress; it creates the claimer's own COMPLETED round
+  on the scorer's hole snapshot, scored holes QUICK and blank ones SKIPPED, outside the
+  group. Guest entry needs a connection; it is not queued offline.
 
 ---
 
@@ -801,7 +810,8 @@ game.
 Phases 0–10 are done. The MVP tracks a round end to end, derives every metric in §10
 from raw shots, and renders all five spec views in the Yardage Book language.
 
-Next: Phases 11–17, GPS and friends (§9). They have not been started.
+The social chain, Phases 11 and 15–17, is built (§9); the four-phone group check in
+Phase 16 is still to run on devices. The GPS chain, Phases 12–14, is separate.
 
 Standing decisions worth re-reading before the next change: §3.3 A–G (the schema
 forks, expensive to reverse), §7.3 (attempts vs observations), and §13 (the UI

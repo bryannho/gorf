@@ -1,7 +1,7 @@
 import type { GroupCard, GroupMember } from '../../api/groups';
 import type { ActiveRound, LocalHole } from '../../round/types';
 import type { Shot } from '../../types/domain';
-import { holesStanding, standings, standingsLine, withLocalRound } from '../standings';
+import { holesStanding, standings, standingsLine, standingsWithGuests, withLocalRound } from '../standings';
 
 function member(userId: string, username: string, holes: [number, number, number | null, boolean][]): GroupMember {
   return {
@@ -17,7 +17,7 @@ function member(userId: string, username: string, holes: [number, number, number
 }
 
 function card(members: GroupMember[]): GroupCard {
-  return { id: 'g', joinCode: 'ABC234', createdBy: 'me', open: true, maxMembers: 4, members };
+  return { id: 'g', joinCode: 'ABC234', createdBy: 'me', open: true, maxMembers: 4, maxGuests: 4, members, guests: [] };
 }
 
 describe('holesStanding', () => {
@@ -69,6 +69,32 @@ describe('standings', () => {
     const ahead = member('a', 'ahead', [[1, 4, 4, true], [2, 4, 4, true]]);
     const behind = member('b', 'behind', [[1, 4, 4, true]]);
     expect(standings(card([behind, ahead]), null).map((s) => s.label)).toEqual(['ahead', 'behind']);
+  });
+});
+
+describe('standingsWithGuests', () => {
+  it('puts guests on the leaderboard against the members\' pars', () => {
+    const me = member('me', 'bryan', [[1, 4, 5, true], [2, 3, 3, true]]); // +1 thru 2
+    const withGuest: GroupCard = {
+      ...card([me]),
+      guests: [
+        {
+          id: 'bob',
+          name: 'Bob',
+          addedBy: 'me',
+          claimed: false,
+          claimToken: null,
+          holes: [
+            { holeNumber: 1, strokes: 4 },
+            { holeNumber: 2, strokes: 3 },
+          ],
+        },
+      ],
+    };
+    expect(standingsWithGuests(withGuest, 'me').map((s) => [s.label, s.toPar, s.thru])).toEqual([
+      ['Bob (guest)', 0, 2],
+      ['You', 1, 2],
+    ]);
   });
 });
 

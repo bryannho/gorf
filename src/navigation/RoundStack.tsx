@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text } from 'react-native';
 
 import { CourseSearchScreen } from '../screens/round/CourseSearchScreen';
 import { GroupScreen } from '../screens/round/GroupScreen';
+import { GuestScoresScreen } from '../screens/round/GuestScoresScreen';
 import { JoinGroupScreen } from '../screens/round/JoinGroupScreen';
 import { HoleTrackerScreen } from '../screens/round/HoleTrackerScreen';
 import { ManualCourseScreen } from '../screens/round/ManualCourseScreen';
@@ -57,6 +58,7 @@ export function RoundStack() {
         })}
       />
       <Stack.Screen name="Group" component={GroupScreen} options={{ title: 'Group', headerBackTitle: 'Round' }} />
+      <Stack.Screen name="GuestScores" component={GuestScoresScreen} options={{ title: 'Guest', headerBackTitle: 'Group' }} />
       <Stack.Screen name="TeeSetSelect" component={TeeSetSelectScreen} options={{ title: 'Select tees' }} />
       <Stack.Screen name="RoundSetup" component={RoundSetupScreen} options={{ title: 'Round setup' }} />
       <Stack.Screen

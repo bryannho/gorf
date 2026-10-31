@@ -58,6 +58,8 @@ export type RoundsStackParamList = {
   };
   /** A group round's card, after the fact. */
   GroupCard: { groupId: string };
+  /** Opened from a scorer's `gorf://claim/<token>` link by a former guest (B4). */
+  ClaimGuest: { token: string };
 };
 
 export type AppTabParamList = {
@@ -78,6 +80,8 @@ export type RoundStackParamList = {
   JoinGroup: { code?: string } | undefined;
   /** The live group card for the round in progress, or the place to start / join one. */
   Group: undefined;
+  /** One guest's card, kept by the golfer who added them (B4). */
+  GuestScores: { groupId: string; guestId: string };
   HoleTracker: undefined;
   /**
    * The card, mid-round. `holedOut` is set only when the last putt on the last hole

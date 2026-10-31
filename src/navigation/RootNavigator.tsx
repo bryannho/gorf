@@ -7,7 +7,12 @@ import { useAuth } from '../hooks/useAuth';
 import { AppTabs } from './AppTabs';
 import { RoundStack } from './RoundStack';
 import { AuthStack } from './AuthStack';
-import type { AuthStackParamList, OverviewStackParamList, RootStackParamList } from './types';
+import type {
+  AuthStackParamList,
+  OverviewStackParamList,
+  RootStackParamList,
+  RoundsStackParamList,
+} from './types';
 
 const RootStack = createNativeStackNavigator<RootStackParamList>();
 
@@ -22,12 +27,20 @@ const RootStack = createNativeStackNavigator<RootStackParamList>();
  * `group/<CODE>` is a group's join link and QR code (B3); it opens Join Group with
  * the code filled in.
  *
+ * `claim/<token>` is a guest's claim link (B4); it opens Claim Round, which creates
+ * nothing until the golfer taps.
+ *
  * `friend/<username>` is a friend's share link (B1). It opens Friends with the name
  * filled in and sends nothing on its own — the golfer still taps to ask.
  */
 const overviewLinking: PathConfig<OverviewStackParamList> = {
   initialRouteName: 'Overview',
   screens: { Friends: 'friend/:add' },
+};
+
+const roundsLinking: PathConfig<RoundsStackParamList> = {
+  initialRouteName: 'RoundsList',
+  screens: { ClaimGuest: 'claim/:token' },
 };
 
 const appLinking: LinkingOptions<RootStackParamList> = {
@@ -39,6 +52,7 @@ const appLinking: LinkingOptions<RootStackParamList> = {
         screens: {
           // Overview goes underneath, so Back from a link-opened Friends lands home.
           OverviewTab: overviewLinking,
+          RoundsTab: roundsLinking,
         },
       },
     },

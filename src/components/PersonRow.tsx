@@ -5,6 +5,8 @@ import { colors, hitSize, sizes, spacing, typography } from '../theme';
 
 type PersonRowProps = {
   username: string | null;
+  /** Overrides the `@username` heading — a guest has a name and no account. */
+  title?: string;
   /** The display name, if they set one. Printed quietly under the username. */
   name?: string | null;
   /** A right-hand note in the label tier — "REQUESTED", "THRU 7". */
@@ -21,12 +23,13 @@ type PersonRowProps = {
  * is the identity — it is the thing a friend typed to find you — so it leads, in the
  * interface face; the name is secondary and optional.
  */
-export function PersonRow({ username, name = null, note = null, onPress, actions }: PersonRowProps) {
+export function PersonRow({ username, title, name = null, note = null, onPress, actions }: PersonRowProps) {
+  const heading = title ?? (username ? `@${username}` : 'Golfer');
   const body = (
     <>
       <View style={styles.main}>
         <Text style={styles.username} numberOfLines={1}>
-          {username ? `@${username}` : 'Golfer'}
+          {heading}
         </Text>
         {name ? (
           <Text style={styles.name} numberOfLines={1}>
@@ -45,7 +48,7 @@ export function PersonRow({ username, name = null, note = null, onPress, actions
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={username ? `@${username}` : 'Golfer'}
+      accessibilityLabel={heading}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
       {body}

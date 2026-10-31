@@ -91,6 +91,31 @@ export function standings(card: GroupCard, myUserId: string | null): Standing[] 
 }
 
 /**
+ * The leaderboard with guests in it (B4). A guest's every entered hole is finished —
+ * the scorer only writes a score once the hole is done — and par comes from the
+ * members' snapshot, since a guest has no round of their own.
+ */
+export function standingsWithGuests(card: GroupCard, myUserId: string | null): Standing[] {
+  const par = new Map<number, number>();
+  card.members.forEach((m) => m.holes.forEach((h) => par.set(h.holeNumber, h.par)));
+  const guests: Standing[] = card.guests.map((g) => {
+    const holes = g.holes.filter((h) => par.has(h.holeNumber));
+    const score = holes.reduce((sum, h) => sum + h.strokes, 0);
+    const parPlayed = holes.reduce((sum, h) => sum + (par.get(h.holeNumber) ?? 0), 0);
+    return {
+      key: g.id,
+      label: `${g.name} (guest)`,
+      isMe: false,
+      finished: false,
+      thru: holes.length,
+      toPar: holes.length > 0 ? score - parPlayed : null,
+      score: holes.length > 0 ? score : null,
+    };
+  });
+  return [...standings(card, myUserId), ...guests].sort(byPosition);
+}
+
+/**
  * The tracker's one line (B3): `You +2 · sam E · jo +4`.
  *
  * You lead, wherever you stand — the line answers "how am I doing against them", and

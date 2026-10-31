@@ -68,6 +68,15 @@ insert into public.round_groups (id, join_code, created_by) values
 update public.rounds set group_id = 'd6000000-0000-4000-8000-000000000001'
 where id in ('dd000000-0000-4000-8000-000000000001', 'dd000000-0000-4000-8000-000000000002');
 
+-- Guests (Phase 17): D scored a guest on that card, and claimed a guest line on it.
+insert into public.group_guests (id, group_id, name, added_by, claimed_by) values
+  ('d9000000-0000-4000-8000-000000000001', 'd6000000-0000-4000-8000-000000000001', 'Scored by D',
+   'd0000000-0000-4000-8000-00000000000d', null),
+  ('d9000000-0000-4000-8000-000000000002', 'd6000000-0000-4000-8000-000000000001', 'Claimed by D',
+   'd0000000-0000-4000-8000-00000000000e', 'd0000000-0000-4000-8000-00000000000d');
+insert into public.guest_hole_scores (guest_id, hole_number, strokes) values
+  ('d9000000-0000-4000-8000-000000000001', 1, 5);
+
 -- Every (table, column) in the database that references a user id.
 create or replace function pg_temp.user_fk_columns()
 returns table (tbl text, col text)
@@ -148,6 +157,10 @@ select is((select group_id from public.rounds where id = 'dd000000-0000-4000-800
   'the group D started survives for K, who is still on its card');
 select is((select created_by from public.round_groups where id = 'd6000000-0000-4000-8000-000000000001'), null,
   '…without naming D as its creator');
+select is((select count(*)::int from public.guest_hole_scores), 1,
+  'the guest D scored stays on K''s card, with its score');
+select is((select added_by from public.group_guests where id = 'd9000000-0000-4000-8000-000000000001'), null,
+  '…no longer naming D as the scorer');
 select is((select count(*)::int from public.reports), 0,
   'and the reports on both sides: no row is left naming D');
 select is((select count(*)::int from public.user_clubs where user_id = 'd0000000-0000-4000-8000-00000000000e'), 13,

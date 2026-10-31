@@ -1,12 +1,13 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { Alert, Share, StyleSheet, Text, View } from 'react-native';
 
-import { normalizeJoinCode } from '../../api/groups';
+import { addGuest, guestClaimLink, normalizeJoinCode, removeGuest, type GroupCard } from '../../api/groups';
 import { Button } from '../../components/Button';
 import { ErrorText } from '../../components/ErrorText';
 import { EyebrowRule } from '../../components/EyebrowRule';
 import { GroupCardView } from '../../components/GroupCardView';
+import { PersonRow } from '../../components/PersonRow';
 import { Screen } from '../../components/Screen';
 import { TextField } from '../../components/TextField';
 import { useActiveRound } from '../../hooks/useActiveRound';
@@ -73,8 +74,13 @@ export function GroupScreen({ navigation }: Props) {
     return (
       <Screen scroll>
         <GroupCardView groupId={groupId} round={round} myUserId={user?.id ?? null}>
-          {() => (
+          {(card) => (
             <View style={styles.footer}>
+              <GuestSection
+                card={card}
+                myUserId={user?.id ?? null}
+                onScore={(guestId) => navigation.navigate('GuestScores', { groupId, guestId })}
+              />
               <ErrorText message={error} />
               <Button title="Back to the hole" onPress={() => navigation.goBack()} variant="dark" fullWidth />
               <Button title="Leave group" onPress={confirmLeave} variant="ghost" fullWidth />
@@ -132,7 +138,112 @@ export function GroupScreen({ navigation }: Props) {
   );
 }
 
+/**
+ * Guests (B4): one golfer scores for the friends without the app. Everyone in the
+ * group sees their line; only the golfer who added a guest scores for them, and only
+ * they get the link that lets the guest claim the round later.
+ */
+function GuestSection({
+  card,
+  myUserId,
+  onScore,
+}: {
+  card: GroupCard;
+  myUserId: string | null;
+  onScore: (guestId: string) => void;
+}) {
+  const [name, setName] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const mine = card.guests.filter((g) => g.addedBy === myUserId);
+  const full = card.guests.length >= card.maxGuests;
+
+  async function onAdd() {
+    if (!name.trim() || adding) return;
+    setAdding(true);
+    setError(null);
+    try {
+      const guestId = await addGuest(card.id, name);
+      setName('');
+      onScore(guestId);
+    } catch (e) {
+      setError(describeError(e));
+    } finally {
+      setAdding(false);
+    }
+  }
+
+  function onRemove(guestId: string, guestName: string) {
+    Alert.alert(`Remove ${guestName}?`, 'Their scores come off the card for everyone.', [
+      { text: 'Keep', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: () => void removeGuest(guestId).catch((e: unknown) => setError(describeError(e))),
+      },
+    ]);
+  }
+
+  return (
+    <View>
+      <EyebrowRule title="Your guests" count={`${card.guests.length} of ${card.maxGuests} on the card`} />
+      {mine.map((guest) => (
+        <PersonRow
+          key={guest.id}
+          username={null}
+          title={guest.name}
+          name={guest.claimed ? 'Claimed — it is their round now' : `${guest.holes.length} holes scored`}
+          actions={
+            guest.claimed ? null : (
+              <>
+                {guest.claimToken ? (
+                  <Button
+                    title="Claim link"
+                    size="sm"
+                    variant="ghost"
+                    onPress={() =>
+                      void Share.share({
+                        message: `I kept your score on gorf. Claim the round once you have the app:\n${guestClaimLink(guest.claimToken as string)}`,
+                      })
+                    }
+                  />
+                ) : null}
+                <Button title="Scores" size="sm" variant="secondary" onPress={() => onScore(guest.id)} />
+                <Button title="×" size="sm" variant="ghost" accessibilityLabel={`Remove ${guest.name}`} onPress={() => onRemove(guest.id, guest.name)} />
+              </>
+            )
+          }
+        />
+      ))}
+      {full ? null : (
+        <View style={styles.addGuest}>
+          <TextField
+            value={name}
+            onChangeText={setName}
+            placeholder="Guest's name"
+            autoCapitalize="words"
+            maxLength={30}
+            returnKeyType="done"
+            onSubmitEditing={() => void onAdd()}
+          />
+          <Button
+            title="Add guest"
+            onPress={() => void onAdd()}
+            loading={adding}
+            disabled={!name.trim()}
+            variant="secondary"
+            fullWidth
+          />
+        </View>
+      )}
+      <Text style={styles.note}>Guest scores show on the card and count in nobody's stats.</Text>
+      <ErrorText message={error} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  addGuest: { gap: spacing.sm, marginTop: spacing.md },
   title: { ...typography.screenTitle, color: colors.text },
   body: { ...typography.body, color: colors.textSecondary, marginTop: spacing.sm },
   note: { ...typography.caption, color: colors.textMuted, marginTop: spacing.sm },
