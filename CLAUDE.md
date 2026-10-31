@@ -9,6 +9,10 @@ Two documents govern this project — read both before non-trivial work:
 - [overview.md](overview.md) — the product spec (what and why). Section numbers referenced as §N throughout the code and docs point here.
 - [implementation_plan.md](implementation_plan.md) — the build plan (how). Architecture, schema, offline model, metric definitions, the phased build order, and §13 the UI system.
 
+For GPS, shot distances or friends work (Phases 11–17), add:
+
+- [gps-and-social-spec.md](gps-and-social-spec.md): course geometry from OpenStreetMap, location capture, the hole map, the visibility model, group rounds.
+
 For UI work, add:
 
 - [ui-primer.md](ui-primer.md) — the **Yardage Book** direction in full, plus §14, which records where the built app departs from it.
@@ -126,9 +130,10 @@ In `.env` (gitignored):
 
 ## Working Agreements
 
-- **Follow the phase order** in §9 of the implementation plan. Phases 0→3 are a dependency chain; don't start Phase 4 work before the active-round reducer exists.
+- **Follow the phase order** in §9 of the implementation plan. Phases 0→3 are a dependency chain; don't start Phase 4 work before the active-round reducer exists. Phases 11–17 are two chains, 11→15→16→17 (social) and 12→13→14 (GPS). They can run in parallel, but stay in order within each chain.
 - **Migrations are additive.** Applied migration files are immutable.
 - **Run `npx tsc --noEmit` before declaring anything done.** For SQL work, run `npx supabase test db`.
 - **Metric changes require a test.** Anything touching a view or stats RPC updates the pgTAP fixture assertions in `supabase/tests/`.
 - **Don't add dependencies** without a reason that survives "can we hand-roll this in 40 lines?" — the chart layer, the tab icons and the drag-to-reorder list are all deliberately hand-built.
-- **Don't build anything from §28 Future Extensions** (GPS, strokes gained, coaching, social). Not in the MVP.
+- **Don't build anything still listed in §28 Future Extensions** (strokes gained, lie tracking, coaching, leaderboards). GPS, shot distances and friends were promoted to §29–§30 and are built as Phases 11–17. Design detail is in [gps-and-social-spec.md](gps-and-social-spec.md).
+- **Shots are never visible to anyone but their owner.** Social features add readers to `rounds` / `round_holes` through `can_view_round()` only. `shots` never gets a non-owner policy (§30).

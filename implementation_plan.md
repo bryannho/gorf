@@ -21,6 +21,10 @@ Architecture follows the SipPing app (Expo + Supabase), with deliberate departur
 | Putting | Tap-only distance buckets, no keyboard |
 | Scope | Through TestFlight beta, reusing SipPing's `scripts/` release helpers |
 | Auth | Supabase Auth — email/password only (no Google SSO) |
+| Course geometry | OpenStreetMap via Overpass, proxied and cached by an Edge Function (`course-geometry`); crowd-marked greens fill the gaps. GeoJSON in `jsonb`, no PostGIS |
+| Maps & location | `react-native-maps` (Apple Maps satellite) and `expo-location`, When In Use, continuing in the background during a round |
+| Shot positions | Captured at log time, no extra tap; distances derived in SQL, never stored |
+| Social | Friends by username/link, rounds `FRIENDS`-visible by default, shots never shared; group rounds link members' own rounds; guests in their own tables |
 
 ---
 
@@ -528,6 +532,70 @@ what the app now actually looks like.
   `—` still appears wherever a metric has no data, and the tracker's touch targets
   are untouched.
 
+### Phase 10 — Corrections, partial rounds, hole-based GIR *(done)*
+
+See [phase-10-corrections.md](phase-10-corrections.md).
+
+### Phases 11–17 — GPS and friends
+
+Spec: overview.md §29–§30. Design detail: [gps-and-social-spec.md](gps-and-social-spec.md).
+There are two independent chains, which can be built in parallel:
+**11 → 15 → 16 → 17** (social) and **12 → 13 → 14** (GPS).
+
+### Phase 11 — Account deletion
+- `delete_account()` RPC (or an Edge Function using the service role, if `auth.users`
+  needs it) cascading every user-owned row; a confirm flow in Settings
+- **Done when:** deleting a test account leaves no row anywhere keyed to that user.
+
+### Phase 12 — Course geometry and yardages (G1)
+- Migration: `course_feature_kind` enum, `course_hole_features`, `green_marks` + RLS
+- Edge Function `course-geometry` (Overpass → hole matching → cache, with a refresh TTL)
+- `src/location/`: an `expo-location` watcher started and stopped with the round;
+  background updates under When In Use; `app.json` permission copy
+- F / M / B line in the HoleTracker header; middle yardage on the Live Activity;
+  "Mark this green" fallback
+- **Done when:** on a real LA/OC course, the header yardage matches a rangefinder to the
+  middle within ~5 yards. A hole with no geometry shows `—`. The tracker's tap count is
+  unchanged.
+
+### Phase 13 — Hole map (G2)
+- `HoleMap` screen in `RoundStack`: satellite base, themed overlays, OSM attribution
+- Drag target (carry and remaining), plus hazard carry and reach distances
+- **Done when:** every hole of a fully mapped course renders with its hazards, and the
+  map opens from and closes back to the tracker without losing state.
+
+### Phase 14 — Shot positions and distance metrics (G3)
+- Migration: `shots.start_lat/lng/accuracy_m`, `round_holes.green_lat/lng`, a
+  replacement `sync_round_hole()`, `distance_yards()`, a positions view, and three
+  metric RPCs (§10 additions)
+- `ShotBase.startPosition`; capture guardrails; green snapshot at round start; dragging
+  a shot's dot on `HoleMap`
+- Driving / Club Bag / Approach UI for the three metrics
+- pgTAP: a fixture with known positions, a catch-up `NULL`, a penalty drive, and a hole
+  with no green centre
+- **Done when:** `supabase test db` passes, a real round yields drive distances within
+  ~10 yards of a rangefinder, and pre-G3 rounds show `—`, not 0.
+
+### Phase 15 — Friends (S1)
+- Migration: `users.username`, `friendships`, `blocks`, `reports`, `rounds.visibility`
+  (default `FRIENDS`), `can_view_round()` + policies on `rounds` / `round_holes`
+- `friend_summary()` RPC. The existing stats RPCs stay `auth.uid()`-only
+- Username onboarding, friend requests, friend profile, block and report
+- **Done when:** a friend sees your finished scorecard but no shot, a blocked user sees
+  nothing, and pgTAP covers every branch of `can_view_round()`.
+
+### Phase 16 — Group rounds (S2)
+- Migration: `round_groups`, `rounds.group_id`; `can_view_round()` gains group members
+- Start / join a group (code, QR, link); a Realtime group scorecard; one standings line
+  on the tracker
+- **Done when:** four phones play a group round with one of them in airplane mode for
+  three holes, and every card converges after reconnecting.
+
+### Phase 17 — Guests (S3)
+- Migration: `group_guests`, `guest_hole_scores`
+- Guest entry on the group scorecard; "claim this round" creates a `QUICK` round
+- **Done when:** guest scores appear on the group card and in no stats RPC result.
+
 ---
 
 ## 10. Metric definitions
@@ -555,6 +623,17 @@ Reference for Phase 6. All denominators exclude `QUICK`/`SKIPPED` holes except t
 | 1-putt / 3-putt % | holes with 1 / ≥3 putts | `FULL` holes |
 | Make % by bucket | putts made in bucket | putts attempted in bucket |
 | Birdie/Par/Bogey/Double+ % | holes at that `to_par` | holes with a score |
+| Drive distance *(Phase 14)* | `SUM(shot_distance_yards)` | `TEE` shots with non-null `shot_distance_yards` (attempts: all `TEE` shots) |
+| Club distance *(Phase 14)* | median `shot_distance_yards`, per club | `TEE` + `ATTACK_GREEN` shots of that club with a distance |
+| GIR % by start distance *(Phase 14)* | holes with `is_gir`, bucketed by the approach's `distance_to_green_yards` | `ATTACK_GREEN` shots in that bucket (the hole's first approach) |
+| Avg proximity by start distance *(Phase 14)* | `SUM(proximity_feet)` in bucket | `ATTACK_GREEN` in bucket with non-null proximity |
+
+**Distances (Phase 14).** `shot_distance_yards` = start(N) → start(N+1) on the same
+hole. It's `NULL` when either position is missing, when N is the hole's last shot, or
+when N has `penalty_strokes > 0`. `distance_to_green_yards` = start(N) → the hole's
+snapshotted `green_lat/lng`. Both come from `distance_yards()`, a haversine function,
+in a view, and neither is stored. Buckets: `Y_UNDER_100`, `Y_100_150`, `Y_150_200`,
+`Y_200_PLUS`.
 
 **Putts/hole and putts/round share a base; the putt *rates* do not.** Both counting
 metrics run over every hole carrying a putt count, quick-scored holes included — a
@@ -679,14 +758,21 @@ game.
 | Entry too slow on the course | Phase 4 done-criterion is a real 18-hole round, not a simulator run. Tap counts get measured, not assumed |
 | Metric drift / silent wrongness | pgTAP fixture assertions gate every release |
 | Apple account + EAS setup friction | Reuse SipPing's EAS config and `scripts/`; do the Phase 0 `app.json` bundle-id work early |
-| Scope creep from §28 | Nothing in Future Extensions gets a schema column in the MVP; the shot table is already wide enough to add them later |
+| Scope creep from §28 | Nothing still in Future Extensions gets a schema column. GPS, shot distances and friends were promoted deliberately (§29–§30), each through its own phase |
+| OSM geometry gaps or mis-matches | LA/OC is 82% fully mapped (gps-and-social-spec.md A1); crowd marks fill the rest; par/handicap on hole lines cross-checks the match against the scorecard |
+| Battery over a 4½-hour round | The watcher runs only during a round, with a distance filter; measured on a real round in Phase 12, not assumed |
+| Bad positions poisoning distance metrics | Capture guardrails store `NULL` rather than guess; metrics show observation counts |
+| Leaking private data to friends | One visibility helper (`can_view_round()`), pgTAP-tested per branch; shots never get a non-owner policy |
+| App Review: background location, UGC | Review notes explain the round-only location use; block/report ship with the first social phase |
 
 ---
 
 ## 12. Where the build stands
 
-Phases 0–9 are done. The MVP tracks a round end to end, derives every metric in §10
+Phases 0–10 are done. The MVP tracks a round end to end, derives every metric in §10
 from raw shots, and renders all five spec views in the Yardage Book language.
+
+Next: Phases 11–17, GPS and friends (§9). They have not been started.
 
 Standing decisions worth re-reading before the next change: §3.3 A–G (the schema
 forks, expensive to reverse), §7.3 (attempts vs observations), and §13 (the UI
