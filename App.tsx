@@ -21,6 +21,7 @@ import { AuthProvider } from './src/contexts/AuthContext';
 import { ActiveRoundProvider } from './src/contexts/ActiveRoundContext';
 import { FilterProvider } from './src/contexts/FilterContext';
 import { NetworkProvider } from './src/contexts/NetworkContext';
+import { RoundGeoProvider } from './src/contexts/RoundGeoContext';
 import { RootNavigator } from './src/navigation/RootNavigator';
 
 /**
@@ -53,9 +54,11 @@ export default function App() {
         <NetworkProvider>
           <AuthProvider>
             <ActiveRoundProvider>
-              <FilterProvider>
-                <RootNavigator />
-              </FilterProvider>
+              <RoundGeoProvider>
+                <FilterProvider>
+                  <RootNavigator />
+                </FilterProvider>
+              </RoundGeoProvider>
             </ActiveRoundProvider>
           </AuthProvider>
         </NetworkProvider>

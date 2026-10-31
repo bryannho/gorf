@@ -1,5 +1,6 @@
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import * as Crypto from 'expo-crypto';
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../../components/Button';
 import { toParTone } from '../../components/shotTone';
 import { ErrorText } from '../../components/ErrorText';
+import { YardageLine, type YardageNote } from '../../components/YardageLine';
 import { LoadingView } from '../../components/LoadingView';
 import { NoConnectionBanner } from '../../components/NoConnectionBanner';
 import { Screen } from '../../components/Screen';
@@ -21,6 +23,9 @@ import { useClubBag } from '../../hooks/useClubBag';
 import { useDiscardRound } from '../../hooks/useDiscardRound';
 import { useFinishRound } from '../../hooks/useFinishRound';
 import { useNetwork } from '../../hooks/useNetwork';
+import { useRoundGeo } from '../../hooks/useRoundGeo';
+import { holeGeometry } from '../../geo/courseGeometry';
+import { canMarkGreen, greenYardages, MARK_MAX_ACCURACY_M } from '../../geo/yardage';
 import type { RoundStackParamList } from '../../navigation/types';
 import { formatToPar, holePutts, holeScore, roundTotals } from '../../round/scoring';
 import { createShot, defaultPurposeForNextShot, type ShotInput } from '../../round/shotDefaults';
@@ -33,6 +38,7 @@ type Props = NativeStackScreenProps<RoundStackParamList, 'HoleTracker'>;
  * The core loop (§6.1). Everything above the footer is one hole:
  *
  *   ‹ 7 ›  Par 4 · 412y · HCP 3          +2
+ *   F 131   M 142   B 156
  *   1  Dr   Right · Good · Playable
  *   2  7i   Short-Right · 42ft
  *   [ entry panel ]
@@ -46,6 +52,7 @@ export function HoleTrackerScreen({ navigation }: Props) {
   const { isOnline } = useNetwork();
   const insets = useSafeAreaInsets();
   const { clubs, loading: bagLoading } = useClubBag();
+  const { fix, permission, geometry } = useRoundGeo();
 
   const [editingShotId, setEditingShotId] = useState<string | null>(null);
   const [purposeOverride, setPurposeOverride] = useState<ShotPurpose | null>(null);
@@ -179,6 +186,38 @@ export function HoleTrackerScreen({ navigation }: Props) {
     });
   }, [dispatch, hole]);
 
+  /**
+   * "Mark this green" (A3). A confirm, because a mark is shared data and is stood
+   * by for the rest of the round — and a fix too loose to be worth sharing is
+   * refused with the reason rather than quietly stored (A1: accuracy ≤ 15 m).
+   */
+  const onMarkGreen = useCallback(() => {
+    if (!hole || !fix) return;
+    if (fix.accuracyM > MARK_MAX_ACCURACY_M) {
+      Alert.alert(
+        'GPS is still settling',
+        `Your position is good to about ${Math.round(fix.accuracyM)} m right now. Give it a moment and try again.`,
+      );
+      return;
+    }
+    const mark = { id: Crypto.randomUUID(), lat: fix.lat, lng: fix.lng, accuracyM: fix.accuracyM };
+    const holeNumber = hole.holeNumber;
+    Alert.alert(
+      'Mark this green?',
+      'Stand in the middle of the green. This spot becomes the green for your yardages on this hole, and helps other golfers once a few of you agree on it.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Mark it',
+          onPress: () => {
+            commitFeedback();
+            dispatch({ type: 'MARK_GREEN', holeNumber, mark });
+          },
+        },
+      ],
+    );
+  }, [dispatch, fix, hole]);
+
   /** Back to the tabs without clearing local state — the Overview card resumes it (§5.4). */
   const exitToTabs = useCallback(() => {
     navigation.getParent()?.goBack();
@@ -222,6 +261,28 @@ export function HoleTrackerScreen({ navigation }: Props) {
   const putts = holePutts(hole);
   const quick = hole.trackingMode === 'QUICK';
 
+  // The yardage line. Middle measures to the hole's snapshotted centre; front and
+  // back need the green's outline, which only an OSM green has.
+  const geo = holeGeometry(geometry, hole.holeNumber);
+  const green = hole.green ?? null;
+  const yardages = greenYardages(fix, green, green?.source === 'OSM' ? geo?.greenPolygons ?? [] : []);
+  const yardageNote: YardageNote =
+    permission === 'denied'
+      ? 'LOCATION_OFF'
+      : !green
+        ? 'NO_GREEN'
+        : !fix
+          ? 'WAITING'
+          : null;
+  const showMarkGreen = canMarkGreen({
+    fix,
+    centre: green,
+    hole: geo,
+    playedToGreen: shots.some(
+      (s) => s.purpose === 'ATTACK_GREEN' || s.purpose === 'SHORT_GAME' || s.purpose === 'PUTT',
+    ),
+  });
+
   // Remounting on any of these resets the panel's draft state, which is why no panel
   // needs a reset effect.
   const panelKey = `${hole.holeNumber}:${activePurpose}:${editingShotId ?? `new-${shots.length}`}`;
@@ -242,65 +303,73 @@ export function HoleTrackerScreen({ navigation }: Props) {
         </Pressable>
       </View>
 
-      <View style={styles.header}>
-        <View style={styles.holeNav}>
-          <Pressable
-            onPress={() => previousHole !== undefined && goToHole(previousHole)}
-            disabled={previousHole === undefined}
-            accessibilityRole="button"
-            accessibilityLabel="Previous hole"
-            style={({ pressed }) => [
-              styles.navButton,
-              previousHole === undefined && styles.navDisabled,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Text style={styles.navText}>‹</Text>
-          </Pressable>
+      <View style={styles.headerBlock}>
+        <View style={styles.header}>
+          <View style={styles.holeNav}>
+            <Pressable
+              onPress={() => previousHole !== undefined && goToHole(previousHole)}
+              disabled={previousHole === undefined}
+              accessibilityRole="button"
+              accessibilityLabel="Previous hole"
+              style={({ pressed }) => [
+                styles.navButton,
+                previousHole === undefined && styles.navDisabled,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={styles.navText}>‹</Text>
+            </Pressable>
 
-          <Text style={styles.holeNumber}>{hole.holeNumber}</Text>
+            <Text style={styles.holeNumber}>{hole.holeNumber}</Text>
 
-          <Pressable
-            onPress={() => nextHole !== undefined && goToHole(nextHole)}
-            disabled={nextHole === undefined}
-            accessibilityRole="button"
-            accessibilityLabel="Next hole"
-            style={({ pressed }) => [
-              styles.navButton,
-              nextHole === undefined && styles.navDisabled,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Text style={styles.navText}>›</Text>
-          </Pressable>
+            <Pressable
+              onPress={() => nextHole !== undefined && goToHole(nextHole)}
+              disabled={nextHole === undefined}
+              accessibilityRole="button"
+              accessibilityLabel="Next hole"
+              style={({ pressed }) => [
+                styles.navButton,
+                nextHole === undefined && styles.navDisabled,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={styles.navText}>›</Text>
+            </Pressable>
+          </View>
+
+          <View style={styles.holeMeta}>
+            <Text style={styles.holeMetaText}>
+              PAR {hole.par}
+              {hole.yardage !== null ? ` · ${hole.yardage}Y` : ''}
+              {hole.handicap !== null ? ` · HCP ${hole.handicap}` : ''}
+            </Text>
+            <Text style={styles.holeStrokes}>
+              {strokes === null
+                ? 'NO SCORE YET'
+                : `${strokes} ${strokes === 1 ? 'STROKE' : 'STROKES'}${
+                    putts !== null ? ` · ${putts} ${putts === 1 ? 'PUTT' : 'PUTTS'}` : ''
+                  }`}
+            </Text>
+          </View>
+
+          <View style={styles.score}>
+            {/* The running total wears the ramp as text — level is fairway, a bad day
+                is sand — so a glance at the header reads the same language as the
+                stats tabs. */}
+            <Text style={[styles.scoreValue, { color: toParTone(totals.toPar) }]}>
+              {formatToPar(totals.toPar)}
+            </Text>
+            <Text style={styles.scoreLabel}>
+              {totals.holesScored > 0 ? `THRU ${totals.holesScored}` : 'THRU 0'}
+            </Text>
+          </View>
         </View>
 
-        <View style={styles.holeMeta}>
-          <Text style={styles.holeMetaText}>
-            PAR {hole.par}
-            {hole.yardage !== null ? ` · ${hole.yardage}Y` : ''}
-            {hole.handicap !== null ? ` · HCP ${hole.handicap}` : ''}
-          </Text>
-          <Text style={styles.holeStrokes}>
-            {strokes === null
-              ? 'NO SCORE YET'
-              : `${strokes} ${strokes === 1 ? 'STROKE' : 'STROKES'}${
-                  putts !== null ? ` · ${putts} ${putts === 1 ? 'PUTT' : 'PUTTS'}` : ''
-                }`}
-          </Text>
-        </View>
-
-        <View style={styles.score}>
-          {/* The running total wears the ramp as text — level is fairway, a bad day
-              is sand — so a glance at the header reads the same language as the
-              stats tabs. */}
-          <Text style={[styles.scoreValue, { color: toParTone(totals.toPar) }]}>
-            {formatToPar(totals.toPar)}
-          </Text>
-          <Text style={styles.scoreLabel}>
-            {totals.holesScored > 0 ? `THRU ${totals.holesScored}` : 'THRU 0'}
-          </Text>
-        </View>
+        <YardageLine
+          yardages={yardages}
+          note={yardageNote}
+          onMarkGreen={showMarkGreen ? onMarkGreen : undefined}
+        />
       </View>
 
       <View style={styles.bannerWrap}>
@@ -461,14 +530,17 @@ const styles = StyleSheet.create({
   topActionRight: { textAlign: 'right' },
   course: { ...typography.count, color: colors.textMuted, flex: 1, textAlign: 'center' },
 
+  headerBlock: {
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.sm,
+    borderBottomWidth: sizes.ruleWidth,
+    borderBottomColor: colors.border,
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.md,
-    borderBottomWidth: sizes.ruleWidth,
-    borderBottomColor: colors.border,
+    paddingBottom: spacing.xs,
   },
   holeNav: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   navButton: {
