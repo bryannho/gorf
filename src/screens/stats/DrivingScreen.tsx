@@ -13,6 +13,7 @@ import { StatsScaffold } from '../../components/stats/StatsScaffold';
 import {
   DRIVE_QUALITY_COLORS,
   countText,
+  distanceSampleLabel,
   hasValue,
   metricText,
 } from '../../components/stats/statsDisplay';
@@ -20,10 +21,11 @@ import { StatGrid } from '../../components/StatGrid';
 import { StatTile } from '../../components/StatTile';
 import { compareBinder } from '../../components/stats/compareTile';
 import { useFilters } from '../../hooks/useFilters';
-import { useStatsDriving } from '../../hooks/useStats';
+import { useDriveDistance, useStatsDriving } from '../../hooks/useStats';
 import { colors, spacing, typography } from '../../theme';
 import { DRIVE_QUALITY_LABELS } from '../../types/domain';
-import type { DrivingClubBreakdown, Metric } from '../../types/stats';
+import type { Club } from '../../types/domain';
+import type { DrivingClubBreakdown, DriveDistance, Metric } from '../../types/stats';
 
 const DRIVE = 'drive';
 
@@ -46,15 +48,23 @@ export function DrivingScreen() {
   // Guarded on `compareFilters`, not on the hook: with no comparison the baseline
   // query shares the primary's cache key, so its `data` is the primary's own numbers.
   const vs = compareBinder(compareLabel, compareFilters === null ? null : baseline.data);
+  // Phase 14. Its own RPC, so a failure here costs the one tile, not the tab.
+  const distance = useDriveDistance(filters);
+  const distanceBaseline = useDriveDistance(compareFilters ?? filters, compareFilters !== null);
+  const vsDistance = compareBinder(compareLabel, compareFilters === null ? null : distanceBaseline.data);
   const { refetch } = driving;
   const { refetch: refetchBaseline } = baseline;
+  const { refetch: refetchDistance } = distance;
+  const { refetch: refetchDistanceBaseline } = distanceBaseline;
 
   // A round synced or corrected elsewhere in the app changes every number here.
   useFocusEffect(
     useCallback(() => {
       void refetch();
       void refetchBaseline();
-    }, [refetch, refetchBaseline]),
+      void refetchDistance();
+      void refetchDistanceBaseline();
+    }, [refetch, refetchBaseline, refetchDistance, refetchDistanceBaseline]),
   );
 
   return (
@@ -87,6 +97,8 @@ export function DrivingScreen() {
         }));
 
         const goodDelta = vs((c) => c.headline.goodDrivePct);
+        const driveDistance = distance.data?.driveDistance ?? null;
+        const distanceByClub = clubDistanceMap(distance.data);
 
         return (
           <View style={styles.body}>
@@ -113,11 +125,20 @@ export function DrivingScreen() {
             <ShotShapeFan distribution={data.directionDistribution} />
 
             <EyebrowRule title="The rest of it" count={countText(data.teeShots, DRIVE)} />
-            <StatGrid columns={3}>
+            {/* Distance sits beside Fairway % (A4): how far, and how straight. Its
+                sample line is the honest one while most rounds predate positions. */}
+            <StatGrid columns={2}>
               <StatTile
                 label="Fairway"
                 metric={data.headline.fairwayPct}
                 {...vs((c) => c.headline.fairwayPct)}
+              />
+              <StatTile
+                label="Drive"
+                metric={driveDistance}
+                format="yards"
+                sampleLabel={distanceSampleLabel(driveDistance, DRIVE)}
+                {...vsDistance((c) => c.driveDistance)}
               />
               <StatTile
                 label="GIR opp"
@@ -148,7 +169,9 @@ export function DrivingScreen() {
               attemptsOf={(club) => club.attempts}
               colorOf={(club) => qualityTint(club.playablePct)}
               measureLabel="playable"
-              renderDetail={(club) => <DrivingClubDetail club={club} />}
+              renderDetail={(club) => (
+                <DrivingClubDetail club={club} distance={distanceByClub.get(club.club) ?? null} />
+              )}
               empty={
                 <Text style={styles.note}>
                   No club recorded on your tee shots yet, so there is nothing to compare.
@@ -164,10 +187,15 @@ export function DrivingScreen() {
   );
 }
 
-/** The four figures a club row has no width for. */
-function DrivingClubDetail({ club }: { club: DrivingClubBreakdown }) {
+function clubDistanceMap(data: DriveDistance | null): Map<Club, Metric> {
+  return new Map((data?.clubs ?? []).map((c) => [c.club, c.driveDistance]));
+}
+
+/** The figures a club row has no width for. */
+function DrivingClubDetail({ club, distance }: { club: DrivingClubBreakdown; distance: Metric | null }) {
   return (
     <View style={styles.clubStats}>
+      <MiniStat label="Distance" metric={distance} noun={DRIVE} format="yards" style={styles.clubStat} />
       <MiniStat label="Good" metric={club.goodDrivePct} noun={DRIVE} style={styles.clubStat} />
       <MiniStat label="Fairway" metric={club.fairwayPct} noun={DRIVE} style={styles.clubStat} />
       <MiniStat label="GIR opp" metric={club.girOpportunityPct} noun={DRIVE} style={styles.clubStat} />

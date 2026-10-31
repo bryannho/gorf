@@ -133,12 +133,14 @@ export function activeRoundReducer(
     case 'SET_GREEN_CENTRES': {
       // Fill, never overwrite: a centre already on the hole is the one this round
       // has been measuring to, and moving it would move the round's numbers (§4).
+      // A filled hole goes PENDING so the snapshot reaches `round_holes.green_*`,
+      // where the distance metrics read it.
       const holes = { ...state.holes };
       let changed = false;
       for (const [key, centre] of Object.entries(action.centres)) {
         const hole = holes[Number(key)];
         if (!hole || hole.green) continue;
-        holes[hole.holeNumber] = { ...hole, green: centre };
+        holes[hole.holeNumber] = { ...hole, green: centre, sync: 'PENDING', syncAttempts: 0 };
         changed = true;
       }
       return changed ? touch({ ...state, holes }) : state;
@@ -154,6 +156,8 @@ export function activeRoundReducer(
         ...hole,
         green: { lat, lng, source: 'MARK' },
         greenMark: { id, lat, lng, accuracyM, synced: false },
+        sync: 'PENDING',
+        syncAttempts: 0,
       });
     }
 

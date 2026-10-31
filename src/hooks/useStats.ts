@@ -12,7 +12,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   fetchApproachByClub,
+  fetchApproachByDistance,
   fetchApproachMatrix,
+  fetchClubDistances,
+  fetchDriveDistance,
   fetchMatrixCellShots,
   fetchRoundStats,
   fetchScoreTrend,
@@ -27,6 +30,9 @@ import type { ApproachResult } from '../types/domain';
 import {
   statsFilterKey,
   type ApproachByClub,
+  type ApproachByDistance,
+  type ClubDistances,
+  type DriveDistance,
   type ApproachMatrix,
   type MatrixCellDetail,
   type ScoreTrend,
@@ -196,6 +202,19 @@ export function useApproachMatrix(filters: StatsFilters): StatsQuery<ApproachMat
 
 export function useApproachByClub(filters: StatsFilters): StatsQuery<ApproachByClub> {
   return useStats('approach_by_club', filters, fetchApproachByClub);
+}
+
+/** Phase 14: the three distance metrics, all on the shared filter set. */
+export function useDriveDistance(filters: StatsFilters, enabled = true): StatsQuery<DriveDistance> {
+  return useStats('stats_drive_distance', filters, fetchDriveDistance, enabled);
+}
+
+export function useClubDistances(filters: StatsFilters): StatsQuery<ClubDistances> {
+  return useStats('club_distances', filters, fetchClubDistances);
+}
+
+export function useApproachByDistance(filters: StatsFilters): StatsQuery<ApproachByDistance> {
+  return useStats('approach_by_distance', filters, fetchApproachByDistance);
 }
 
 export function useScoreTrend(filters: StatsFilters): StatsQuery<ScoreTrend> {

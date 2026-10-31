@@ -166,12 +166,30 @@ export type CourseWithTeeSets = Course & {
 
 // --- shots: the discriminated union ------------------------------------------
 
+/**
+ * Where a shot was hit from (gps-and-social-spec.md A4): the golfer's position at the
+ * moment they logged it. A raw fact — every shot distance is derived from these, in
+ * SQL, and never stored.
+ */
+export type StartPosition = {
+  lat: number;
+  lng: number;
+  /** Metres. 0 means the golfer placed it by hand on the hole map. */
+  accuracyM: number;
+};
+
 /** Fields every shot carries regardless of purpose. */
 type ShotBase = {
   id: string;
   shotNumber: number;
   /** §3.3 C — an integer on every shot, not a boolean on tee shots. */
   penaltyStrokes: number;
+  /**
+   * Captured with no extra tap when the shot is logged, or null when the capture
+   * guardrails said not to trust it (A4). Optional, so every shot from before GPS —
+   * and a round persisted mid-play by an older build — is still a valid `Shot`.
+   */
+  startPosition?: StartPosition | null;
 };
 
 export type TeeShot = ShotBase & {

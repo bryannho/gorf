@@ -25,6 +25,7 @@ import { useFinishRound } from '../../hooks/useFinishRound';
 import { useNetwork } from '../../hooks/useNetwork';
 import { useRoundGeo } from '../../hooks/useRoundGeo';
 import { holeGeometry } from '../../geo/courseGeometry';
+import { captureStartPosition, type LastLog } from '../../geo/shotPosition';
 import { canMarkGreen, greenYardages, MARK_MAX_ACCURACY_M } from '../../geo/yardage';
 import type { RoundStackParamList } from '../../navigation/types';
 import { formatToPar, holePutts, holeScore, roundTotals } from '../../round/scoring';
@@ -125,21 +126,41 @@ export function HoleTrackerScreen({ navigation }: Props) {
     [clearError, dispatch, round],
   );
 
+  /** The previous shot logged this round, for the catch-up guardrail (A4). */
+  const lastLog = useRef<LastLog | null>(null);
+
   const onCommit = useCallback(
     (input: ShotInput) => {
       if (!hole) return;
 
-      const shot = createShot(
-        input,
-        editingShot
-          ? { id: editingShot.id, shotNumber: editingShot.shotNumber }
-          : { shotNumber: shots.length + 1 },
-      );
-
       if (editingShot) {
+        // An edit keeps where the shot was played from: re-picking the club is not
+        // a reason to move it, and the golfer is no longer standing there (A4).
+        const shot = createShot(input, {
+          id: editingShot.id,
+          shotNumber: editingShot.shotNumber,
+          startPosition: editingShot.startPosition ?? null,
+        });
         dispatch({ type: 'UPDATE_SHOT', holeNumber: hole.holeNumber, shotId: editingShot.id, shot });
         return;
       }
+
+      // Where the golfer is standing *is* where this shot was hit from — no tap,
+      // just the latest fix, and nothing at all whenever that inference looks shaky.
+      const now = Date.now();
+      const { position } = captureStartPosition({
+        fix,
+        now,
+        lastLog: lastLog.current,
+        green: hole.green ?? null,
+        tee:
+          holeGeometry(geometry, hole.holeNumber)?.holeLine?.[0] ??
+          shots.find((s) => s.startPosition)?.startPosition ??
+          null,
+      });
+      lastLog.current = { at: now, fix };
+
+      const shot = createShot(input, { shotNumber: shots.length + 1, startPosition: position });
 
       dispatch({ type: 'ADD_SHOT', holeNumber: hole.holeNumber, shot });
       setPurposeOverride(null);
@@ -159,7 +180,7 @@ export function HoleTrackerScreen({ navigation }: Props) {
         }
       }
     },
-    [dispatch, editingShot, hole, holeNumbers, navigation, shots.length, goToHole],
+    [dispatch, editingShot, hole, holeNumbers, navigation, shots, goToHole, fix, geometry],
   );
 
   const onFlagsChange = useCallback(

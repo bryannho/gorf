@@ -119,14 +119,14 @@ isOneToOne: false
                   ]
                 },"round_holes": {
                   Row: {
-                    "created_at": string,"handicap": number | null,"hole_number": number,"id": string,"par": number,"putts": number | null,"round_id": string,"score": number | null,"tee_set_hole_id": string | null,"tracking_mode": Database["public"]['Enums']["hole_tracking"],"updated_at": string,"yardage": number | null
+                    "created_at": string,"green_lat": number | null,"green_lng": number | null,"handicap": number | null,"hole_number": number,"id": string,"par": number,"putts": number | null,"round_id": string,"score": number | null,"tee_set_hole_id": string | null,"tracking_mode": Database["public"]['Enums']["hole_tracking"],"updated_at": string,"yardage": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"handicap"?: number | null,"hole_number": number,"id"?: string,"par": number,"putts"?: number | null,"round_id": string,"score"?: number | null,"tee_set_hole_id"?: string | null,"tracking_mode"?: Database["public"]['Enums']["hole_tracking"],"updated_at"?: string,"yardage"?: number | null
+                    "created_at"?: string,"green_lat"?: number | null,"green_lng"?: number | null,"handicap"?: number | null,"hole_number": number,"id"?: string,"par": number,"putts"?: number | null,"round_id": string,"score"?: number | null,"tee_set_hole_id"?: string | null,"tracking_mode"?: Database["public"]['Enums']["hole_tracking"],"updated_at"?: string,"yardage"?: number | null
                   }
                   Update: {
-                    "created_at"?: string,"handicap"?: number | null,"hole_number"?: number,"id"?: string,"par"?: number,"putts"?: number | null,"round_id"?: string,"score"?: number | null,"tee_set_hole_id"?: string | null,"tracking_mode"?: Database["public"]['Enums']["hole_tracking"],"updated_at"?: string,"yardage"?: number | null
+                    "created_at"?: string,"green_lat"?: number | null,"green_lng"?: number | null,"handicap"?: number | null,"hole_number"?: number,"id"?: string,"par"?: number,"putts"?: number | null,"round_id"?: string,"score"?: number | null,"tee_set_hole_id"?: string | null,"tracking_mode"?: Database["public"]['Enums']["hole_tracking"],"updated_at"?: string,"yardage"?: number | null
                   }
                   Relationships: [
                     {
@@ -183,14 +183,14 @@ isOneToOne: false
                   ]
                 },"shots": {
                   Row: {
-                    "approach_result": Database["public"]['Enums']["approach_result"] | null,"club": Database["public"]['Enums']["club"] | null,"created_at": string,"decision_error": boolean | null,"drive_direction": Database["public"]['Enums']["drive_direction"] | null,"drive_quality": Database["public"]['Enums']["drive_quality"] | null,"execution_error": boolean | null,"fairway": boolean | null,"gir_opportunity": boolean | null,"id": string,"made": boolean | null,"penalty_strokes": number,"playable": boolean | null,"proximity_feet": number | null,"purpose": Database["public"]['Enums']["shot_purpose"],"putt_bucket": Database["public"]['Enums']["putt_bucket"] | null,"putt_distance_feet": number | null,"round_hole_id": string,"short_game_type": Database["public"]['Enums']["short_game_type"] | null,"shot_number": number,"updated_at": string
+                    "approach_result": Database["public"]['Enums']["approach_result"] | null,"club": Database["public"]['Enums']["club"] | null,"created_at": string,"decision_error": boolean | null,"drive_direction": Database["public"]['Enums']["drive_direction"] | null,"drive_quality": Database["public"]['Enums']["drive_quality"] | null,"execution_error": boolean | null,"fairway": boolean | null,"gir_opportunity": boolean | null,"id": string,"made": boolean | null,"penalty_strokes": number,"playable": boolean | null,"proximity_feet": number | null,"purpose": Database["public"]['Enums']["shot_purpose"],"putt_bucket": Database["public"]['Enums']["putt_bucket"] | null,"putt_distance_feet": number | null,"round_hole_id": string,"short_game_type": Database["public"]['Enums']["short_game_type"] | null,"shot_number": number,"start_accuracy_m": number | null,"start_lat": number | null,"start_lng": number | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "approach_result"?: Database["public"]['Enums']["approach_result"] | null,"club"?: Database["public"]['Enums']["club"] | null,"created_at"?: string,"decision_error"?: boolean | null,"drive_direction"?: Database["public"]['Enums']["drive_direction"] | null,"drive_quality"?: Database["public"]['Enums']["drive_quality"] | null,"execution_error"?: boolean | null,"fairway"?: boolean | null,"gir_opportunity"?: boolean | null,"id": string,"made"?: boolean | null,"penalty_strokes"?: number,"playable"?: boolean | null,"proximity_feet"?: number | null,"purpose": Database["public"]['Enums']["shot_purpose"],"putt_bucket"?: Database["public"]['Enums']["putt_bucket"] | null,"putt_distance_feet"?: number | null,"round_hole_id": string,"short_game_type"?: Database["public"]['Enums']["short_game_type"] | null,"shot_number": number,"updated_at"?: string
+                    "approach_result"?: Database["public"]['Enums']["approach_result"] | null,"club"?: Database["public"]['Enums']["club"] | null,"created_at"?: string,"decision_error"?: boolean | null,"drive_direction"?: Database["public"]['Enums']["drive_direction"] | null,"drive_quality"?: Database["public"]['Enums']["drive_quality"] | null,"execution_error"?: boolean | null,"fairway"?: boolean | null,"gir_opportunity"?: boolean | null,"id": string,"made"?: boolean | null,"penalty_strokes"?: number,"playable"?: boolean | null,"proximity_feet"?: number | null,"purpose": Database["public"]['Enums']["shot_purpose"],"putt_bucket"?: Database["public"]['Enums']["putt_bucket"] | null,"putt_distance_feet"?: number | null,"round_hole_id": string,"short_game_type"?: Database["public"]['Enums']["short_game_type"] | null,"shot_number": number,"start_accuracy_m"?: number | null,"start_lat"?: number | null,"start_lng"?: number | null,"updated_at"?: string
                   }
                   Update: {
-                    "approach_result"?: Database["public"]['Enums']["approach_result"] | null,"club"?: Database["public"]['Enums']["club"] | null,"created_at"?: string,"decision_error"?: boolean | null,"drive_direction"?: Database["public"]['Enums']["drive_direction"] | null,"drive_quality"?: Database["public"]['Enums']["drive_quality"] | null,"execution_error"?: boolean | null,"fairway"?: boolean | null,"gir_opportunity"?: boolean | null,"id"?: string,"made"?: boolean | null,"penalty_strokes"?: number,"playable"?: boolean | null,"proximity_feet"?: number | null,"purpose"?: Database["public"]['Enums']["shot_purpose"],"putt_bucket"?: Database["public"]['Enums']["putt_bucket"] | null,"putt_distance_feet"?: number | null,"round_hole_id"?: string,"short_game_type"?: Database["public"]['Enums']["short_game_type"] | null,"shot_number"?: number,"updated_at"?: string
+                    "approach_result"?: Database["public"]['Enums']["approach_result"] | null,"club"?: Database["public"]['Enums']["club"] | null,"created_at"?: string,"decision_error"?: boolean | null,"drive_direction"?: Database["public"]['Enums']["drive_direction"] | null,"drive_quality"?: Database["public"]['Enums']["drive_quality"] | null,"execution_error"?: boolean | null,"fairway"?: boolean | null,"gir_opportunity"?: boolean | null,"id"?: string,"made"?: boolean | null,"penalty_strokes"?: number,"playable"?: boolean | null,"proximity_feet"?: number | null,"purpose"?: Database["public"]['Enums']["shot_purpose"],"putt_bucket"?: Database["public"]['Enums']["putt_bucket"] | null,"putt_distance_feet"?: number | null,"round_hole_id"?: string,"short_game_type"?: Database["public"]['Enums']["short_game_type"] | null,"shot_number"?: number,"start_accuracy_m"?: number | null,"start_lat"?: number | null,"start_lng"?: number | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -348,6 +348,56 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"v_shot_positions": {
+                  Row: {
+                    "club": Database["public"]['Enums']["club"] | null,"course_id": string | null,"distance_to_green_yards": number | null,"green_lat": number | null,"green_lng": number | null,"hole_number": number,"next_lat": number | null,"next_lng": number | null,"next_shot_id": string | null,"par": number,"penalty_strokes": number,"played_at": string,"proximity_feet": number | null,"purpose": Database["public"]['Enums']["shot_purpose"],"round_hole_id": string,"round_id": string,"shot_distance_yards": number | null,"shot_id": string,"shot_number": number,"start_accuracy_m": number | null,"start_lat": number | null,"start_lng": number | null,"status": Database["public"]['Enums']["round_status"],"tee_set_id": string | null,"tracking_mode": Database["public"]['Enums']["hole_tracking"],"user_id": string
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "round_holes_round_id_fkey"
+      columns: ["round_id"]
+isOneToOne: false
+      referencedRelation: "rounds"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "round_holes_round_id_fkey"
+      columns: ["round_id"]
+isOneToOne: false
+      referencedRelation: "v_round_summary"
+      referencedColumns: ["round_id"]
+    },{
+      foreignKeyName: "rounds_course_id_fkey"
+      columns: ["course_id"]
+isOneToOne: false
+      referencedRelation: "courses"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "rounds_tee_set_id_fkey"
+      columns: ["tee_set_id"]
+isOneToOne: false
+      referencedRelation: "tee_sets"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "rounds_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "users"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "shots_round_hole_id_fkey"
+      columns: ["round_hole_id"]
+isOneToOne: false
+      referencedRelation: "round_holes"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "shots_round_hole_id_fkey"
+      columns: ["round_hole_id"]
+isOneToOne: false
+      referencedRelation: "v_hole_outcomes"
+      referencedColumns: ["round_hole_id"]
+    }
+                  ]
                 },"v_shots_enriched": {
                   Row: {
                     "approach_result": Database["public"]['Enums']["approach_result"] | null,"club": Database["public"]['Enums']["club"] | null,"course_id": string | null,"course_name": string,"decision_error": boolean | null,"drive_direction": Database["public"]['Enums']["drive_direction"] | null,"drive_quality": Database["public"]['Enums']["drive_quality"] | null,"execution_error": boolean | null,"fairway": boolean | null,"gir_opportunity": boolean | null,"hole_count": number,"hole_number": number,"is_gir": boolean | null,"is_regulation_approach": boolean | null,"made": boolean | null,"miss_left": boolean | null,"miss_long": boolean | null,"miss_right": boolean | null,"miss_short": boolean | null,"par": number,"penalty_strokes": number,"playable": boolean | null,"played_at": string,"proximity_feet": number | null,"purpose": Database["public"]['Enums']["shot_purpose"],"putt_bucket": Database["public"]['Enums']["putt_bucket"] | null,"putt_distance_feet": number | null,"round_hole_id": string,"round_id": string,"short_game_type": Database["public"]['Enums']["short_game_type"] | null,"shot_id": string,"shot_number": number,"status": Database["public"]['Enums']["round_status"],"strokes_used": number | null,"tee_set_id": string | null,"tee_set_name": string,"tracking_mode": Database["public"]['Enums']["hole_tracking"],"user_id": string
@@ -404,7 +454,16 @@ isOneToOne: false
             "approach_by_club":
 { Args: { "p_course_id"?: string,"p_from"?: string,"p_last_n"?: number,"p_tee_set_id"?: string,"p_to"?: string }; Returns: Json
                            },
+"approach_by_distance":
+{ Args: { "p_course_id"?: string,"p_from"?: string,"p_last_n"?: number,"p_tee_set_id"?: string,"p_to"?: string }; Returns: Json
+                           },
+"approach_distance_bucket_of":
+{ Args: { "p_yards": number }; Returns: Database["public"]['Enums']["approach_distance_bucket"]
+                           },
 "approach_matrix":
+{ Args: { "p_course_id"?: string,"p_from"?: string,"p_last_n"?: number,"p_tee_set_id"?: string,"p_to"?: string }; Returns: Json
+                           },
+"club_distances":
 { Args: { "p_course_id"?: string,"p_from"?: string,"p_last_n"?: number,"p_tee_set_id"?: string,"p_to"?: string }; Returns: Json
                            },
 "complete_round":
@@ -419,6 +478,9 @@ isOneToOne: false
             }[]
                            },
 "distance_m":
+{ Args: { "p_lat1": number,"p_lat2": number,"p_lng1": number,"p_lng2": number }; Returns: number
+                           },
+"distance_yards":
 { Args: { "p_lat1": number,"p_lat2": number,"p_lng1": number,"p_lng2": number }; Returns: number
                            },
 "green_centres":
@@ -477,6 +539,9 @@ isOneToOne: false
 "stats_approach":
 { Args: { "p_course_id"?: string,"p_from"?: string,"p_last_n"?: number,"p_tee_set_id"?: string,"p_to"?: string }; Returns: Json
                            },
+"stats_drive_distance":
+{ Args: { "p_course_id"?: string,"p_from"?: string,"p_last_n"?: number,"p_tee_set_id"?: string,"p_to"?: string }; Returns: Json
+                           },
 "stats_driving":
 { Args: { "p_course_id"?: string,"p_from"?: string,"p_last_n"?: number,"p_tee_set_id"?: string,"p_to"?: string }; Returns: Json
                            },
@@ -491,7 +556,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "approach_result": "LONG_LEFT"|"LONG"|"LONG_RIGHT"|"LEFT"|"GIR"|"RIGHT"|"SHORT_LEFT"|"SHORT"|"SHORT_RIGHT","club": "DRIVER"|"WOOD_2"|"WOOD_3"|"WOOD_4"|"WOOD_5"|"WOOD_7"|"WOOD_9"|"HYBRID_2"|"HYBRID_3"|"HYBRID_4"|"HYBRID_5"|"HYBRID_6"|"IRON_1"|"IRON_2"|"IRON_3"|"IRON_4"|"IRON_5"|"IRON_6"|"IRON_7"|"IRON_8"|"IRON_9"|"PW"|"GW"|"SW"|"LW"|"WEDGE_48"|"WEDGE_50"|"WEDGE_52"|"WEDGE_54"|"WEDGE_56"|"WEDGE_58"|"WEDGE_60"|"PUTTER","course_feature_kind": "GREEN"|"PIN"|"TEE"|"FAIRWAY"|"BUNKER"|"WATER"|"HOLE_LINE","drive_direction": "LEFT"|"CENTER"|"RIGHT","drive_quality": "GOOD"|"NEUTRAL"|"BAD"|"DISASTER","hole_tracking": "FULL"|"QUICK"|"SKIPPED","nine": "FRONT"|"BACK","putt_bucket": "UNDER_3"|"FT_3_5"|"FT_6_10"|"FT_11_20"|"FT_21_30"|"OVER_30","round_status": "IN_PROGRESS"|"COMPLETED","short_game_type": "CHIP"|"PITCH"|"BUNKER"|"FLOP"|"OTHER","shot_purpose": "TEE"|"ATTACK_GREEN"|"RECOVERY"|"SHORT_GAME"|"PUTT"
+            "approach_distance_bucket": "Y_UNDER_100"|"Y_100_150"|"Y_150_200"|"Y_200_PLUS","approach_result": "LONG_LEFT"|"LONG"|"LONG_RIGHT"|"LEFT"|"GIR"|"RIGHT"|"SHORT_LEFT"|"SHORT"|"SHORT_RIGHT","club": "DRIVER"|"WOOD_2"|"WOOD_3"|"WOOD_4"|"WOOD_5"|"WOOD_7"|"WOOD_9"|"HYBRID_2"|"HYBRID_3"|"HYBRID_4"|"HYBRID_5"|"HYBRID_6"|"IRON_1"|"IRON_2"|"IRON_3"|"IRON_4"|"IRON_5"|"IRON_6"|"IRON_7"|"IRON_8"|"IRON_9"|"PW"|"GW"|"SW"|"LW"|"WEDGE_48"|"WEDGE_50"|"WEDGE_52"|"WEDGE_54"|"WEDGE_56"|"WEDGE_58"|"WEDGE_60"|"PUTTER","course_feature_kind": "GREEN"|"PIN"|"TEE"|"FAIRWAY"|"BUNKER"|"WATER"|"HOLE_LINE","drive_direction": "LEFT"|"CENTER"|"RIGHT","drive_quality": "GOOD"|"NEUTRAL"|"BAD"|"DISASTER","hole_tracking": "FULL"|"QUICK"|"SKIPPED","nine": "FRONT"|"BACK","putt_bucket": "UNDER_3"|"FT_3_5"|"FT_6_10"|"FT_11_20"|"FT_21_30"|"OVER_30","round_status": "IN_PROGRESS"|"COMPLETED","short_game_type": "CHIP"|"PITCH"|"BUNKER"|"FLOP"|"OTHER","shot_purpose": "TEE"|"ATTACK_GREEN"|"RECOVERY"|"SHORT_GAME"|"PUTT"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -611,7 +676,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "approach_result": ["LONG_LEFT", "LONG", "LONG_RIGHT", "LEFT", "GIR", "RIGHT", "SHORT_LEFT", "SHORT", "SHORT_RIGHT"],"club": ["DRIVER", "WOOD_2", "WOOD_3", "WOOD_4", "WOOD_5", "WOOD_7", "WOOD_9", "HYBRID_2", "HYBRID_3", "HYBRID_4", "HYBRID_5", "HYBRID_6", "IRON_1", "IRON_2", "IRON_3", "IRON_4", "IRON_5", "IRON_6", "IRON_7", "IRON_8", "IRON_9", "PW", "GW", "SW", "LW", "WEDGE_48", "WEDGE_50", "WEDGE_52", "WEDGE_54", "WEDGE_56", "WEDGE_58", "WEDGE_60", "PUTTER"],"course_feature_kind": ["GREEN", "PIN", "TEE", "FAIRWAY", "BUNKER", "WATER", "HOLE_LINE"],"drive_direction": ["LEFT", "CENTER", "RIGHT"],"drive_quality": ["GOOD", "NEUTRAL", "BAD", "DISASTER"],"hole_tracking": ["FULL", "QUICK", "SKIPPED"],"nine": ["FRONT", "BACK"],"putt_bucket": ["UNDER_3", "FT_3_5", "FT_6_10", "FT_11_20", "FT_21_30", "OVER_30"],"round_status": ["IN_PROGRESS", "COMPLETED"],"short_game_type": ["CHIP", "PITCH", "BUNKER", "FLOP", "OTHER"],"shot_purpose": ["TEE", "ATTACK_GREEN", "RECOVERY", "SHORT_GAME", "PUTT"]
+            "approach_distance_bucket": ["Y_UNDER_100", "Y_100_150", "Y_150_200", "Y_200_PLUS"],"approach_result": ["LONG_LEFT", "LONG", "LONG_RIGHT", "LEFT", "GIR", "RIGHT", "SHORT_LEFT", "SHORT", "SHORT_RIGHT"],"club": ["DRIVER", "WOOD_2", "WOOD_3", "WOOD_4", "WOOD_5", "WOOD_7", "WOOD_9", "HYBRID_2", "HYBRID_3", "HYBRID_4", "HYBRID_5", "HYBRID_6", "IRON_1", "IRON_2", "IRON_3", "IRON_4", "IRON_5", "IRON_6", "IRON_7", "IRON_8", "IRON_9", "PW", "GW", "SW", "LW", "WEDGE_48", "WEDGE_50", "WEDGE_52", "WEDGE_54", "WEDGE_56", "WEDGE_58", "WEDGE_60", "PUTTER"],"course_feature_kind": ["GREEN", "PIN", "TEE", "FAIRWAY", "BUNKER", "WATER", "HOLE_LINE"],"drive_direction": ["LEFT", "CENTER", "RIGHT"],"drive_quality": ["GOOD", "NEUTRAL", "BAD", "DISASTER"],"hole_tracking": ["FULL", "QUICK", "SKIPPED"],"nine": ["FRONT", "BACK"],"putt_bucket": ["UNDER_3", "FT_3_5", "FT_6_10", "FT_11_20", "FT_21_30", "OVER_30"],"round_status": ["IN_PROGRESS", "COMPLETED"],"short_game_type": ["CHIP", "PITCH", "BUNKER", "FLOP", "OTHER"],"shot_purpose": ["TEE", "ATTACK_GREEN", "RECOVERY", "SHORT_GAME", "PUTT"]
           }
         }
 } as const

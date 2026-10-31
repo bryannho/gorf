@@ -47,6 +47,15 @@ describe('green snapshot (§4, extended to geometry)', () => {
     expect(next?.holes[2]?.green).toEqual(osm(34.2));
   });
 
+  it('queues the filled holes for sync, so the snapshot reaches the server', () => {
+    const next = activeRoundReducer(round([hole(1), hole(2, { green: osm(34.2) })]), {
+      type: 'SET_GREEN_CENTRES',
+      centres: { 1: osm(34.1), 2: osm(34.9) },
+    });
+    expect(next?.holes[1]?.sync).toBe('PENDING');
+    expect(next?.holes[2]?.sync).toBe('SYNCED');
+  });
+
   it('never moves a green the round is already measuring to', () => {
     const start = round([hole(1, { green: osm(34.1) })]);
     const next = activeRoundReducer(start, { type: 'SET_GREEN_CENTRES', centres: { 1: osm(34.9) } });
@@ -75,6 +84,7 @@ describe('Mark this green', () => {
     const next = activeRoundReducer(round([hole(1)]), { type: 'MARK_GREEN', holeNumber: 1, mark });
     expect(next?.holes[1]?.green).toEqual({ lat: 34.5, lng: -118.5, source: 'MARK' });
     expect(next && unsyncedGreenMarks(next)).toEqual([{ holeNumber: 1, ...mark }]);
+    expect(next?.holes[1]?.sync).toBe('PENDING');
   });
 
   it('does nothing on a hole that already has a green', () => {

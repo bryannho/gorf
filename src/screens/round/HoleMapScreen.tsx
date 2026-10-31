@@ -19,6 +19,7 @@ import { greenYardages } from '../../geo/yardage';
 import { useActiveRound } from '../../hooks/useActiveRound';
 import { useRoundGeo } from '../../hooks/useRoundGeo';
 import type { RoundStackParamList } from '../../navigation/types';
+import type { Shot, StartPosition } from '../../types/domain';
 import { colors, hitSize, mapOverlay, radii, sizes, spacing, typography } from '../../theme';
 
 type Props = NativeStackScreenProps<RoundStackParamList, 'HoleMap'>;
@@ -59,12 +60,13 @@ function cameraFor(from: LatLng | null, to: LatLng | null): Camera | null {
  * The hole map (gps-and-social-spec.md A3, Phase 13): satellite, the OSM features in
  * the Yardage Book ramp, a target to drag, and the bunkers and water on the way.
  *
- * It opens over the tracker and closes back to it. Nothing here writes to the round,
- * so the tracker underneath comes back exactly as it was left.
+ * It opens over the tracker and closes back to it, and the tracker underneath comes
+ * back exactly as it was left. The one write this screen makes is a dragged shot dot
+ * (Phase 14), which corrects that shot's position and nothing else.
  */
 export function HoleMapScreen({ navigation, route }: Props) {
   const { holeNumber } = route.params;
-  const { round } = useActiveRound();
+  const { round, dispatch } = useActiveRound();
   const { fix, geometry } = useRoundGeo();
   const insets = useSafeAreaInsets();
   const mapRef = useRef<MapView>(null);
@@ -112,6 +114,23 @@ export function HoleMapScreen({ navigation, route }: Props) {
   const onSetTarget = (p: LatLng) => {
     tapFeedback();
     setTarget(p);
+  };
+
+  // Shots played from a known spot, as numbered dots. Dragging one is the only way a
+  // position is corrected (A4) — the shot's own fields are untouched, and the shot
+  // before it gets a new distance for free, since distances are derived.
+  const placed = (hole?.shots ?? []).filter(
+    (s): s is Shot & { startPosition: StartPosition } => Boolean(s.startPosition),
+  );
+  const moveShot = (shot: Shot, to: LatLng) => {
+    tapFeedback();
+    dispatch({
+      type: 'UPDATE_SHOT',
+      holeNumber,
+      shotId: shot.id,
+      // Accuracy 0: placed by hand, so the fix's own accuracy no longer describes it.
+      shot: { ...shot, startPosition: { lat: to.lat, lng: to.lng, accuracyM: 0 } },
+    });
   };
 
   const mapped = Boolean(geo && (geo.greenPolygons.length > 0 || geo.holeLine));
@@ -199,6 +218,23 @@ export function HoleMapScreen({ navigation, route }: Props) {
             <View style={styles.greenDot} />
           </Marker>
         ) : null}
+        {placed.map((shot) => (
+          <Marker
+            key={shot.id}
+            coordinate={toMap(shot.startPosition)}
+            anchor={{ x: 0.5, y: 0.5 }}
+            draggable
+            onDragEnd={(e) => moveShot(shot, fromMap(e.nativeEvent.coordinate))}
+            tracksViewChanges={false}
+            accessibilityLabel={`Shot ${shot.shotNumber}. Drag to correct where it was played from.`}
+          >
+            <View style={styles.targetHit}>
+              <View style={styles.shotDot}>
+                <Text style={styles.shotNumber}>{shot.shotNumber}</Text>
+              </View>
+            </View>
+          </Marker>
+        ))}
         {target ? (
           <Marker
             coordinate={toMap(target)}
@@ -270,6 +306,10 @@ export function HoleMapScreen({ navigation, route }: Props) {
           </View>
         ) : null}
 
+        {placed.length > 0 ? (
+          <Text style={styles.hint}>Drag a numbered dot to fix where that shot was played from.</Text>
+        ) : null}
+
         {!mapped && !green ? (
           <Text style={styles.hint}>This hole isn’t mapped yet. Mark its green from the tracker once you’re on it.</Text>
         ) : null}
@@ -338,6 +378,17 @@ const styles = StyleSheet.create({
     borderWidth: sizes.mapDotRing,
     borderColor: mapOverlay.markerRing,
   },
+  shotDot: {
+    width: sizes.mapDot,
+    height: sizes.mapDot,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: mapOverlay.markerRing,
+    borderWidth: sizes.mapDotRing,
+    borderColor: mapOverlay.markerFill,
+  },
+  shotNumber: { ...typography.count, color: colors.text },
   greenDot: {
     width: sizes.mapDot,
     height: sizes.mapDot,
