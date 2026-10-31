@@ -10,6 +10,7 @@ import { toParTone } from '../../components/shotTone';
 import { ErrorText } from '../../components/ErrorText';
 import { YardageLine, type YardageNote } from '../../components/YardageLine';
 import { GroupStandingsLine } from '../../components/GroupStandingsLine';
+import { InviteBar } from '../../components/InviteBar';
 import { LoadingView } from '../../components/LoadingView';
 import { NoConnectionBanner } from '../../components/NoConnectionBanner';
 import { Screen } from '../../components/Screen';
@@ -344,7 +345,7 @@ export function HoleTrackerScreen({ navigation }: Props) {
         <Text style={styles.course} numberOfLines={1}>
           {round.meta.courseName}
         </Text>
-        <Pressable onPress={confirmFinish} accessibilityRole="button" hitSlop={spacing.sm} style={styles.topAction}>
+        <Pressable onPress={() => confirmFinish()} accessibilityRole="button" hitSlop={spacing.sm} style={styles.topAction}>
           <Text style={[styles.topActionText, styles.topActionRight]}>
             {finishing ? 'Saving…' : 'Finish'}
           </Text>
@@ -523,6 +524,11 @@ export function HoleTrackerScreen({ navigation }: Props) {
         <ErrorText message={finishError} />
       </ScrollView>
 
+      {/* The invite bar (B3.1) docks here, directly above the footer and in the layout:
+          the scroll view above shrinks by its height, so it never covers the entry
+          panel and every target keeps its 44pt. Nothing renders without an invite. */}
+      <InviteBar />
+
       {/* The footer owns the home-indicator inset rather than the screen around it,
           so its fill reaches the bezel instead of stopping short and letting the page
           background show through as a stripe. The inset is the padding, not an
@@ -549,7 +555,7 @@ export function HoleTrackerScreen({ navigation }: Props) {
           variant="ghost"
         />
         {nextHole === undefined ? (
-          <Button title="Finish round" onPress={confirmFinish} loading={finishing} variant="dark" />
+          <Button title="Finish round" onPress={() => confirmFinish()} loading={finishing} variant="dark" />
         ) : (
           <Button title="Next hole →" onPress={() => goToHole(nextHole)} variant="dark" />
         )}

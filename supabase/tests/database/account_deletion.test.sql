@@ -77,6 +77,17 @@ insert into public.group_guests (id, group_id, name, added_by, claimed_by) value
 insert into public.guest_hole_scores (guest_id, hole_number, strokes) values
   ('d9000000-0000-4000-8000-000000000001', 1, 5);
 
+-- Invites and push (Phase 18): D invited K to a second group and was invited by K to
+-- the first; D has a push token and a failed code attempt on record.
+insert into public.round_groups (id, join_code, created_by) values
+  ('d6000000-0000-4000-8000-000000000002', 'DDKK', 'd0000000-0000-4000-8000-00000000000d');
+insert into public.group_invites (group_id, inviter_id, invitee_id) values
+  ('d6000000-0000-4000-8000-000000000002', 'd0000000-0000-4000-8000-00000000000d', 'd0000000-0000-4000-8000-00000000000e'),
+  ('d6000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-00000000000e', 'd0000000-0000-4000-8000-00000000000d');
+insert into public.push_tokens (user_id, token, platform) values
+  ('d0000000-0000-4000-8000-00000000000d', 'ExponentPushToken[doomed]', 'ios');
+insert into public.join_attempts (user_id) values ('d0000000-0000-4000-8000-00000000000d');
+
 -- Every (table, column) in the database that references a user id.
 create or replace function pg_temp.user_fk_columns()
 returns table (tbl text, col text)
@@ -171,6 +182,12 @@ select is((select course_name from public.rounds where id = 'dd000000-0000-4000-
   'K''s round on D''s course keeps its snapshot');
 select is((select course_id from public.rounds where id = 'dd000000-0000-4000-8000-000000000002'), null,
   '…and lets go of the deleted course rather than blocking the delete');
+
+select is((select count(*)::int from public.group_invites
+           where 'd0000000-0000-4000-8000-00000000000d' in (inviter_id, invitee_id)), 0,
+  'no invite names D, sent or received');
+select is((select inviter_id from public.group_invites where group_id = 'd6000000-0000-4000-8000-000000000002'), null,
+  'the invite D sent K survives, inviter-less — answer_invite() refuses it, so it can''t be accepted on a dead friendship');
 
 select * from finish();
 rollback;

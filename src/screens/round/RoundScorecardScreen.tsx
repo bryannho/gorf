@@ -143,7 +143,7 @@ export function RoundScorecardScreen({ navigation, route }: Props) {
       <View style={styles.actions}>
         {holedOut ? (
           <>
-            <Button title="Finish round" onPress={confirmFinish} loading={finishing} variant="dark" size="lg" fullWidth />
+            <Button title="Finish round" onPress={() => confirmFinish()} loading={finishing} variant="dark" size="lg" fullWidth />
             <Button title="Back to editing" onPress={() => navigation.goBack()} variant="secondary" fullWidth />
             <Button title="Save for later" onPress={saveForLater} variant="ghost" fullWidth />
           </>
@@ -156,7 +156,7 @@ export function RoundScorecardScreen({ navigation, route }: Props) {
               size="lg"
               fullWidth
             />
-            <Button title="Finish round" onPress={confirmFinish} loading={finishing} variant="secondary" fullWidth />
+            <Button title="Finish round" onPress={() => confirmFinish()} loading={finishing} variant="secondary" fullWidth />
             <Button title="Save for later" onPress={saveForLater} variant="ghost" fullWidth />
           </>
         )}

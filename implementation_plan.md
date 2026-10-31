@@ -634,7 +634,7 @@ There are two independent chains, which can be built in parallel:
   on the scorer's hole snapshot, scored holes QUICK and blank ones SKIPPED, outside the
   group. Guest entry needs a connection; it is not queued offline.
 
-### Phase 18 — Invites and push (S4)
+### Phase 18 — Invites and push (S4) *(built; device checks outstanding)*
 - Design: gps-and-social-spec.md B3.1
 - Migration: `invite_status` enum, `group_invites`, `push_tokens`, `join_attempts`;
   RPCs `invite_to_group()` / `answer_invite()`; 4-character codes (the check accepts
@@ -649,6 +649,56 @@ There are two independent chains, which can be built in parallel:
   attempt limiting. Each of the four Join paths is unit-tested. On a device, a push
   arrives with the app closed and opens the Join flow, and the bar never covers a
   tracker control.
+- *As built* (`20261103000100_group_invites.sql`, `20261103000200_short_join_codes.sql`,
+  `supabase/tests/database/invites.test.sql`, `supabase/functions/notify-group-invites`):
+  invites follow the friends pattern — SELECT policies for the invitee and for group
+  members, no write policies, every write an RPC. `invite_to_group()` is atomic (one bad
+  pick sends none), skips golfers already on the card or already asked, and can re-ask
+  someone who said "Not now". Capacity on send is members + pending invites ≤ 4; on
+  `answer_invite()` it is members only, because the answering invite *is* the seat and
+  other unanswered invites don't hold one against whoever answers first. Codes don't
+  wait on invites either, so a walk-up with the code is never refused because a friend
+  hasn't answered. Accepting takes the round to attach; a round in another group moves
+  in the same statement (the client has already asked "Leave Pat's group…?"), so a
+  refusal can't strand it between two cards. Declining always works. Joining by code
+  settles a pending invite to the same group (trigger). Expiry is
+  `group_is_open()` — the window is now one function, `group_join_window()` — and
+  `my_invites()` also drops invites whose friendship has lapsed or that a block now
+  covers. "Thru N" in the picker comes from `round_thru()`, the card's own finished-hole
+  rule, and only for a round started inside the join window.
+  Codes are four characters and unique among *open* groups only (the table-wide unique
+  constraint is gone: a 1 M space would run out); an advisory lock serializes drawing
+  one. `join_group()` now returns NULL for a code that opens nothing, because raising
+  would roll back the attempt it just counted; the client turns NULL into the same
+  sentence as before. Ten misses per golfer per hour, checked before the code is looked
+  at, so a right code after ten wrong ones is refused too.
+  Push is claim-then-send: `claim_invite_notifications()` (service role only) sets
+  `notified_at` and returns the rows in one statement, so a retry finds nothing and never
+  double-sends; a send that then fails is logged and dropped. Dead tokens
+  (`DeviceNotRegistered`) are deleted. A token belongs to whoever registered it last, and
+  sign-out unregisters it. Permission is asked after sending an invite and after
+  accepting a friend request (including "asking back"), never at launch; launch only
+  refreshes a token already granted. A foreground push shows no banner — the bar is
+  already there.
+  The bar's state lives in `InviteProvider` at the root (Realtime on the golfer's own
+  rows, plus a read on launch, foreground and reconnect); the bar itself is laid out in
+  the flow in three hosts — on top of the tab bar, under the round stack (round screens
+  drop their own bottom inset while it's there), and inside HoleTracker directly above
+  the footer, where the scroll view shrinks to make room. The four Join paths are
+  `decideJoinPath()` (`src/invites/joinPath.ts`, unit-tested), plus two the data forces:
+  a round already on that group just settles the invite, and a manual course only the
+  inviter can see says so instead of dead-ending at the tees. A tapped push opens the
+  same flow and, for the attach path, asks before attaching. "Finish & join" runs the
+  normal finish question (9 holes or skip) and goes straight to the group's tees; the
+  summary is in Rounds. Round Setup's "Who's playing?" replaces the Alone / Start / Join
+  segment; starting or joining by code are two quiet buttons under the picker. The share
+  link is gone from the card; code and QR stay.
+  Verified on the local stack: pgTAP (every refusal, RLS, expiry, idempotent claim,
+  attempt limiting, the deletion sweep), the Edge Function end to end against a stub push
+  endpoint (one send, a retry sends nothing, a non-member is refused, a dead token is
+  dropped), and Realtime (the invitee hears the insert, another golfer filtering on their
+  id hears nothing). **Not yet run:** a real push on a device with the app closed, the
+  EAS APNs key (a manual step in the Expo dashboard), and the bar's layout on a phone.
 
 ---
 
@@ -826,8 +876,8 @@ game.
 Phases 0–10 are done. The MVP tracks a round end to end, derives every metric in §10
 from raw shots, and renders all five spec views in the Yardage Book language.
 
-The social chain, Phases 11 and 15–17, is built (§9); the four-phone group check in
-Phase 16 is still to run on devices. The GPS chain, Phases 12–14, is separate.
+The social chain, Phases 11 and 15–18, is built (§9); the four-phone group check in
+Phase 16 and Phase 18's on-device push and bar-layout checks are still to run. The GPS chain, Phases 12–14, is separate.
 
 Standing decisions worth re-reading before the next change: §3.3 A–G (the schema
 forks, expensive to reverse), §7.3 (attempts vs observations), and §13 (the UI

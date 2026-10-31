@@ -21,7 +21,7 @@ type Props = NativeStackScreenProps<RoundStackParamList, 'TeeSetSelect'>;
 const GENDER_LABELS = { MALE: 'Men’s', FEMALE: 'Women’s', UNSPECIFIED: 'Tees' } as const;
 
 export function TeeSetSelectScreen({ navigation, route }: Props) {
-  const { courseId, joinCode } = route.params;
+  const { courseId, joinCode, inviteId } = route.params;
   const [teeSets, setTeeSets] = useState<TeeSetWithGender[]>([]);
   const [courseName, setCourseName] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -104,7 +104,7 @@ export function TeeSetSelectScreen({ navigation, route }: Props) {
             {group.tees.map((tee) => (
               <Pressable
                 key={tee.id}
-                onPress={() => navigation.navigate('RoundSetup', { courseId, teeSetId: tee.id, joinCode })}
+                onPress={() => navigation.navigate('RoundSetup', { courseId, teeSetId: tee.id, joinCode, inviteId })}
                 accessibilityRole="button"
                 accessibilityLabel={`${tee.name} tees`}
                 style={({ pressed }) => [styles.card, pressed && styles.pressed]}

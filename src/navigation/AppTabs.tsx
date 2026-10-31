@@ -1,8 +1,9 @@
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { BottomTabBar, createBottomTabNavigator, type BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { Icon, type IconName } from '../components/Icon';
+import { InviteBar } from '../components/InviteBar';
 
 import { ApproachScreen } from '../screens/stats/ApproachScreen';
 import { MatrixCellShotsScreen } from '../screens/stats/MatrixCellShotsScreen';
@@ -130,9 +131,23 @@ const TAB_ICONS: Record<keyof AppTabParamList, IconName> = {
   RoundsTab: 'list',
 };
 
+/**
+ * The invite bar (B3.1) rides on top of the tab bar on every tab: part of the same
+ * docked block, so the screen above shrinks to make room and nothing is covered.
+ */
+function TabBarWithInvites(props: BottomTabBarProps) {
+  return (
+    <View>
+      <InviteBar />
+      <BottomTabBar {...props} />
+    </View>
+  );
+}
+
 export function AppTabs() {
   return (
     <Tabs.Navigator
+      tabBar={TabBarWithInvites}
       screenOptions={({ route }) => ({
         headerShown: false,
         tabBarActiveTintColor: colors.primary,

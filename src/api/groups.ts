@@ -90,14 +90,22 @@ export async function peekGroup(code: string): Promise<GroupPeek | null> {
   };
 }
 
+/**
+ * A code that opens nothing comes back as NULL rather than an error: the server has to
+ * commit the failed attempt it just counted (ten an hour, B3.1), and raising would roll
+ * it back.
+ */
 export async function joinGroup(roundId: string, code: string): Promise<string> {
   const { data, error } = await supabase.rpc('join_group', {
     p_round_id: roundId,
     p_code: normalizeJoinCode(code),
   });
   if (error) throw error;
+  if (!data) throw new Error(CODE_NOT_OPEN);
   return data;
 }
+
+export const CODE_NOT_OPEN = "That code isn't open. Ask for a fresh one.";
 
 export async function leaveGroup(roundId: string): Promise<void> {
   const { error } = await supabase.rpc('leave_group', { p_round_id: roundId });
@@ -269,15 +277,21 @@ export function normalizeJoinCode(code: string): string {
 }
 
 /**
+ * Four characters since Phase 18; six-character codes handed out before it still open
+ * their groups until those close (B3.1). Expects a normalized code.
+ */
+export function isJoinCodeShape(normalized: string): boolean {
+  return normalized.length === 4 || normalized.length === 6;
+}
+
+/** The longest a typed code can be, separators included ("ABC-123"). */
+export const JOIN_CODE_MAX_INPUT = 7;
+
+/**
  * `gorf://group/<CODE>`. Fixed to the app's scheme rather than `Linking.createURL`,
  * because the same string feeds the QR code, which has to be short enough to fit
  * (src/group/qr.ts) and identical on every build.
  */
 export function groupLink(code: string): string {
   return `gorf://group/${normalizeJoinCode(code)}`;
-}
-
-/** The same link as an Expo URL, for the share sheet on a development build. */
-export function groupShareLink(code: string): string {
-  return Linking.createURL(`group/${normalizeJoinCode(code)}`);
 }

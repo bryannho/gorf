@@ -2,11 +2,15 @@ import { NavigationContainer, type LinkingOptions, type PathConfig } from '@reac
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import * as Linking from 'expo-linking';
 
+import { inviteIdFromUrl } from '../api/invites';
 import { LoadingView } from '../components/LoadingView';
+import { InviteProvider } from '../contexts/InviteContext';
+import { useInvites } from '../hooks/useInvites';
 import { useAuth } from '../hooks/useAuth';
 import { AppTabs } from './AppTabs';
 import { RoundStack } from './RoundStack';
 import { AuthStack } from './AuthStack';
+import { navigationRef } from './navigationRef';
 import type {
   AuthStackParamList,
   OverviewStackParamList,
@@ -32,6 +36,10 @@ const RootStack = createNativeStackNavigator<RootStackParamList>();
  *
  * `friend/<username>` is a friend's share link (B1). It opens Friends with the name
  * filled in and sends nothing on its own — the golfer still taps to ask.
+ *
+ * `invite/<id>` is an invite push's deep link (B3.1). It isn't a screen: it runs the
+ * invite bar's Join flow, which depends on what the golfer is doing, so the invite
+ * context handles it and the router is told to leave it alone.
  */
 const overviewLinking: PathConfig<OverviewStackParamList> = {
   initialRouteName: 'Overview',
@@ -45,6 +53,7 @@ const roundsLinking: PathConfig<RoundsStackParamList> = {
 
 const appLinking: LinkingOptions<RootStackParamList> = {
   prefixes: [Linking.createURL('/'), 'gorf://'],
+  filter: (url) => inviteIdFromUrl(url) === null,
   config: {
     screens: {
       Round: { screens: { HoleTracker: 'round', JoinGroup: 'group/:code' } },
@@ -88,7 +97,20 @@ export function RootNavigator() {
   }
 
   return (
-    <NavigationContainer linking={appLinking}>
+    <InviteProvider>
+      <SignedInNavigator />
+    </InviteProvider>
+  );
+}
+
+/**
+ * The invite context sits outside the container, so the bar's state is one thing for the
+ * whole app; it steers navigation through `navigationRef` once the container is ready.
+ */
+function SignedInNavigator() {
+  const { onNavigationReady } = useInvites();
+  return (
+    <NavigationContainer ref={navigationRef} linking={appLinking} onReady={onNavigationReady}>
       <RootStack.Navigator screenOptions={{ headerShown: false }}>
         <RootStack.Screen name="App" component={AppTabs} />
         <RootStack.Screen

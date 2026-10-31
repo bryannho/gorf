@@ -2,7 +2,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { normalizeJoinCode, peekGroup } from '../../api/groups';
+import { CODE_NOT_OPEN, isJoinCodeShape, JOIN_CODE_MAX_INPUT, normalizeJoinCode, peekGroup } from '../../api/groups';
 import { Button } from '../../components/Button';
 import { ErrorText } from '../../components/ErrorText';
 import { Screen } from '../../components/Screen';
@@ -33,7 +33,7 @@ export function JoinGroupScreen({ navigation, route }: Props) {
   const normalized = normalizeJoinCode(code);
 
   const onContinue = useCallback(async () => {
-    if (normalized.length !== 6 || busy) return;
+    if (!isJoinCodeShape(normalized) || busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -44,7 +44,7 @@ export function JoinGroupScreen({ navigation, route }: Props) {
       }
       const group = await peekGroup(normalized);
       if (!group) {
-        setError("That code isn't open. Ask for a fresh one.");
+        setError(CODE_NOT_OPEN);
       } else if (!group.courseId) {
         setError(
           `This group is on ${group.courseName ?? 'a course'} that only its starter can see. Start your round there, then join from the scorecard.`,
@@ -62,7 +62,7 @@ export function JoinGroupScreen({ navigation, route }: Props) {
   // A link arrives with the code already filled in — go straight on.
   const linked = route.params?.code;
   useEffect(() => {
-    if (linked && normalizeJoinCode(linked).length === 6) void onContinue();
+    if (linked && isJoinCodeShape(normalizeJoinCode(linked))) void onContinue();
     // Only on arrival from a link, not on every keystroke.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [linked]);
@@ -75,7 +75,7 @@ export function JoinGroupScreen({ navigation, route }: Props) {
       <Text style={styles.body}>
         {round && !round.meta.groupId
           ? `Your round at ${round.meta.courseName} goes on the group's card as it is.`
-          : 'Type the six-letter code from the golfer who started it. You pick your own tees next.'}
+          : 'Type the four-letter code from the golfer who started it. You pick your own tees next.'}
       </Text>
       <View style={styles.gap} />
       <TextField
@@ -84,11 +84,11 @@ export function JoinGroupScreen({ navigation, route }: Props) {
           setCode(next);
           setError(null);
         }}
-        placeholder="ABC123"
+        placeholder="ABCD"
         autoCapitalize="characters"
         autoCorrect={false}
         autoFocus={!linked}
-        maxLength={7}
+        maxLength={JOIN_CODE_MAX_INPUT}
         returnKeyType="go"
         onSubmitEditing={() => void onContinue()}
       />
@@ -98,7 +98,7 @@ export function JoinGroupScreen({ navigation, route }: Props) {
         title={round && !round.meta.groupId ? 'Join with this round' : 'Continue'}
         onPress={() => void onContinue()}
         loading={busy}
-        disabled={normalized.length !== 6 || inRoundAlready}
+        disabled={!isJoinCodeShape(normalized) || inRoundAlready}
         variant="dark"
         fullWidth
       />

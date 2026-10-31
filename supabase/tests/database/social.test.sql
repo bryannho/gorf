@@ -499,7 +499,27 @@ create or replace function pg_temp.code() returns text language sql as $$
   select j ->> 'code' from public._social_results where key = 'group';
 $$;
 
-select matches(pg_temp.code(), '^[A-HJ-NP-Z2-9]{6}$', 'the join code is six unambiguous characters');
+select matches(pg_temp.code(), '^[A-HJ-NP-Z2-9]{4}$', 'the join code is four unambiguous characters (Phase 18)');
+
+-- What a statement returns, as text — or the error it raised, prefixed, so "returned
+-- NULL" and "refused" can't be mistaken for each other.
+create or replace function pg_temp.value_as(p_user uuid, p_sql text)
+returns text language plpgsql as $$
+declare v text;
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', p_user, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  begin
+    execute p_sql into v;
+    v := coalesce(v, '<null>');
+  exception when others then
+    v := 'ERROR: ' || sqlerrm;
+  end;
+  reset role;
+  return v;
+end;
+$$;
 
 -- Strangers can't attach themselves by writing group_id.
 select is(pg_temp.throws_as('50000000-0000-4000-8000-0000000000a6',
@@ -534,9 +554,11 @@ insert into public._social_results
 select 'peek_b2', jsonb_build_object('n', count(*)) from public.peek_group(pg_temp.code());
 reset role;
 select is(pg_temp.r('peek_b2', 'n'), '0', 'a golfer who blocked a member gets nothing from the code');
-select is(pg_temp.throws_as('50000000-0000-4000-8000-0000000000b2',
+-- A code that doesn't open a group returns NULL rather than raising, so the failed
+-- attempt it records survives (Phase 18); the client says "That code isn't open".
+select is(pg_temp.value_as('50000000-0000-4000-8000-0000000000b2',
   format($$ select public.join_group('5d000000-0000-4000-8000-0000000000b2', %L) $$, pg_temp.code())),
-  'That code isn''t open. Ask for a fresh one.', '…and cannot join: a block stops group invites');
+  '<null>', '…and cannot join: a block stops group invites');
 
 -- G joins.
 select is(pg_temp.throws_as('50000000-0000-4000-8000-0000000000a6',
@@ -617,9 +639,9 @@ select is((select ended_at from public.round_groups where id = pg_temp.group_id(
 update public.rounds set status = 'COMPLETED' where id = '5d000000-0000-4000-8000-0000000000a4';
 select isnt((select ended_at from public.round_groups where id = pg_temp.group_id()), null,
   'the last round finished: the group has ended');
-select is(pg_temp.throws_as('50000000-0000-4000-8000-0000000000a5',
+select is(pg_temp.value_as('50000000-0000-4000-8000-0000000000a5',
   format($$ select public.join_group('5d000000-0000-4000-8000-0000000000a5', %L) $$, pg_temp.code())),
-  'That code isn''t open. Ask for a fresh one.', 'an ended group''s code no longer opens it');
+  '<null>', 'an ended group''s code no longer opens it');
 
 -- ============================================================================
 -- Guests (Phase 17): on the group card, in nobody's statistics
