@@ -1,10 +1,20 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Alert, Share, StyleSheet, Text, View } from 'react-native';
 
-import { addGuest, guestClaimLink, normalizeJoinCode, removeGuest, type GroupCard } from '../../api/groups';
+import {
+  addGuest,
+  guestClaimLink,
+  isJoinCodeShape,
+  JOIN_CODE_MAX_INPUT,
+  normalizeJoinCode,
+  removeGuest,
+  type GroupCard,
+} from '../../api/groups';
+import { fetchInviteCandidates, type InviteCandidate } from '../../api/invites';
 import { Button } from '../../components/Button';
 import { ErrorText } from '../../components/ErrorText';
+import { FriendPicker } from '../../components/FriendPicker';
 import { EyebrowRule } from '../../components/EyebrowRule';
 import { GroupCardView } from '../../components/GroupCardView';
 import { PersonRow } from '../../components/PersonRow';
@@ -14,6 +24,7 @@ import { useActiveRound } from '../../hooks/useActiveRound';
 import { useAuth } from '../../hooks/useAuth';
 import { useGroupActions } from '../../hooks/useGroupActions';
 import { useNetwork } from '../../hooks/useNetwork';
+import { sendInvites } from '../../invites/send';
 import { describeError } from '../../lib/errors';
 import type { RoundStackParamList } from '../../navigation/types';
 import { colors, spacing, typography } from '../../theme';
@@ -76,6 +87,7 @@ export function GroupScreen({ navigation }: Props) {
         <GroupCardView groupId={groupId} round={round} myUserId={user?.id ?? null}>
           {(card) => (
             <View style={styles.footer}>
+              {card.open ? <InviteSection card={card} /> : null}
               <GuestSection
                 card={card}
                 myUserId={user?.id ?? null}
@@ -110,31 +122,113 @@ export function GroupScreen({ navigation }: Props) {
         variant="dark"
         fullWidth
       />
-      <Text style={styles.note}>You get a six-letter code to read out, a QR code and a link.</Text>
+      <Text style={styles.note}>
+        You get a four-letter code to read out and a QR code, and can invite friends from the card.
+      </Text>
 
       <EyebrowRule title="Or join one" />
       <TextField
         value={code}
         onChangeText={setCode}
-        placeholder="Six-letter code"
+        placeholder="Four-letter code"
         autoCapitalize="characters"
         autoCorrect={false}
-        maxLength={7}
+        maxLength={JOIN_CODE_MAX_INPUT}
         returnKeyType="join"
-        onSubmitEditing={() => normalized.length === 6 && void run('join', () => join(roundId, normalized))}
+        onSubmitEditing={() => isJoinCodeShape(normalized) && void run('join', () => join(roundId, normalized))}
       />
       <View style={styles.gap} />
       <Button
         title="Join group"
         onPress={() => void run('join', () => join(roundId, normalized))}
         loading={busy === 'join'}
-        disabled={!isOnline || normalized.length !== 6 || busy !== null}
+        disabled={!isOnline || !isJoinCodeShape(normalized) || busy !== null}
         variant="secondary"
         fullWidth
       />
       <View style={styles.gap} />
       <ErrorText message={error ?? (isOnline ? null : 'Starting or joining a group needs a connection.')} />
     </Screen>
+  );
+}
+
+/**
+ * Invite more friends mid-round (B3.1). The seats left are a tee time less everyone on
+ * the card and everyone already asked; the server re-checks on send, so a race with a
+ * walk-up joining by code ends in a sentence, not a fifth player.
+ */
+function InviteSection({ card }: { card: GroupCard }) {
+  const [candidates, setCandidates] = useState<InviteCandidate[] | null>(null);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [sent, setSent] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    fetchInviteCandidates(card.id)
+      .then(setCandidates)
+      .catch((e: unknown) => setError(describeError(e)));
+  }, [card.id]);
+
+  // Re-read when someone joins, so a friend who arrived is marked as on the card.
+  const memberCount = card.members.length;
+  useEffect(() => {
+    load();
+  }, [load, memberCount]);
+
+  if (!candidates || candidates.length === 0) return null;
+
+  const pending = candidates.filter((c) => c.inviteStatus === 'PENDING' && !c.inGroup).length;
+  const seats = Math.max(0, card.maxMembers - card.members.length - pending);
+
+  function toggle(userId: string) {
+    setSent(null);
+    setPicked((current) => {
+      const next = new Set(current);
+      if (next.has(userId)) next.delete(userId);
+      else if (next.size < seats) next.add(userId);
+      return next;
+    });
+  }
+
+  async function onSend() {
+    if (picked.size === 0 || sending) return;
+    setSending(true);
+    setError(null);
+    try {
+      const n = await sendInvites(card.id, [...picked]);
+      setPicked(new Set());
+      setSent(n === 1 ? 'Invite sent.' : `${n} invites sent.`);
+      load();
+    } catch (e) {
+      setError(describeError(e));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <View>
+      <EyebrowRule
+        title="Invite friends"
+        count={seats === 0 ? 'card full' : `${seats} ${seats === 1 ? 'seat' : 'seats'} left`}
+      />
+      <FriendPicker candidates={candidates} selected={picked} onToggle={toggle} max={seats} />
+      {seats > 0 ? (
+        <View style={styles.gap}>
+          <Button
+            title={picked.size > 1 ? `Invite ${picked.size} friends` : 'Invite'}
+            onPress={() => void onSend()}
+            loading={sending}
+            disabled={picked.size === 0}
+            variant="secondary"
+            fullWidth
+          />
+        </View>
+      ) : null}
+      {sent ? <Text style={styles.note}>{sent}</Text> : null}
+      <ErrorText message={error} />
+    </View>
   );
 }
 

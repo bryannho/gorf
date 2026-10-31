@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import { useMemo } from 'react';
-import { Alert, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { groupLink, groupShareLink, type GroupCard } from '../api/groups';
+import { groupLink, type GroupCard } from '../api/groups';
 import { standingsWithGuests, withLocalRound } from '../group/standings';
 import { useGroupCard } from '../hooks/useGroupCard';
 import { useSafetyActions } from '../hooks/useSafetyActions';
@@ -10,7 +10,6 @@ import { formatToPar } from '../round/scoring';
 import type { ActiveRound } from '../round/types';
 import { colors, hitSize, sizes, spacing, typography } from '../theme';
 import { Board, BoardCaption } from './Board';
-import { Button } from './Button';
 import { ErrorText } from './ErrorText';
 import { EyebrowRule } from './EyebrowRule';
 import { GroupScorecardGrid, type GroupColumn } from './GroupScorecardGrid';
@@ -32,8 +31,9 @@ type GroupCardViewProps = {
  *
  * The board is the leaderboard — position, golfer, to par, thru — because that is the
  * question a group asks between shots. The full card sits under it, holes down the
- * side and a column each. While the group is open the code, the QR and the link are
- * on the card too, so the fourth player can join from the first tee.
+ * side and a column each. While the group is open the code and the QR are on the card
+ * too, so the fourth player can join from the first tee. There is no share link: friends
+ * are invited in the app (B3.1), and the code is only read out or scanned.
  */
 export function GroupCardView({ groupId, round, myUserId, children }: GroupCardViewProps) {
   const { card: serverCard, loading, error } = useGroupCard(groupId);
@@ -109,16 +109,6 @@ export function GroupCardView({ groupId, round, myUserId, children }: GroupCardV
               {card.joinCode}
             </Text>
             <QrCode value={groupLink(card.joinCode)} size={sizes.qrCode} />
-            <Button
-              title="Share link"
-              variant="secondary"
-              size="sm"
-              onPress={() =>
-                void Share.share({
-                  message: `Join my group on gorf — code ${card.joinCode}\n${groupShareLink(card.joinCode)}`,
-                })
-              }
-            />
           </View>
         </>
       ) : null}

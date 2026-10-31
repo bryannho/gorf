@@ -73,9 +73,12 @@ export type AppTabParamList = {
 export type RoundStackParamList = {
   CourseSearch: undefined;
   ManualCourse: undefined;
-  /** `joinCode` rides along from Join Group, so Round Setup can join on start. */
-  TeeSetSelect: { courseId: string; joinCode?: string };
-  RoundSetup: { courseId: string; teeSetId: string; joinCode?: string };
+  /**
+   * `joinCode` rides along from Join Group, and `inviteId` from the invite bar's Join
+   * (B3.1), so Round Setup can put the new round on the group's card as it starts.
+   */
+  TeeSetSelect: { courseId: string; joinCode?: string; inviteId?: string };
+  RoundSetup: { courseId: string; teeSetId: string; joinCode?: string; inviteId?: string };
   /** Enter a code (or arrive from a `gorf://group/<CODE>` link) before choosing tees. */
   JoinGroup: { code?: string } | undefined;
   /** The live group card for the round in progress, or the place to start / join one. */

@@ -271,15 +271,21 @@ export function normalizeJoinCode(code: string): string {
 }
 
 /**
+ * Four characters since Phase 18; six-character codes handed out before it still open
+ * their groups until those close (B3.1). Expects a normalized code.
+ */
+export function isJoinCodeShape(normalized: string): boolean {
+  return normalized.length === 4 || normalized.length === 6;
+}
+
+/** The longest a typed code can be, separators included ("ABC-123"). */
+export const JOIN_CODE_MAX_INPUT = 7;
+
+/**
  * `gorf://group/<CODE>`. Fixed to the app's scheme rather than `Linking.createURL`,
  * because the same string feeds the QR code, which has to be short enough to fit
  * (src/group/qr.ts) and identical on every build.
  */
 export function groupLink(code: string): string {
   return `gorf://group/${normalizeJoinCode(code)}`;
-}
-
-/** The same link as an Expo URL, for the share sheet on a development build. */
-export function groupShareLink(code: string): string {
-  return Linking.createURL(`group/${normalizeJoinCode(code)}`);
 }
