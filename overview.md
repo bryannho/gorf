@@ -386,15 +386,18 @@ The MVP records these classifications but does not automatically interpret or co
 
 The shot model must support shots outside of normal tee and approach play.
 
-## Recovery
+## Position
+
+Any shot played to set up the next one rather than to reach the green.
 
 Examples:
 
+* Lay-ups
 * Punch-outs
 * Tree escapes
 * Defensive shots
-* Lay-ups
-* Other recovery shots
+
+Stored under its original name:
 
 ```text
 purpose = RECOVERY
@@ -1112,7 +1115,7 @@ The MVP is successful if a golfer can:
 3. Start a round.
 4. Log a typical tee shot in approximately 1–3 taps.
 5. Log a typical approach in approximately 1–3 taps.
-6. Log recovery, short-game, and putting shots.
+6. Log position, short-game, and putting shots.
 7. Complete an 18-hole round without excessive data-entry burden.
 8. Continue tracking without connectivity.
 9. Review the complete round afterward.
@@ -1170,11 +1173,14 @@ never a guessed yardage.
 
 ## During a Round
 
-* The hole header shows **front / middle / back** yardage to the current green. It
-  needs no tap.
+* **The round opens on a satellite map of the hole**, full screen: tee at the bottom,
+  green at the top. Shot entry slides up over it and stays until it's closed. Holes can
+  be changed from either.
+* **Front / middle / back** yardage to the green is always on screen. It needs no tap.
 * The Lock Screen Live Activity shows the middle yardage.
-* A **hole map** (satellite) is one tap away. Drag a target to read carry and
-  remaining distance, and see the distance to clear or reach bunkers and water.
+* A **target** is suggested on every hole. Drag it to read the distance to any point, and
+  from there to the green. More than a shot from the green, a second one plans a layup.
+* A made putt moves on to the next hole's map.
 * Location is used only while a round is in progress, under When In Use permission.
 
 ## Shot Positions

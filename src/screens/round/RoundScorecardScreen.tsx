@@ -49,7 +49,7 @@ export function RoundScorecardScreen({ navigation, route }: Props) {
     (holeNumber: number) => {
       tapFeedback();
       dispatch({ type: 'SET_CURRENT_HOLE', holeNumber });
-      navigation.goBack();
+      navigation.popTo('HoleTracker', { entry: true });
     },
     [dispatch, navigation],
   );

@@ -1,5 +1,5 @@
 import type { GroupCard, GroupHole, GroupMember } from '../api/groups';
-import { holeScore, isHoleComplete } from '../round/scoring';
+import { furthestHole, holeScore, isHoleComplete } from '../round/scoring';
 import type { ActiveRound } from '../round/types';
 
 /**
@@ -40,6 +40,7 @@ export function holesStanding(holes: GroupHole[]): Pick<Standing, 'thru' | 'toPa
  */
 export function withLocalRound(card: GroupCard, round: ActiveRound | null): GroupCard {
   if (!round) return card;
+  const furthest = furthestHole(round);
   return {
     ...card,
     members: card.members.map((member) =>
@@ -55,7 +56,7 @@ export function withLocalRound(card: GroupCard, round: ActiveRound | null): Grou
                   holeNumber: hole.holeNumber,
                   par: hole.par,
                   score,
-                  complete: score !== null && isHoleComplete(hole, round.currentHole),
+                  complete: score !== null && isHoleComplete(hole, furthest),
                 };
               }),
           },

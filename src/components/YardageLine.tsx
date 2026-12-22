@@ -1,7 +1,8 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import type { ReactNode } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 
 import type { GreenYardages } from '../geo/yardage';
-import { colors, hitSize, radii, sizes, spacing, typography } from '../theme';
+import { colors, hitSize, spacing, typography } from '../theme';
 import { Button } from './Button';
 
 /** Why a yardage is missing, said once beside the `—` rather than left to guess at. */
@@ -18,23 +19,23 @@ type Props = {
   note: YardageNote;
   /** "Mark this green" — offered only where a hole has no green and you're on it. */
   onMarkGreen?: () => void;
-  /** Opens the hole map. */
-  onOpenMap?: () => void;
+  /** The one thing to do from here: `Log shot` on the map, `Map` on the entry sheet. */
+  action?: ReactNode;
 };
 
 /**
- * The yardage line under the HoleTracker header (gps-and-social-spec.md A3):
+ * The yardage line (gps-and-social-spec.md A3), at the foot of the map and at the head
+ * of the shot-entry sheet, so it stays put as one becomes the other:
  *
- *   F 131   M 142   B 156                 [map]
+ *   F 131   M 142   B 156                 [Log shot]
  *
- * It is read on most shots and tapped on none: nothing here is on the shot path.
  * Front and back need the green's outline, so a pin, a crowd centre or the golfer's
  * own mark shows `M 142` alone; nothing at all shows `M —`. Never a guessed number.
  *
  * Figures are the mono `figure` tier — this is data, not a headline — with the
  * middle a size up, since it is the one a club gets chosen from.
  */
-export function YardageLine({ yardages, note, onMarkGreen, onOpenMap }: Props) {
+export function YardageLine({ yardages, note, onMarkGreen, action }: Props) {
   const hasEdges = yardages.front !== null && yardages.back !== null;
 
   return (
@@ -46,18 +47,9 @@ export function YardageLine({ yardages, note, onMarkGreen, onOpenMap }: Props) {
         {note ? <Text style={styles.note}>{NOTE_TEXT[note]}</Text> : null}
       </View>
       {onMarkGreen ? (
-        <Button title="Mark this green" onPress={onMarkGreen} variant="secondary" size="sm" />
+        <Button title="Mark green" onPress={onMarkGreen} variant="secondary" size="sm" />
       ) : null}
-      {onOpenMap ? (
-        <Pressable
-          onPress={onOpenMap}
-          accessibilityRole="button"
-          accessibilityLabel="Open the hole map"
-          style={({ pressed }) => [styles.mapButton, pressed && styles.pressed]}
-        >
-          <Text style={styles.mapText}>MAP</Text>
-        </Pressable>
-      ) : null}
+      {action}
     </View>
   );
 }
@@ -100,16 +92,4 @@ const styles = StyleSheet.create({
   valueLg: { ...typography.figureLg, color: colors.text },
   missing: { color: colors.borderStrong },
   note: { ...typography.count, color: colors.textMuted },
-  mapButton: {
-    minWidth: hitSize.min,
-    minHeight: hitSize.min,
-    paddingHorizontal: spacing.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radii.sm,
-    borderWidth: sizes.ruleWidth,
-    borderColor: colors.borderStrong,
-  },
-  mapText: { ...typography.label, color: colors.text },
-  pressed: { opacity: 0.6 },
 });

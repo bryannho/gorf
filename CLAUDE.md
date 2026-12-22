@@ -39,6 +39,9 @@ These come from the spec and are not negotiable without changing it first:
 - **Screens:** `src/screens/<area>/` — `auth`, `round`, `stats`, `rounds`, `settings`
 - **Data access:** `src/api/` only. Screens never call `supabase.from(...)` directly.
 - **Active round:** `src/round/` (pure reducer + AsyncStorage persistence), synced by `src/sync/roundSync.ts`
+- **In-round screen:** `HoleTrackerScreen` is the round's home: `HoleMap` edge to edge,
+  with `ShotEntry` in a `RoundSheet` over it. Both stay mounted; the scorecard and group
+  card are pushed on top. See gps-and-social-spec.md A3.
 - **Live Activity:** `src/live-activity/` — the Lock Screen banner (iOS, `expo-widgets`).
   `RoundActivity.tsx` is the layout and **runs in a separate JavaScriptCore context**:
   it is serialized to source, so it can import nothing and everything it needs —
@@ -46,7 +49,7 @@ These come from the spec and are not negotiable without changing it first:
   the app talks to. See live-activity-spec.md.
 - **GPS:** `src/location/` is the only code that touches `expo-location` (the round's
   watcher) and the on-device copy of a course's map. `src/geo/` is pure geometry —
-  haversine, front/middle/back, hazards on the line of play — and unit-tested. `RoundGeoContext`
+  haversine, front/middle/back, the suggested target, framing a hole — and unit-tested. `RoundGeoContext`
   runs the watcher for exactly as long as a round exists. See gps-and-social-spec.md
   Part A.
 - **Supabase client:** `src/lib/supabase.ts` — singleton, imported everywhere

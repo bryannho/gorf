@@ -85,15 +85,14 @@ export type RoundStackParamList = {
   Group: undefined;
   /** One guest's card, kept by the golfer who added them (B4). */
   GuestScores: { groupId: string; guestId: string };
-  HoleTracker: undefined;
+  /** The round being played: the hole map, with shot entry over it. `entry` opens it there. */
+  HoleTracker: { entry?: boolean } | undefined;
   /**
    * The card, mid-round. `holedOut` is set only when the last putt on the last hole
    * has dropped — it swaps the emphasis from "back to the hole" to "finish".
    */
   RoundScorecard: { holedOut?: boolean } | undefined;
   RoundSummary: { roundId: string };
-  /** The satellite hole map (Phase 13), over the tracker and back to it. */
-  HoleMap: { holeNumber: number };
 };
 
 export type RootStackParamList = {

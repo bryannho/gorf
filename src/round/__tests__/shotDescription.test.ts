@@ -84,6 +84,6 @@ describe('describeShot', () => {
 
   it('keeps recovery shots terse', () => {
     const shot = createShot({ purpose: 'RECOVERY', club: 'IRON_8' }, { makeId });
-    expect(describeShot(shot)).toBe('Recovery');
+    expect(describeShot(shot)).toBe('Position');
   });
 });

@@ -77,7 +77,9 @@ export const CLUB_LONG_LABELS: Record<Club, string> = {
 export const PURPOSE_LABELS: Record<ShotPurpose, string> = {
   TEE: 'Tee',
   ATTACK_GREEN: 'Approach',
-  RECOVERY: 'Recovery',
+  // Lay-ups as much as punch-outs: any shot played to set up the next one. The stored
+  // value keeps its original name.
+  RECOVERY: 'Position',
   SHORT_GAME: 'Short game',
   PUTT: 'Putting',
 };

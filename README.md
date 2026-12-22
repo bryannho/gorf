@@ -24,7 +24,7 @@ gorf is an iOS golf performance tracker. You log a few taps per shot during a ro
 
 ## Features
 
-- **1–3 taps per shot.** In-round entry panels for tee, approach, recovery, short game and putting, sized for one-handed use outdoors. Anything that can be inferred from what you already tapped is inferred instead of asked.
+- **1–3 taps per shot.** In-round entry panels for tee, approach, position, short game and putting, sized for one-handed use outdoors. Anything that can be inferred from what you already tapped is inferred instead of asked.
 - **Offline-first rounds.** The active round lives in a local reducer persisted to AsyncStorage. Each hole syncs atomically once you have a connection, using client-generated shot UUIDs so retries are idempotent.
 - **Derived, never stored, statistics.** Raw shots are the source of truth; every metric is a Postgres view or `SECURITY INVOKER` RPC over them.
 - **Honest numbers.** Missing data shows as `—`, never a fabricated 0%. Sample sizes are shown alongside distributions and breakdowns.

@@ -174,13 +174,14 @@ export const mapOverlay = {
   bunkerFill: 'rgba(206, 154, 51, 0.30)',
   waterStroke: palette.hazardLite,
   waterFill: 'rgba(198, 96, 77, 0.28)',
-  /** The mapped hole, tee → green: quiet, because it is reference, not advice. */
-  holeLine: 'rgba(240, 244, 238, 0.45)',
   /** You → target: the shot being planned. */
   playLine: palette.onInk,
   /** Target → green: the shot after it — lighter, so the two read as a sequence. */
   nextLine: 'rgba(240, 244, 238, 0.6)',
-  /** The target and shot dots: ink discs with a light ring, legible on any grass. */
+  /** The target's ring and crosshair, and its fill — clear enough to read the ground through. */
+  targetRing: palette.onInk,
+  targetFill: 'rgba(20, 33, 28, 0.18)',
+  /** Shot dots: ink on a light disc, legible on any grass. */
   markerFill: palette.ink,
   markerRing: palette.onInk,
   /** Behind the attribution, so it reads over bright sand or dark trees alike. */
@@ -346,7 +347,14 @@ export const sizes = {
   mapStroke: 2,
   /** The hole map's line of play, dashed: dash, gap. */
   mapDash: [8, 6] as number[],
-  /** Drag target and shot dots on the hole map. Drawn small; dragged by a larger hit area. */
+  /** The hole map's target: its ring, the clear middle of its crosshair, and its grab area. */
+  mapTarget: 44,
+  mapTargetGap: 5,
+  mapTargetHit: 72,
+  /** The handle at the top of the shot-entry sheet. */
+  grabberWidth: 36,
+  grabberHeight: 4,
+  /** Shot dots on the hole map. */
   mapDot: 20,
   mapDotRing: 2,
   /** The group card's left margin: hole number, then par, then one column per golfer. */

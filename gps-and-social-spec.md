@@ -18,7 +18,7 @@ Decisions:
 
 | Question | Answer |
 | --- | --- |
-| How far GPS goes | Full hole map: front/middle/back, a draggable target, hazard distances |
+| How far GPS goes | Full hole map, and the main view during a round: front/middle/back and a draggable target |
 | Where green geometry comes from | OpenStreetMap first; golfers fix the gaps by marking greens |
 | Hole map base | **Satellite** (no drawn diagram) |
 | Lock Screen yardage | **Yes**: expo-location keeps updating in the background under When In Use |
@@ -181,27 +181,46 @@ mark during an active round at that course.
 
 ### A3. The UI
 
-Two pieces, and only one of them touches the tracker.
-
-**1. A yardage line in the HoleTracker header.** It adds zero taps. It's the thing
-you'll look at on 90% of shots.
+**The map is the round.** One screen (`HoleTrackerScreen`) with two depths: the hole map,
+and shot entry as a sheet over it. The first build had the map as a screen pushed over
+the tracker; in use the map is what you look at walking to the ball, and shots are logged
+between times, so the order was turned round.
 
 ```text
-┌──────────────────────────────────────┐
-│ ‹ 7 ›   Par 4 · 412y · HCP 3    +2   │
-│ F 131   M 142   B 156          [map] │  ← new; mono `figure` tier
-├──────────────────────────────────────┤
-│ 1  Driver   Right · Good · Playable  │
+ MAP — where a round opens             SHOT ENTRY — slides up over it
+┌──────────────────────────────────┐  ┌──────────────────────────────────┐
+│ ✕     ‹ 4 › PAR 5 · 521Y      +2 │  │ ✕     ‹ 4 › PAR 5 · 521Y      +2 │
+│              (green)             │  ├──────────────────────────────────┤
+│                 ╎ 283            │  │ F 491  M 505  B 518        [Map] │
+│                (+)               │  │ 1  Dr   Center · Good · Fairway  │
+│                 │ 230            │  │         [ entry panel ]          │
+│                 ● you            │  │                                  │
+│ F 491  M 505  B 518   [Log shot] │  │ Undo   Scorecard   [Next hole →] │
+└──────────────────────────────────┘  └──────────────────────────────────┘
 ```
 
-Front and back come from the line from you to the green's centroid: where it enters and
-where it leaves the polygon. With a crowd centre only, show `M 142` alone. With nothing,
-show `—` plus a "Mark this green" action that only appears once you're within ~30 m of
-where the green should be.
+- **The top controls belong to the round, not to either depth.** Changing hole, reading
+  the score (tap it for the scorecard) and leaving (✕: keep, finish or discard) work the
+  same from both, so there is no going back to one to do them.
+- **The sheet stays open until it's closed:** swipe it down, tap *Map*, or tap the map
+  above it. Logging a shot doesn't close it, with one exception: a made putt ends the
+  hole, so entry closes and the next hole's map comes up. Opening it is one tap more than the old
+  tracker needed; staying open is what keeps that to once per visit, not once per shot.
+- **Both stay mounted.** A half-entered shot survives a look at the map, and the map
+  never reloads.
+- **From the scorecard,** tapping a hole opens that hole's shot entry.
+- **Browsing isn't playing.** Looking at another hole doesn't finish the one in play, and
+  a shot logged on a hole you aren't standing on stores no position.
 
-**2. A `HoleMap` screen in `RoundStack`**, opened from `[map]` and closed back to the
-tracker. It sits over the tracker and doesn't replace it.
+**The yardage line** sits at the foot of the map and the head of the sheet. Front and back
+come from the line from you to the green's centroid: where it enters and where it leaves
+the polygon. With a crowd centre only, show `M 142` alone. With nothing, show `—`, plus a
+"Mark green" action that only appears once you're within ~30 m of where the green should
+be.
 
+**The map:**
+
+- **Edge to edge.** No title bar, and one slim row at the foot. No help text.
 - Satellite base via **`react-native-maps`** (Apple Maps on iOS: no API key, no tile
   bill). This dependency passes the "40 lines" test: map tiles can't be hand-rolled.
 - Vector overlays from the OSM features, styled from `theme.ts`, never inline hex.
@@ -213,18 +232,30 @@ tracker. It sits over the tracker and doesn't replace it.
 - **A target is always set.**
   - **Suggested:** a par 3 aims at the green. A par 4 or 5 aims 230 yards down the hole
     line, so it follows a dogleg. It never leaves less than 100 yards to the green, and
-    becomes the green once the green is within a drive.
+    becomes the green once the green is one shot (250 yards) away.
   - **Adjusted:** a spot that misses the mapped fairway is moved onto it.
   - **From where you are:** measured from your position along the hole, so in the
     fairway it suggests your next shot.
-  - **Moving it:** drag it, or tap the map to drop it. RESET goes back to the suggestion.
-- **Two legs:** a solid line from you (or the tee) to the target, and a dashed line on to
-  the green. Each leg's yardage is drawn on the map at its midpoint and repeated on the
-  board.
+  - **Moving it:** drag it (no long press), or tap the map to drop it. RESET goes back to
+    the suggestion and the whole hole.
+- **A second target, for laying up,** when the green is more than one shot away.
+  - **When it shows:** from the start if a drive would still leave over a shot, which is
+    most par 5s. Otherwise `+ LAYUP` adds it, on a long par 4 or anywhere over 250 yards
+    out, and the same button takes it away. Never on a par 3.
+  - **Judged from where you stand,** not from where the first target has been dragged, so
+    it doesn't come and go under your finger.
+  - **Where it goes:** short of the green by 100 yards. A tap moves the nearer target.
+  - **The plan carries forward.** Walk up to the first target and the second becomes the
+    shot in hand. Come within one shot of the green and the target is the green.
+  - **Drawn as map geometry,** see-through with a crosshair, and the lines stop at its
+    edge. Not a `Marker`: a marker's custom view is centred from a stale first layout on
+    iOS and lands several points off the line.
+- **A leg per shot:** a solid line from you (or the tee) to the first target, and dashed
+  lines from there to the green. Each leg's yardage is drawn on the map at its midpoint.
 - **You vs the tee:** the map measures from you only within 100 m of the hole.
   Otherwise, on another hole or previewing the next, it measures from the tee.
-- Hazards: carry-to-clear and distance-to-reach for bunkers and water on the line of
-  play.
+- **No hazard yardages.** They were built and taken out: putting the target on the bunker
+  answers the same question, and the rows cost map.
 - Attribution in the corner.
 
 Decided: satellite only. The drawn yardage-book diagram was considered and dropped. It
@@ -547,7 +578,7 @@ needs no new hole mode.
 | --- | --- | --- | --- |
 | 11 | **S0** | In-app account deletion | none (needed regardless) |
 | 12 | **G1** | `course-geometry` function, location watcher, yardage line in the tracker and Live Activity, green marking | none |
-| 13 | **G2** | `HoleMap`: satellite, overlays, drag target, hazards | G1 |
+| 13 | **G2** | `HoleMap`: satellite, overlays, drag target | G1 |
 | 14 | **G3** | Shot positions, green snapshot, three distance metrics | G2 (dot-dragging lives on the map) |
 | 15 | **S1** | Usernames, friends, blocks, reports, round visibility, friend profile | S0 |
 | 16 | **S2** | Group rounds and the live scorecard | S1 |

@@ -279,6 +279,25 @@ describe('running score (onlyComplete)', () => {
     expect(totals.score).toBe(2);
   });
 
+  it('looking at another hole does not finish the one being played', () => {
+    // Regression: the hole map can be flicked through mid-hole, and a lone tee shot
+    // left behind read as a 1 — 3 under, thru 1.
+    const state = round([hole(1, 4, { shots: [tee('a')] }), hole(2, 4), hole(5, 4)]);
+    state.currentHole = 5;
+
+    expect(roundTotals(state, { onlyComplete: true }).holesScored).toBe(0);
+  });
+
+  it('going back to fix an earlier hole keeps its score', () => {
+    const state = round([
+      hole(1, 4, { shots: [tee('a'), approach('b')] }),
+      hole(2, 4, { shots: [tee('d')] }),
+    ]);
+    state.currentHole = 1;
+
+    expect(roundTotals(state, { onlyComplete: true }).score).toBe(2);
+  });
+
   it('counts a quick-scored hole the golfer is standing on', () => {
     const state = round([hole(1, 4, { trackingMode: 'QUICK', quickScore: 5, quickPutts: 2 })]);
     state.currentHole = 1;

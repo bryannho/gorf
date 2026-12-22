@@ -210,7 +210,7 @@ function Header({
  */
 const PURPOSE_NOTE: Partial<Record<MatrixCellShot['purpose'], string>> = {
   TEE: 'off the tee',
-  RECOVERY: 'out of trouble',
+  RECOVERY: 'for position',
   SHORT_GAME: 'from around the green',
 };
 

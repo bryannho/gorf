@@ -278,6 +278,10 @@ The core loop. Every design choice here serves "1–3 taps" (spec §5).
 
 ### 6.1 HoleTracker layout
 
+Since the hole map became the round's home, this is the *shot-entry sheet* over it
+(`ShotEntry` in `RoundSheet`), and the hole nav and score are shared controls above both.
+See gps-and-social-spec.md A3.
+
 ```text
 ┌──────────────────────────────────────┐
 │ ‹ 7 ›   Par 4 · 412y · HCP 3    +2   │  hole nav + running score
@@ -327,7 +331,7 @@ Settings → Club Bag ordering meaningful.
 
 **PUTT** — distance bucket · Made/Missed. Made on the final putt auto-advances to the next hole.
 
-**RECOVERY** — club · optional penalty. Deliberately minimal; recovery shots exist to keep the shot count honest, not to be analyzed.
+**RECOVERY** (shown as **Position**) — club · optional penalty. Suggested after a bad drive, and whenever the golfer has left their last shot and stands more than 250 yards from the green (`isOutOfRange`). Deliberately minimal; these shots exist to keep the shot count honest, not to be analyzed.
 
 The approach panel's flags bar carries only the penalty chip: `gir_opportunity` is a tee-shot fact (§3.3 B).
 
@@ -568,8 +572,9 @@ There are two independent chains, which can be built in parallel:
 
 ### Phase 13 — Hole map (G2)
 - `HoleMap` screen in `RoundStack`: satellite base, themed overlays, OSM attribution
-- Drag target (carry and remaining), plus hazard carry and reach distances
-- **Done when:** every hole of a fully mapped course renders with its hazards, and the
+- Drag target (carry and remaining). Hazard distances were built, then removed
+- *Reworked since:* the map is where a round opens, with shot entry as a sheet over it
+- **Done when:** every hole of a fully mapped course renders, and the
   map opens from and closes back to the tracker without losing state.
 
 ### Phase 14 — Shot positions and distance metrics (G3)

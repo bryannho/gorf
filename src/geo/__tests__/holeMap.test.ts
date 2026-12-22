@@ -1,14 +1,18 @@
 import type { HoleGeometry, Polygon } from '../courseGeometry';
 import {
   bearingDeg,
-  hazardsOnLine,
-  holeCamera,
+  fitHole,
   holePath,
+  isOutOfRange,
   mapOrigin,
   measuredHoleYards,
+  metresPerPointToFit,
+  placeTarget,
+  planTargets,
   pointAlong,
+  shiftOnScreen,
   suggestedTarget,
-  targetDistances,
+  trimLine,
 } from '../holeMap';
 import { distanceM, project, unproject, type LatLng } from '../math';
 
@@ -56,62 +60,6 @@ describe('mapOrigin', () => {
 
   it('has nothing to measure from with no fix and no hole line', () => {
     expect(mapOrigin(null, null, green)).toBeNull();
-  });
-});
-
-describe('targetDistances', () => {
-  it('splits the hole into carry and remaining', () => {
-    expect(targetDistances(at(0, 0), at(0, 230), at(0, 400))).toEqual({ carry: 252, remaining: 186 });
-  });
-
-  it('has no remaining without a green', () => {
-    expect(targetDistances(at(0, 0), at(0, 230), null).remaining).toBeNull();
-  });
-});
-
-describe('hazardsOnLine', () => {
-  const path = [at(0, 0), at(0, 400)];
-
-  it('gives reach and carry for a bunker across the line', () => {
-    const [h] = hazardsOnLine(at(0, 0), path, [{ kind: 'BUNKER', polygons: [box(0, 220, 20, 20)] }]);
-    expect(h).toMatchObject({ kind: 'BUNKER', side: 'CENTRE', reach: 230, carry: 252 });
-    // Reach is the near edge (210 m); carry the far corners (√(230² + 10²) m).
-  });
-
-  it('names the side of a fairway bunker beside the line', () => {
-    const found = hazardsOnLine(at(0, 0), path, [
-      { kind: 'BUNKER', polygons: [box(-25, 250, 20, 20)] },
-      { kind: 'WATER', polygons: [box(30, 150, 20, 40)] },
-    ]);
-    expect(found.map((h) => [h.kind, h.side])).toEqual([
-      ['WATER', 'RIGHT'],
-      ['BUNKER', 'LEFT'],
-    ]);
-  });
-
-  it('ignores hazards off the line, behind the golfer, or well past the green', () => {
-    expect(
-      hazardsOnLine(at(0, 0), path, [
-        { kind: 'BUNKER', polygons: [box(-120, 200, 20, 20)] }, // another hole's
-        { kind: 'BUNKER', polygons: [box(0, -60, 20, 20)] }, // behind the tee
-        { kind: 'WATER', polygons: [box(0, 520, 20, 20)] }, // 120 m over the green
-      ]),
-    ).toEqual([]);
-  });
-
-  it('follows the line through a dragged target', () => {
-    // Dogleg: target 200 m out and 100 m right, then on to the green.
-    const dogleg = [at(0, 0), at(100, 200), at(0, 400)];
-    const found = hazardsOnLine(at(0, 0), dogleg, [{ kind: 'BUNKER', polygons: [box(95, 190, 16, 16)] }]);
-    expect(found).toHaveLength(1);
-    expect(hazardsOnLine(at(0, 0), path, [{ kind: 'BUNKER', polygons: [box(95, 190, 16, 16)] }])).toEqual([]);
-  });
-
-  it('sorts by the order the golfer meets them', () => {
-    const found = hazardsOnLine(at(0, 0), path, [
-      { kind: 'BUNKER', polygons: [box(0, 380, 10, 10), box(0, 250, 10, 10)] },
-    ]);
-    expect(found.map((h) => h.reach)).toEqual([268, 410]);
   });
 });
 
@@ -192,17 +140,152 @@ describe('suggestedTarget', () => {
   });
 });
 
-describe('holeCamera', () => {
-  it('puts the tee at the bottom: heading runs tee → green', () => {
-    expect(holeCamera(line).heading).toBeCloseTo(0, 3);
-    expect(holeCamera([at(0, 0), at(300, 0)]).heading).toBeCloseTo(90, 3);
+describe('planTargets', () => {
+  const m = (y: number) => y * 0.9144;
+  const hole5 = [at(0, 0), at(0, m(520))];
+  const far = { par: 5, path: hole5, green: at(0, m(520)), origin: at(0, 0), fairways: [] as Polygon[], placed: [], layUp: null };
+  const alongs = (targets: LatLng[]) => targets.map((t) => Math.round(yd(project(at(0, 0), t).y)));
+
+  it('a par 5 from the tee: a drive, then a layup that leaves a wedge', () => {
+    const plan = planTargets(far);
+    expect(alongs(plan.targets)).toEqual([230, 420]);
+    expect(plan.canLayUp).toBe(true);
   });
 
-  it('centres on the hole and climbs for a wide dogleg', () => {
-    const straight = holeCamera(line);
-    expect(distanceM(straight.center, at(0, 200))).toBeLessThan(0.5);
-    const wide = holeCamera([at(0, 0), at(-400, 200), at(0, 400)]);
-    expect(wide.altitude).toBeGreaterThan(straight.altitude);
+  it('a long par 4 starts with one and can be given two', () => {
+    const par4 = { ...far, par: 4, path: [at(0, 0), at(0, m(440))], green: at(0, m(440)) };
+    expect(alongs(planTargets(par4).targets)).toEqual([230]);
+    expect(planTargets(par4).canLayUp).toBe(true);
+    expect(alongs(planTargets({ ...par4, layUp: { on: true, fromM: 0 } }).targets)).toEqual([230, 340]);
+  });
+
+  it('the golfer can take the second away', () => {
+    expect(alongs(planTargets({ ...far, layUp: { on: false, fromM: 0 } }).targets)).toEqual([230]);
+  });
+
+  it('within one shot there is one target, whatever was asked for', () => {
+    const plan = planTargets({ ...far, origin: at(0, m(280)), layUp: { on: true, fromM: 0 } });
+    expect(alongs(plan.targets)).toEqual([520]);
+    expect(plan.canLayUp).toBe(false);
+  });
+
+  it('a par 3 never lays up', () => {
+    expect(planTargets({ ...far, par: 3, layUp: { on: true, fromM: 0 } }).targets).toHaveLength(1);
+  });
+
+  it('keeps both while the first is dragged up close to the green', () => {
+    const placed = [{ point: at(0, m(400)), fromM: 0 }];
+    expect(alongs(planTargets({ ...far, placed }).targets)).toEqual([400, 460]);
+  });
+
+  it('reaching the first target hands over to the second', () => {
+    const placed = [
+      { point: at(0, m(220)), fromM: 0 },
+      { point: at(m(10), m(400)), fromM: 0 },
+    ];
+    const plan = planTargets({ ...far, placed, origin: at(0, m(200)) });
+    expect(alongs(plan.targets)[0]).toBe(400);
+    expect(plan.placed[0]).toEqual(placed[1]);
+  });
+
+  it('coming within a shot of the green aims at it, whatever was planned from further back', () => {
+    const placed = [{ point: at(0, m(400)), fromM: m(200) }];
+    expect(alongs(planTargets({ ...far, placed, origin: at(0, m(300)) }).targets)).toEqual([520]);
+  });
+
+  it('keeps a target put down close by on purpose', () => {
+    const placed = [{ point: at(0, m(420)), fromM: m(400) }];
+    expect(alongs(planTargets({ ...far, placed, origin: at(0, m(400)) }).targets)).toEqual([420]);
+  });
+
+  it('asking for a layup on the tee is not asking for one from the fairway', () => {
+    const layUp = { on: true, fromM: 0 };
+    const plan = planTargets({ ...far, layUp, origin: at(0, m(230)) });
+    expect(alongs(plan.targets)).toEqual([420]);
+    expect(plan.canLayUp).toBe(true);
+  });
+
+  it('moving the second pins the first, so walking up to it hands over', () => {
+    const placed = placeTarget(planTargets(far), 1, at(m(12), m(405)));
+    expect(alongs(placed.map((p) => p?.point as LatLng))).toEqual([230, 405]);
+    const plan = planTargets({ ...far, placed, origin: at(0, m(225)) });
+    expect(alongs(plan.targets)).toEqual([405]);
+  });
+
+  it('an unmapped hole has one target', () => {
+    expect(planTargets({ ...far, path: null }).targets).toEqual([at(0, m(520))]);
   });
 });
 
+describe('isOutOfRange', () => {
+  const m = (y: number) => y * 0.9144;
+  const long = { ...hole, holeLine: [at(0, 0), at(0, m(520))] };
+  const green = at(0, m(520));
+  const ask = (y: number, over = {}) =>
+    isOutOfRange({ fix: at(0, m(y)), hole: long, green, lastPlayedFrom: at(0, 0), ...over });
+
+  it('is true over 250 yards out and false inside it', () => {
+    expect(ask(230)).toBe(true);
+    expect(ask(265)).toBe(true);
+    expect(ask(275)).toBe(false);
+  });
+
+  it('waits until the golfer has left the last shot', () => {
+    expect(ask(5)).toBe(false);
+    expect(ask(235, { lastPlayedFrom: at(0, m(230)) })).toBe(false);
+    expect(ask(5, { lastPlayedFrom: null })).toBe(false); // the tee stands in
+    expect(ask(230, { lastPlayedFrom: null })).toBe(true);
+  });
+
+  it('says nothing without a fix, without a green, or from another hole', () => {
+    expect(ask(230, { fix: null })).toBe(false);
+    expect(ask(230, { green: null })).toBe(false);
+    expect(ask(230, { fix: at(400, m(230)) })).toBe(false);
+  });
+});
+
+describe('fitHole', () => {
+  it('puts the tee at the bottom: heading runs tee → green', () => {
+    expect(fitHole(line).heading).toBeCloseTo(0, 3);
+    expect(fitHole([at(0, 0), at(300, 0)]).heading).toBeCloseTo(90, 3);
+  });
+
+  it('covers the whole hole, with room for the tee box and the back of the green', () => {
+    const fit = fitHole(line);
+    expect(fit.alongM).toBeCloseTo(400 + 8 + 18, 1);
+    expect(project(at(0, 0), fit.middle).y).toBeCloseTo(205, 1);
+  });
+
+  it('measures a dogleg across as well, and zooms to whichever is tighter', () => {
+    const bent = fitHole([at(0, 0), at(-300, 200), at(0, 400)]);
+    expect(bent.acrossM).toBeCloseTo(300, 1);
+    const tall = { width: 1000, height: 600 };
+    const narrow = { width: 200, height: 600 };
+    expect(metresPerPointToFit(bent, tall)).toBeCloseTo(426 / 600, 3);
+    expect(metresPerPointToFit(bent, narrow)).toBeCloseTo(300 / 200, 3);
+  });
+});
+
+describe('shiftOnScreen', () => {
+  it('moves with the finger however the map is turned', () => {
+    const north = shiftOnScreen(at(0, 0), 10, -20, { heading: 0, metresPerPoint: 0.5 });
+    expect(project(at(0, 0), north).x).toBeCloseTo(5, 3);
+    expect(project(at(0, 0), north).y).toBeCloseTo(10, 3);
+    // East-up: dragging up the screen goes east.
+    const east = shiftOnScreen(at(0, 0), 0, -20, { heading: 90, metresPerPoint: 0.5 });
+    expect(project(at(0, 0), east).x).toBeCloseTo(10, 3);
+    expect(project(at(0, 0), east).y).toBeCloseTo(0, 3);
+  });
+});
+
+describe('trimLine', () => {
+  it('stops at the edge of the circle at either end', () => {
+    const [a, b] = trimLine(at(0, 0), at(0, 100), 10, 25) as [LatLng, LatLng];
+    expect(project(at(0, 0), a).y).toBeCloseTo(10, 3);
+    expect(project(at(0, 0), b).y).toBeCloseTo(75, 3);
+  });
+
+  it('draws nothing when the circles meet', () => {
+    expect(trimLine(at(0, 0), at(0, 30), 10, 25)).toBeNull();
+  });
+});
