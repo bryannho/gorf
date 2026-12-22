@@ -187,6 +187,10 @@ set local request.jwt.claims to '{}';
 set local role authenticated;
 select is((select count(*)::int from public.green_centres('c0000000-0000-4000-8000-0000000000e1')), 0,
           'green_centres answers nothing without a signed-in caller');
+select ok(not has_function_privilege('anon', 'public.green_centres(uuid)', 'execute'),
+          'green_centres cannot be called without signing in');
+select ok(has_function_privilege('authenticated', 'public.green_centres(uuid)', 'execute'),
+          'green_centres can be called by a signed-in golfer');
 reset role;
 
 select * from finish();
