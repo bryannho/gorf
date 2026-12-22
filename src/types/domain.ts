@@ -77,7 +77,9 @@ export const CLUB_LONG_LABELS: Record<Club, string> = {
 export const PURPOSE_LABELS: Record<ShotPurpose, string> = {
   TEE: 'Tee',
   ATTACK_GREEN: 'Approach',
-  RECOVERY: 'Recovery',
+  // Lay-ups as much as punch-outs: any shot played to set up the next one. The stored
+  // value keeps its original name.
+  RECOVERY: 'Position',
   SHORT_GAME: 'Short game',
   PUTT: 'Putting',
 };
@@ -112,10 +114,20 @@ export const PUTT_BUCKET_FEET: Record<PuttBucket, number> = {
 
 // --- profile / bag -----------------------------------------------------------
 
+/**
+ * Who may see a finished round besides its owner (§30). FRIENDS by default; shots
+ * are never shared whichever this is.
+ */
+export type RoundVisibility = 'PRIVATE' | 'FRIENDS';
+
 export type UserProfile = {
   id: string;
   email: string;
   name: string | null;
+  /** Chosen at onboarding to Friends. Null until then — solo golfers never need one. */
+  username: string | null;
+  /** Applied to each new round by the database on insert. */
+  defaultRoundVisibility: RoundVisibility;
 };
 
 export type UserClub = {
@@ -166,12 +178,30 @@ export type CourseWithTeeSets = Course & {
 
 // --- shots: the discriminated union ------------------------------------------
 
+/**
+ * Where a shot was hit from (gps-and-social-spec.md A4): the golfer's position at the
+ * moment they logged it. A raw fact — every shot distance is derived from these, in
+ * SQL, and never stored.
+ */
+export type StartPosition = {
+  lat: number;
+  lng: number;
+  /** Metres. 0 means the golfer placed it by hand on the hole map. */
+  accuracyM: number;
+};
+
 /** Fields every shot carries regardless of purpose. */
 type ShotBase = {
   id: string;
   shotNumber: number;
   /** §3.3 C — an integer on every shot, not a boolean on tee shots. */
   penaltyStrokes: number;
+  /**
+   * Captured with no extra tap when the shot is logged, or null when the capture
+   * guardrails said not to trust it (A4). Optional, so every shot from before GPS —
+   * and a round persisted mid-play by an older build — is still a valid `Shot`.
+   */
+  startPosition?: StartPosition | null;
 };
 
 export type TeeShot = ShotBase & {
@@ -244,6 +274,9 @@ export type RoundSummary = {
   startingNine: Nine | null;
   status: RoundStatus;
   notes: string | null;
+  visibility: RoundVisibility;
+  /** The group round this was played in, if any (Phase 16). */
+  groupId: string | null;
   score: number | null;
   toPar: number | null;
   putts: number | null;

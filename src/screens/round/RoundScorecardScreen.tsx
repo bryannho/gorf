@@ -49,7 +49,7 @@ export function RoundScorecardScreen({ navigation, route }: Props) {
     (holeNumber: number) => {
       tapFeedback();
       dispatch({ type: 'SET_CURRENT_HOLE', holeNumber });
-      navigation.goBack();
+      navigation.popTo('HoleTracker', { entry: true });
     },
     [dispatch, navigation],
   );
@@ -95,6 +95,15 @@ export function RoundScorecardScreen({ navigation, route }: Props) {
         </BoardCaption>
       </Board>
 
+      {/* The group card is one tap from the card the golfer is already looking at. */}
+      <Button
+        title={round.meta.groupId ? 'Group card' : 'Play with a group'}
+        onPress={() => navigation.navigate('Group')}
+        variant="secondary"
+        fullWidth
+        style={styles.groupButton}
+      />
+
       <EyebrowRule
         title="Hole by hole"
         count={remaining > 0 ? `${scored} scored · ${remaining} to play` : `${scored} scored`}
@@ -134,7 +143,7 @@ export function RoundScorecardScreen({ navigation, route }: Props) {
       <View style={styles.actions}>
         {holedOut ? (
           <>
-            <Button title="Finish round" onPress={confirmFinish} loading={finishing} variant="dark" size="lg" fullWidth />
+            <Button title="Finish round" onPress={() => confirmFinish()} loading={finishing} variant="dark" size="lg" fullWidth />
             <Button title="Back to editing" onPress={() => navigation.goBack()} variant="secondary" fullWidth />
             <Button title="Save for later" onPress={saveForLater} variant="ghost" fullWidth />
           </>
@@ -147,7 +156,7 @@ export function RoundScorecardScreen({ navigation, route }: Props) {
               size="lg"
               fullWidth
             />
-            <Button title="Finish round" onPress={confirmFinish} loading={finishing} variant="secondary" fullWidth />
+            <Button title="Finish round" onPress={() => confirmFinish()} loading={finishing} variant="secondary" fullWidth />
             <Button title="Save for later" onPress={saveForLater} variant="ghost" fullWidth />
           </>
         )}
@@ -168,6 +177,7 @@ const styles = StyleSheet.create({
   emptyTitle: { ...typography.itemTitle, color: colors.text },
 
   grid: { marginTop: spacing.lg },
+  groupButton: { marginTop: spacing.lg },
 
   holeRow: {
     flexDirection: 'row',

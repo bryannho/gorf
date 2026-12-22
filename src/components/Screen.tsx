@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -31,6 +31,13 @@ type ScreenProps = {
   contentStyle?: ViewStyle;
 };
 
+/**
+ * True when something docked below the navigator — the invite bar in the round flow —
+ * already owns the home-indicator inset. The screen then stops padding for it, or the
+ * inset would show as a dead band above the bar.
+ */
+export const BarBelowContext = createContext(false);
+
 /** Standard screen shell: background color, safe-area bottom inset, optional scrolling. */
 export function Screen({
   children,
@@ -44,8 +51,9 @@ export function Screen({
   contentStyle,
 }: ScreenProps) {
   const insets = useSafeAreaInsets();
+  const barBelow = useContext(BarBelowContext);
   const pad = padded ? spacing.lg : 0;
-  const bottomPad = pad + footerInset + (safeBottom ? insets.bottom : 0);
+  const bottomPad = pad + footerInset + (safeBottom && !barBelow ? insets.bottom : 0);
   const topPad = pad + (safeTop ? insets.top : 0);
 
   if (scroll) {

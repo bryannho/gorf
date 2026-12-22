@@ -9,6 +9,10 @@ Two documents govern this project — read both before non-trivial work:
 - [overview.md](overview.md) — the product spec (what and why). Section numbers referenced as §N throughout the code and docs point here.
 - [implementation_plan.md](implementation_plan.md) — the build plan (how). Architecture, schema, offline model, metric definitions, the phased build order, and §13 the UI system.
 
+For GPS, shot distances or friends work (Phases 11–17), add:
+
+- [gps-and-social-spec.md](gps-and-social-spec.md): course geometry from OpenStreetMap, location capture, the hole map, the visibility model, group rounds.
+
 For UI work, add:
 
 - [ui-primer.md](ui-primer.md) — the **Yardage Book** direction in full, plus §14, which records where the built app departs from it.
@@ -35,11 +39,19 @@ These come from the spec and are not negotiable without changing it first:
 - **Screens:** `src/screens/<area>/` — `auth`, `round`, `stats`, `rounds`, `settings`
 - **Data access:** `src/api/` only. Screens never call `supabase.from(...)` directly.
 - **Active round:** `src/round/` (pure reducer + AsyncStorage persistence), synced by `src/sync/roundSync.ts`
+- **In-round screen:** `HoleTrackerScreen` is the round's home: `HoleMap` edge to edge,
+  with `ShotEntry` in a `RoundSheet` over it. Both stay mounted; the scorecard and group
+  card are pushed on top. See gps-and-social-spec.md A3.
 - **Live Activity:** `src/live-activity/` — the Lock Screen banner (iOS, `expo-widgets`).
   `RoundActivity.tsx` is the layout and **runs in a separate JavaScriptCore context**:
   it is serialized to source, so it can import nothing and everything it needs —
   formatted figures, ramp colours — arrives as props. `index.ts` is the controller
   the app talks to. See live-activity-spec.md.
+- **GPS:** `src/location/` is the only code that touches `expo-location` (the round's
+  watcher) and the on-device copy of a course's map. `src/geo/` is pure geometry —
+  haversine, front/middle/back, the suggested target, framing a hole — and unit-tested. `RoundGeoContext`
+  runs the watcher for exactly as long as a round exists. See gps-and-social-spec.md
+  Part A.
 - **Supabase client:** `src/lib/supabase.ts` — singleton, imported everywhere
 
 ### Backend (Supabase)
@@ -47,7 +59,7 @@ These come from the spec and are not negotiable without changing it first:
 - **Database:** Postgres 17, project ref `fujyceiqhnvxaegoutpc`
 - **Auth:** Supabase Auth, email/password only (no Google SSO)
 - **RLS:** enabled on every table, scoped to `auth.uid()` through `owns_round()` / `owns_round_hole()` helpers
-- **Edge Functions:** `supabase/functions/course-search` — GolfCourseAPI proxy; the vendor key lives in the `GOLF_COURSE_API_KEY` secret and never reaches the client
+- **Edge Functions:** `supabase/functions/course-search` — GolfCourseAPI proxy; the vendor key lives in the `GOLF_COURSE_API_KEY` secret and never reaches the client. `supabase/functions/course-geometry` — OpenStreetMap (Overpass) → numbered holes → `course_hole_features`, cached per course; the matching is pure code in `matching.ts`, tested under Jest
 - **Analytics:** SQL views + `SECURITY INVOKER` RPCs. See §7 and the metric table in §10 of the implementation plan.
 - **Migrations:** `supabase/migrations/`, timestamped. Never edit an applied migration — add a new one.
 
@@ -126,9 +138,10 @@ In `.env` (gitignored):
 
 ## Working Agreements
 
-- **Follow the phase order** in §9 of the implementation plan. Phases 0→3 are a dependency chain; don't start Phase 4 work before the active-round reducer exists.
+- **Follow the phase order** in §9 of the implementation plan. Phases 0→3 are a dependency chain; don't start Phase 4 work before the active-round reducer exists. Phases 11–18 are two chains, 11→15→16→17→18 (social) and 12→13→14 (GPS). They can run in parallel, but stay in order within each chain.
 - **Migrations are additive.** Applied migration files are immutable.
 - **Run `npx tsc --noEmit` before declaring anything done.** For SQL work, run `npx supabase test db`.
 - **Metric changes require a test.** Anything touching a view or stats RPC updates the pgTAP fixture assertions in `supabase/tests/`.
 - **Don't add dependencies** without a reason that survives "can we hand-roll this in 40 lines?" — the chart layer, the tab icons and the drag-to-reorder list are all deliberately hand-built.
-- **Don't build anything from §28 Future Extensions** (GPS, strokes gained, coaching, social). Not in the MVP.
+- **Don't build anything still listed in §28 Future Extensions** (strokes gained, lie tracking, coaching, leaderboards). GPS, shot distances and friends were promoted to §29–§30 and are built as Phases 11–17. Design detail is in [gps-and-social-spec.md](gps-and-social-spec.md).
+- **Shots are never visible to anyone but their owner.** Social features add readers to `rounds` / `round_holes` through `can_view_round()` only. `shots` never gets a non-owner policy (§30).

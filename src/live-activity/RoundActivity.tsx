@@ -29,6 +29,11 @@ export type RoundActivityProps = {
   holeNumber: number;
   /** Null only if the round somehow has no hole under `currentHole` — "—", not 0. */
   par: number | null;
+  /**
+   * Yards to the middle of the current green, already a string: "142", or "—" with
+   * no green on file, no fix, or location turned off. Never "0".
+   */
+  middle: string;
   /** Already through `formatToPar` — "+4", "E", or "—" before the first hole closes. */
   toPar: string;
   /** Already through `toParTone(…, { onInk: true })`. The banner is an ink board. */
@@ -46,9 +51,13 @@ export type RoundActivityProps = {
  * The round, on the Lock Screen and in the Dynamic Island.
  *
  *   ┌─────────────────────────────────────────┐
- *   │  RANCHO PARK GOLF CLUB            +4    │
- *   │  HOLE 12 · PAR 4              THRU 11   │
+ *   │  RANCHO PARK GOLF CLUB    MID     +4    │
+ *   │  HOLE 12 · PAR 4          142  THRU 11  │
  *   └─────────────────────────────────────────┘
+ *
+ * The middle yardage sits between the hole and the score: it is the number the
+ * golfer pulls the phone out for between shots, so it gets a column of its own
+ * rather than a place in the small print.
  *
  * Three faces do not survive the trip — Big Shoulders, IBM Plex Mono and Instrument
  * Sans are loaded at runtime by `expo-font` inside the app process, and this widget
@@ -93,6 +102,20 @@ export function roundActivityLayout(props: RoundActivityProps): LiveActivityLayo
         </VStack>
 
         <Spacer />
+
+        <VStack alignment="trailing" spacing={2}>
+          <Text modifiers={[label, foregroundColor(props.onInkMuted), lineLimit(1)]}>MID</Text>
+          <Text
+            modifiers={[
+              font({ size: 22, weight: 'semibold', design: 'monospaced' }),
+              monospacedDigit(),
+              foregroundColor(props.onInk),
+              lineLimit(1),
+            ]}
+          >
+            {props.middle}
+          </Text>
+        </VStack>
 
         <VStack alignment="trailing" spacing={2}>
           <Text
@@ -173,7 +196,7 @@ export function roundActivityLayout(props: RoundActivityProps): LiveActivityLayo
     ),
     expandedBottom: (
       <Text modifiers={[label, foregroundColor(props.onInkMuted), lineLimit(1)]}>
-        {`${parText} · THRU ${props.holesScored}${puttsSuffix}`}
+        {`${parText} · MID ${props.middle} · THRU ${props.holesScored}${puttsSuffix}`}
       </Text>
     ),
   };

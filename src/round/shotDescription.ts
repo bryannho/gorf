@@ -46,7 +46,7 @@ export function describeShot(shot: Shot): string {
       break;
     }
     case 'RECOVERY': {
-      parts.push('Recovery');
+      parts.push('Position');
       break;
     }
   }

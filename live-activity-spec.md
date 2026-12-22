@@ -324,10 +324,13 @@ Push Notifications capability this app never uses — §2 is the whole reason th
 APNs here — and on an App ID without that capability it is a signing failure at
 deploy time rather than a warning.
 
-`plugins/withoutPushEntitlement.js` takes it back out. It has to stay listed **before**
-`expo-widgets` in `app.json`: entitlement mods run in reverse registration order, so
-being first is what makes it run last. Registered after, it sees an empty plist and
-silently does nothing.
+`plugins/withoutPushEntitlement.js` took it back out, listed **before** `expo-widgets`
+in `app.json` (entitlement mods run in reverse registration order).
+
+*Superseded in Phase 18.* Group invites (gps-and-social-spec B3.1) use push, so the
+entitlement is wanted now: the plugin is deleted and `expo-notifications` is configured
+instead. The Live Activity itself is unchanged — still local, still no APNs updates, no
+push-to-start. The APNs key for EAS is a manual step in the Expo dashboard.
 
 ### 11.6 Ending is `immediate`, and the default would have been a bug
 

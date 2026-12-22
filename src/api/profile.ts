@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase';
-import { CLUBS, type Club, type UserClub, type UserProfile } from '../types/domain';
+import { CLUBS, type Club, type RoundVisibility, type UserClub, type UserProfile } from '../types/domain';
 
 function assertClub(value: string): Club {
   const match = (CLUBS as readonly string[]).includes(value);
@@ -10,13 +10,54 @@ function assertClub(value: string): Club {
 export async function fetchProfile(userId: string): Promise<UserProfile | null> {
   const { data, error } = await supabase
     .from('users')
-    .select('id, email, name')
+    .select('id, email, name, username, default_round_visibility')
     .eq('id', userId)
     .maybeSingle();
 
   if (error) throw error;
   if (!data) return null;
-  return { id: data.id, email: data.email, name: data.name };
+  return {
+    id: data.id,
+    email: data.email,
+    name: data.name,
+    username: data.username,
+    defaultRoundVisibility: data.default_round_visibility,
+  };
+}
+
+/**
+ * Claims a username. The server is the only judge — format, the profanity filter
+ * and uniqueness all live in `set_username()` — and it answers with a sentence that
+ * can be shown as-is.
+ */
+export async function setUsername(username: string): Promise<string> {
+  const { data, error } = await supabase.rpc('set_username', { p_username: username });
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * Changes the golfer's default for new rounds. `applyToPast` also re-labels every
+ * round they already have — the golfer who goes private usually means "all of it".
+ */
+export async function setDefaultRoundVisibility(
+  userId: string,
+  visibility: RoundVisibility,
+  applyToPast: boolean,
+): Promise<void> {
+  const { error } = await supabase
+    .from('users')
+    .update({ default_round_visibility: visibility })
+    .eq('id', userId);
+  if (error) throw error;
+
+  if (applyToPast) {
+    const { error: roundsError } = await supabase
+      .from('rounds')
+      .update({ visibility })
+      .eq('user_id', userId);
+    if (roundsError) throw roundsError;
+  }
 }
 
 export async function updateProfileName(userId: string, name: string): Promise<void> {
@@ -70,5 +111,18 @@ export async function reorderClubBag(userId: string, ordered: UserClub[]): Promi
 
 export async function resetClubBag(): Promise<void> {
   const { error } = await supabase.rpc('reset_club_bag');
+  if (error) throw error;
+}
+
+/**
+ * Deletes the signed-in golfer's account and every row they own (overview §15).
+ *
+ * One RPC, not an Edge Function: `delete_account()` removes the `auth.users` row and
+ * the schema's cascades take everything else with it. The caller still has to sign
+ * out locally afterwards, because the session it holds now names a user who no
+ * longer exists.
+ */
+export async function deleteAccount(): Promise<void> {
+  const { error } = await supabase.rpc('delete_account');
   if (error) throw error;
 }

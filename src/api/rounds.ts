@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase';
 import type { LocalHole } from '../round/types';
+import { requireUserId } from './session';
 import type {
   ApproachShot,
   Course,
@@ -9,6 +10,7 @@ import type {
   PuttShot,
   RecoveryShot,
   RoundSummary,
+  RoundVisibility,
   Shot,
   ShortGameShot,
   TeeShot,
@@ -34,6 +36,10 @@ type ShotPayload = {
   putt_bucket: string | null;
   putt_distance_feet: number | null;
   made: boolean | null;
+  /** All three or none — the table refuses half a position. */
+  start_lat: number | null;
+  start_lng: number | null;
+  start_accuracy_m: number | null;
 };
 
 /**
@@ -60,6 +66,9 @@ export function shotToPayload(shot: Shot): ShotPayload {
     putt_bucket: null as string | null,
     putt_distance_feet: null as number | null,
     made: null as boolean | null,
+    start_lat: shot.startPosition?.lat ?? null,
+    start_lng: shot.startPosition?.lng ?? null,
+    start_accuracy_m: shot.startPosition?.accuracyM ?? null,
   };
 
   switch (shot.purpose) {
@@ -111,6 +120,9 @@ export function holeToPayload(hole: LocalHole) {
     quick_score: hole.quickScore,
     quick_putts: hole.quickPutts,
     shots: hole.trackingMode === 'FULL' ? hole.shots.map(shotToPayload) : [],
+    // The green this round measures to (§4). The server stores it only if the hole
+    // has none yet, so sending it on every sync is harmless and self-healing.
+    ...(hole.green ? { green_lat: hole.green.lat, green_lng: hole.green.lng } : {}),
   };
 }
 
@@ -185,6 +197,12 @@ export async function deleteRound(roundId: string): Promise<void> {
   if (error) throw error;
 }
 
+/** Per-round override of the golfer's default (§30). Shots stay private either way. */
+export async function setRoundVisibility(roundId: string, visibility: RoundVisibility): Promise<void> {
+  const { error } = await supabase.from('rounds').update({ visibility }).eq('id', roundId);
+  if (error) throw error;
+}
+
 export async function updateRoundNotes(roundId: string, notes: string): Promise<void> {
   const { error } = await supabase
     .from('rounds')
@@ -204,6 +222,8 @@ type RoundRow = {
   starting_nine: string | null;
   status: string;
   notes: string | null;
+  visibility: RoundVisibility;
+  group_id: string | null;
   round_holes: { hole_number: number; par: number; score: number | null; putts: number | null }[];
 };
 
@@ -225,6 +245,8 @@ function toRoundSummary(row: RoundRow): RoundSummary {
     startingNine: row.starting_nine === 'FRONT' || row.starting_nine === 'BACK' ? row.starting_nine : null,
     status: row.status === 'COMPLETED' ? 'COMPLETED' : 'IN_PROGRESS',
     notes: row.notes,
+    visibility: row.visibility,
+    groupId: row.group_id,
     score: scored.length > 0 ? score : null,
     toPar: scored.length > 0 ? score - parPlayed : null,
     putts: puttRows.length > 0 ? putts : null,
@@ -240,12 +262,20 @@ function toRoundSummary(row: RoundRow): RoundSummary {
 }
 
 const ROUND_SELECT =
-  'id, played_at, course_id, tee_set_id, course_name, tee_set_name, hole_count, starting_nine, status, notes, round_holes (hole_number, par, score, putts)';
+  'id, played_at, course_id, tee_set_id, course_name, tee_set_name, hole_count, starting_nine, status, notes, visibility, group_id, round_holes (hole_number, par, score, putts)';
 
+/**
+ * The golfer's own rounds, newest first.
+ *
+ * Pinned to the caller's id explicitly: since Phase 15 the rounds policy also admits
+ * friends' finished rounds, so "every round I can read" is no longer "my rounds".
+ */
 export async function fetchRounds(limit = 50): Promise<RoundSummary[]> {
+  const userId = await requireUserId();
   const { data, error } = await supabase
     .from('rounds')
     .select(ROUND_SELECT)
+    .eq('user_id', userId)
     .order('played_at', { ascending: false })
     .limit(limit);
 
@@ -266,11 +296,13 @@ export async function fetchRound(roundId: string): Promise<RoundSummary | null> 
 
 /** Courses the golfer has actually played, newest first (§4 "recent courses first"). */
 export async function fetchRecentCourses(limit = 8): Promise<Course[]> {
+  const userId = await requireUserId();
   const { data, error } = await supabase
     .from('rounds')
     .select(
       'course_id, played_at, courses (id, name, facility_name, city, state, country, latitude, longitude, source, external_id)',
     )
+    .eq('user_id', userId)
     .not('course_id', 'is', null)
     .order('played_at', { ascending: false })
     .limit(50);
@@ -321,6 +353,9 @@ type ShotRow = {
   putt_bucket: string | null;
   putt_distance_feet: number | null;
   made: boolean | null;
+  start_lat: number | null;
+  start_lng: number | null;
+  start_accuracy_m: number | null;
 };
 
 /**
@@ -331,7 +366,17 @@ type ShotRow = {
  * but a row that somehow violates them yields null and is skipped, not crashed on.
  */
 function rowToShot(row: ShotRow): Shot | null {
-  const base = { id: row.id, shotNumber: row.shot_number, penaltyStrokes: row.penalty_strokes };
+  const base = {
+    id: row.id,
+    shotNumber: row.shot_number,
+    penaltyStrokes: row.penalty_strokes,
+    // Carried through so an edit in Round Detail — which re-syncs the whole hole —
+    // writes the position back rather than dropping it (A4).
+    startPosition:
+      row.start_lat !== null && row.start_lng !== null && row.start_accuracy_m !== null
+        ? { lat: row.start_lat, lng: row.start_lng, accuracyM: row.start_accuracy_m }
+        : null,
+  };
 
   switch (row.purpose) {
     case 'TEE':
@@ -412,7 +457,7 @@ export async function fetchRoundDetail(roundId: string): Promise<RoundDetail | n
     // One string literal, not a concatenation — PostgREST's generated types are
     // inferred from the literal, and splitting it collapses them to `unknown`.
     .select(
-      'id, hole_number, par, yardage, handicap, score, putts, tracking_mode, shots (id, shot_number, purpose, club, drive_direction, drive_quality, fairway, playable, gir_opportunity, penalty_strokes, approach_result, proximity_feet, decision_error, execution_error, short_game_type, putt_bucket, putt_distance_feet, made)',
+      'id, hole_number, par, yardage, handicap, score, putts, tracking_mode, shots (id, shot_number, purpose, club, drive_direction, drive_quality, fairway, playable, gir_opportunity, penalty_strokes, approach_result, proximity_feet, decision_error, execution_error, short_game_type, putt_bucket, putt_distance_feet, made, start_lat, start_lng, start_accuracy_m)',
     )
     .eq('round_id', roundId)
     .order('hole_number', { ascending: true });

@@ -1,3 +1,4 @@
+import type { GreenCentre } from '../geo/courseGeometry';
 import type { HoleCount, HoleTracking, Nine, Shot } from '../types/domain';
 
 /** Per-hole sync state (spec §14). */
@@ -17,6 +18,24 @@ export type LocalHole = {
   sync: SyncState;
   /** Attempts since the last success; drives backoff and the FAILED cutoff. */
   syncAttempts: number;
+  /**
+   * The green centre this round measures to — the §4 snapshot rule, extended to
+   * geometry. Filled once, from the course data or the golfer's own mark, and never
+   * moved afterwards: re-mapping a green later must not change a round in progress.
+   * Optional so a round persisted before GPS still loads (no schema bump).
+   */
+  green?: GreenCentre | null;
+  /** "Mark this green" (A3): the raw tap, until the server has it. */
+  greenMark?: GreenMark | null;
+};
+
+export type GreenMark = {
+  /** Client-generated, so resubmitting after a dropped connection is idempotent. */
+  id: string;
+  lat: number;
+  lng: number;
+  accuracyM: number;
+  synced: boolean;
 };
 
 export type ActiveRoundMeta = {
@@ -27,6 +46,12 @@ export type ActiveRoundMeta = {
   holeCount: HoleCount;
   startingNine: Nine | null;
   playedAt: string;
+  /**
+   * The group this round is on (Phase 16), or null/absent for a round played alone.
+   * Optional so rounds persisted before groups existed hydrate unchanged — no schema
+   * version bump, no discarded round.
+   */
+  groupId?: string | null;
 };
 
 export type ActiveRound = {

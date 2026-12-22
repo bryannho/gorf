@@ -165,6 +165,21 @@ describe('defaultPurposeForNextShot', () => {
     expect(defaultPurposeForNextShot(4, [teeShot(), recoveryShot()])).toBe('ATTACK_GREEN');
   });
 
+  it('more than a shot from the green, the next shot is for position', () => {
+    expect(defaultPurposeForNextShot(5, [teeShot()], true)).toBe('RECOVERY');
+    expect(defaultPurposeForNextShot(5, [teeShot(), recoveryShot()], true)).toBe('RECOVERY');
+    expect(
+      defaultPurposeForNextShot(5, [teeShot(), approachShot({ approachResult: 'SHORT' })], true),
+    ).toBe('RECOVERY');
+  });
+
+  it('distance never overrides the tee shot or a ball on the green', () => {
+    expect(defaultPurposeForNextShot(5, [], true)).toBe('TEE');
+    expect(
+      defaultPurposeForNextShot(5, [teeShot(), approachShot({ approachResult: 'GIR' })], true),
+    ).toBe('PUTT');
+  });
+
   it('follows a short-game shot with a putt', () => {
     expect(defaultPurposeForNextShot(4, [teeShot(), shortGameShot()])).toBe('PUTT');
   });

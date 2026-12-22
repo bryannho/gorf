@@ -13,8 +13,13 @@ type UseFinishRound = {
   /** The last failure, already described for a human. */
   error: string | null;
   clearError: () => void;
-  /** Asks what the round was, then closes it out. */
-  confirmFinish: () => void;
+  /**
+   * Asks what the round was, then closes it out. `confirmed` is for a caller that has
+   * already asked "finish?" in its own words (the invite bar's "Finish & join"): the
+   * plain yes/no is skipped, but the question about unplayed holes is still asked,
+   * because only the golfer can answer it.
+   */
+  confirmFinish: (options?: { confirmed?: boolean }) => void;
 };
 
 /**
@@ -66,10 +71,14 @@ export function useFinishRound(onFinished: (roundId: string) => void): UseFinish
     [finish, onFinished],
   );
 
-  const confirmFinish = useCallback(() => {
+  const confirmFinish = useCallback((options: { confirmed?: boolean } = {}) => {
     if (!round) return;
 
     const unplayed = unplayedHoleNumbers(round);
+    if (unplayed.length === 0 && options.confirmed) {
+      runFinish();
+      return;
+    }
     if (unplayed.length === 0) {
       Alert.alert('Finish round?', 'Your scores are saved and the round is closed out.', [
         { text: 'Keep playing', style: 'cancel' },

@@ -17,7 +17,7 @@ export type MetricLike = {
   attempts?: number;
 };
 
-export type StatFormat = 'percent' | 'number' | 'decimal1' | 'feet' | 'toPar' | 'toParWhole';
+export type StatFormat = 'percent' | 'number' | 'decimal1' | 'feet' | 'yards' | 'toPar' | 'toParWhole';
 
 /**
  * Which way is progress for this metric.
@@ -70,6 +70,9 @@ function formatValue(value: number, format: StatFormat): { text: string; suffix:
       return { text: value.toFixed(1), suffix: null };
     case 'feet':
       return { text: `${Math.round(value)}`, suffix: 'ft' };
+    // Whole yards: GPS is good to a few, and a decimal would claim otherwise.
+    case 'yards':
+      return { text: `${Math.round(value)}`, suffix: 'y' };
     case 'toPar':
       if (value === 0) return { text: 'E', suffix: null };
       return { text: value > 0 ? `+${value.toFixed(1)}` : value.toFixed(1), suffix: null };
@@ -110,6 +113,10 @@ function formatDelta(diff: number, format: StatFormat): string | null {
     case 'feet': {
       const feet = Math.round(size);
       return feet === 0 ? null : `${feet} ft`;
+    }
+    case 'yards': {
+      const yds = Math.round(size);
+      return yds === 0 ? null : `${yds} y`;
     }
     case 'toParWhole': {
       const strokes = Math.round(size);

@@ -27,19 +27,30 @@ export function holeToPar(hole: LocalHole): number | null {
   return score === null ? null : score - hole.par;
 }
 
+/** The furthest hole anything has been logged on; 0 before the first shot. */
+export function furthestHole(round: ActiveRound): number {
+  return Object.values(round.holes).reduce(
+    (furthest, h) => (h.shots.length > 0 || h.quickScore !== null ? Math.max(furthest, h.holeNumber) : furthest),
+    0,
+  );
+}
+
 /**
  * Whether a hole is finished, for the purpose of the running score.
  *
- * The hole you are standing on counts only once the ball is in the cup — otherwise
- * a single tee shot on a par 4 reads as a 1, and the header announces you are 3
- * under after one swing. Any *other* hole with shots counts, because leaving it is
- * how a golfer signals they are done (picked up, conceded, gave it a knock).
+ * A hole counts once the ball is in the cup — otherwise a single tee shot on a par 4
+ * reads as a 1, and the header announces you are 3 under after one swing. Failing
+ * that, it counts once something is logged on a *later* hole, which is how a golfer
+ * signals they are done (picked up, conceded, gave it a knock).
+ *
+ * Looking at another hole is not that signal: the map is flicked through mid-hole.
+ * `group_scorecard()` asks the same thing of the server's copy, by time logged.
  */
-export function isHoleComplete(hole: LocalHole, currentHole: number): boolean {
+export function isHoleComplete(hole: LocalHole, furthest: number): boolean {
   if (hole.trackingMode === 'SKIPPED') return false;
   if (hole.trackingMode === 'QUICK') return hole.quickScore !== null;
   if (hole.shots.length === 0) return false;
-  if (hole.holeNumber !== currentHole) return true;
+  if (hole.holeNumber < furthest) return true;
 
   const last = hole.shots[hole.shots.length - 1];
   return last?.purpose === 'PUTT' && last.made;
@@ -70,8 +81,9 @@ export function roundTotals(round: ActiveRound, options: RoundTotalsOptions = {}
   let holesScored = 0;
   let sawPutts = false;
 
+  const furthest = furthestHole(round);
   for (const hole of Object.values(round.holes)) {
-    if (onlyComplete && !isHoleComplete(hole, round.currentHole)) continue;
+    if (onlyComplete && !isHoleComplete(hole, furthest)) continue;
     const holeTotal = holeScore(hole);
     if (holeTotal === null) continue;
     score += holeTotal;
@@ -178,10 +190,11 @@ export type ScorecardRow = {
  * second opinion about it.
  */
 export function scorecardRows(round: ActiveRound): ScorecardRow[] {
+  const furthest = furthestHole(round);
   return Object.values(round.holes)
     .sort((a, b) => a.holeNumber - b.holeNumber)
     .map((hole) => {
-      const complete = isHoleComplete(hole, round.currentHole);
+      const complete = isHoleComplete(hole, furthest);
       return {
         holeNumber: hole.holeNumber,
         par: hole.par,

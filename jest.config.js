@@ -9,4 +9,7 @@ module.exports = {
   },
   setupFiles: ['<rootDir>/jest.setup.js'],
   testMatch: ['**/__tests__/**/*.test.ts?(x)'],
+  // Agent worktrees live under .claude/ and carry their own copy of every suite.
+  testPathIgnorePatterns: ['/node_modules/', '<rootDir>/.claude/'],
+  modulePathIgnorePatterns: ['<rootDir>/.claude/'],
 };

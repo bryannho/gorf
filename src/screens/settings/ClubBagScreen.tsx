@@ -8,11 +8,22 @@ import { LoadingView } from '../../components/LoadingView';
 import { Screen } from '../../components/Screen';
 import { SectionHeader } from '../../components/SectionHeader';
 import { useClubBag } from '../../hooks/useClubBag';
+import { useClubDistances } from '../../hooks/useStats';
 import { CLUBS, CLUB_LONG_LABELS, CLUB_LABELS, type Club } from '../../types/domain';
+import type { ClubDistance, StatsFilters } from '../../types/stats';
 import { colors, hitSize, radii, shadows, sizes, spacing, typography } from '../../theme';
+
+/** The bag is not a stats tab, so its distances ignore the tab filters: all of it. */
+const ALL_ROUNDS: StatsFilters = {};
 
 export function ClubBagScreen() {
   const { clubs, loading, error, add, remove, reorder, reset } = useClubBag();
+  // Read-only, and allowed to fail quietly: the bag still works without it.
+  const distances = useClubDistances(ALL_ROUNDS);
+  const distanceOf = useMemo(
+    () => new Map((distances.data?.clubs ?? []).map((d) => [d.club, d])),
+    [distances.data],
+  );
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   // The scroll view has to stand down while a row is being dragged; on iOS its pan
@@ -51,7 +62,8 @@ export function ClubBagScreen() {
       <SectionHeader title="Your bag" subtitle={`${clubs.length} clubs`} />
       <Text style={styles.sectionNote}>
         Drag a club by its handle to reorder. This order is the order the picker shows
-        during a round.
+        during a round. Distances are your median off the tee and into greens, from
+        every round with location on.
       </Text>
       <ErrorText message={error} />
 
@@ -92,6 +104,8 @@ export function ClubBagScreen() {
                 <Text style={styles.rowLabel} numberOfLines={1}>
                   {entry.label ?? CLUB_LONG_LABELS[entry.club]}
                 </Text>
+
+                <ClubDistanceFigure distance={distanceOf.get(entry.club) ?? null} />
 
                 <Pressable
                   onPress={() => confirmRemove(entry.id, entry.club)}
@@ -154,6 +168,32 @@ export function ClubBagScreen() {
   );
 }
 
+/**
+ * A club's median distance (§10 Phase 14), with the count behind it. `—` when no
+ * shot with the club has a distance — never "0y", which would read as a club that
+ * goes nowhere.
+ */
+function ClubDistanceFigure({ distance }: { distance: ClubDistance | null }) {
+  const yards = distance?.medianYards ?? null;
+  return (
+    <View
+      style={styles.distance}
+      accessibilityLabel={
+        yards === null
+          ? 'No distance yet'
+          : `Median ${Math.round(yards)} yards from ${distance?.observations ?? 0} shots`
+      }
+    >
+      <Text style={[styles.distanceValue, yards === null && styles.distanceEmpty]}>
+        {yards === null ? '—' : `${Math.round(yards)}y`}
+      </Text>
+      {yards !== null && distance ? (
+        <Text style={styles.distanceCount}>{`${distance.observations} shot${distance.observations === 1 ? '' : 's'}`}</Text>
+      ) : null}
+    </View>
+  );
+}
+
 /** `DragList` needs a fixed row height; this is the one place it is declared. */
 const ROW_HEIGHT = 56;
 
@@ -203,6 +243,11 @@ const styles = StyleSheet.create({
   // The club abbreviation, in the same face and weight the tracker's club chips use.
   badgeText: { ...typography.statValueSm, fontSize: 19, lineHeight: 21, color: colors.text },
   rowLabel: { ...typography.body, color: colors.text, flex: 1 },
+  distance: { alignItems: 'flex-end' },
+  // Mono: a figure inside a list is data, not a headline (primer §2).
+  distanceValue: { ...typography.figure, color: colors.text },
+  distanceEmpty: { color: colors.borderStrong },
+  distanceCount: { ...typography.count, color: colors.textMuted },
   sectionNote: { ...typography.body, color: colors.textMuted, marginBottom: spacing.sm },
   iconButton: {
     width: hitSize.min,

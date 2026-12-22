@@ -98,6 +98,13 @@ export function CourseSearchScreen({ navigation }: Props) {
           </Text>
         ) : null}
         <ErrorText message={error} />
+        <Button
+          title="Joining a group? Enter its code"
+          onPress={() => navigation.navigate('JoinGroup')}
+          variant="ghost"
+          size="sm"
+          fullWidth
+        />
       </View>
 
       <FlatList

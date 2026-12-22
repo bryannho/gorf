@@ -1,5 +1,8 @@
 import { registerRootComponent } from 'expo';
 
+// Defines the background location task. It must exist before the app registers,
+// because iOS can relaunch the app in the background just to deliver a fix.
+import './src/location/watcher';
 import App from './App';
 
 // registerRootComponent calls AppRegistry.registerComponent('main', () => App);

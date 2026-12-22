@@ -34,18 +34,22 @@ The MVP prioritizes **fast in-round data entry, reliable data, and useful descri
 5. Provide club-specific and directional analytics.
 6. Automatically associate rounds with course and tee-set data.
 7. Show meaningful performance trends over time.
+8. Give GPS yardages and a hole map during the round, and derive shot distances from where shots were logged, with no added taps (§29).
+9. Let golfers play together: friends, live group rounds, and scoring for guests (§30).
 
 ## Out of Scope
 
 * Automated coaching or recommendations
 * AI-generated insights
 * Scorecard scanning
-* GPS/shot-location tracking
-* Distance and lie tracking for every shot
+* Lie tracking (fairway/rough/sand as a recorded field)
+* Manually entered shot distances
 * Sophisticated strokes-gained modeling
 * Weather/wind data
-* Social features
+* Sharing individual shots with other golfers
 * Practice recommendations
+
+GPS and social features were moved out of this list and into scope by §29 and §30.
 
 ---
 
@@ -382,15 +386,18 @@ The MVP records these classifications but does not automatically interpret or co
 
 The shot model must support shots outside of normal tee and approach play.
 
-## Recovery
+## Position
+
+Any shot played to set up the next one rather than to reach the green.
 
 Examples:
 
+* Lay-ups
 * Punch-outs
 * Tree escapes
 * Defensive shots
-* Lay-ups
-* Other recovery shots
+
+Stored under its original name:
 
 ```text
 purpose = RECOVERY
@@ -557,9 +564,12 @@ yardage
 handicap
 score
 putts
+green_lat        -- §29: snapshot of the green centre used for this round
+green_lng
 ```
 
-The hole information represents the snapshot used for that round.
+The hole information represents the snapshot used for that round. That includes the
+green centre, so re-mapping a green later never changes an old round's distances.
 
 ## Shot
 
@@ -587,8 +597,15 @@ short_game_type
 putt_distance_feet
 made
 
+start_lat         -- §29: where the golfer stood when the shot was logged
+start_lng
+start_accuracy_m
+
 created_at
 ```
+
+The start position is captured automatically, never typed. It's `NULL` when it can't be
+trusted (§29). Shot distances are derived from it and never stored.
 
 ---
 
@@ -742,7 +759,7 @@ Users can:
 
 ## Account
 
-The architecture should support deleting all user-owned data, although a polished account-deletion UI is not required for the initial MVP.
+Users can delete their account from inside the app. Deletion removes all user-owned data: rounds, holes, shots, clubs, friendships and green marks. The App Store requires this for any app that creates accounts, and it ships before any social feature (§30).
 
 ---
 
@@ -1098,7 +1115,7 @@ The MVP is successful if a golfer can:
 3. Start a round.
 4. Log a typical tee shot in approximately 1–3 taps.
 5. Log a typical approach in approximately 1–3 taps.
-6. Log recovery, short-game, and putting shots.
+6. Log position, short-game, and putting shots.
 7. Complete an 18-hole round without excessive data-entry burden.
 8. Continue tracking without connectivity.
 9. Review the complete round afterward.
@@ -1116,8 +1133,6 @@ The architecture should leave room for:
 
 * Automated golf insights/coaching
 * Scorecard scanning
-* GPS/location tracking
-* Shot distance tracking
 * Lie tracking
 * Strokes gained
 * Expected-score models
@@ -1126,9 +1141,10 @@ The architecture should leave room for:
 * Handicap integration
 * Weather/wind context
 * AI analysis
-* Social/friend features
+* Leaderboards, feeds, and discovery of strangers
 
-These are **not MVP requirements**.
+These are **not in scope**. GPS/location tracking, shot distance tracking, and
+friend features were promoted out of this list into §29 and §30.
 
 The MVP's core loop is:
 
@@ -1141,3 +1157,97 @@ Reliable Analytics
        ↓
 Better Understanding of Performance
 ```
+
+---
+
+# 29. GPS & Shot Distances
+
+Design detail: [gps-and-social-spec.md](gps-and-social-spec.md) Part A.
+
+## Course Geometry
+
+Greens, tees, bunkers, water and hole lines come from **OpenStreetMap**, fetched once
+per course and cached. Where OSM has no green, a golfer standing on it can mark it, and
+marks from several golfers combine into a green centre. A green with no data shows `—`,
+never a guessed yardage.
+
+## During a Round
+
+* **The round opens on a satellite map of the hole**, full screen: tee at the bottom,
+  green at the top. Shot entry slides up over it and stays until it's closed. Holes can
+  be changed from either.
+* **Front / middle / back** yardage to the green is always on screen. It needs no tap.
+* The Lock Screen Live Activity shows the middle yardage.
+* A **target** is suggested on every hole. Drag it to read the distance to any point, and
+  from there to the green. More than a shot from the green, a second one plans a layup.
+* A made putt moves on to the next hole's map.
+* Location is used only while a round is in progress, under When In Use permission.
+
+## Shot Positions
+
+When a shot is logged, the app records where the golfer is standing. That's where the
+shot was hit. The next shot's position is where it finished. **This adds no taps.**
+
+A position is left empty rather than guessed when GPS accuracy is poor, when shots are
+entered in a catch-up burst, or when the golfer has already left the hole. It can be
+corrected by dragging the shot on the hole map.
+
+## Distance Metrics
+
+All of these are derived from positions and follow the attempts-vs-observations rule
+(§13):
+
+* **Drive distance:** average, overall and per club.
+* **Club distances:** median distance per club for tee and approach shots.
+* **Approach by starting distance:** GIR % and proximity for approaches starting
+  under 100, 100–150, 150–200, and 200+ yards from the green.
+
+---
+
+# 30. Friends & Group Rounds
+
+Design detail: [gps-and-social-spec.md](gps-and-social-spec.md) Part B.
+
+## Friends
+
+* Every golfer has a unique username. Friends are added by exact username or by a
+  share link. There's no browsable directory.
+* Friend requests must be accepted.
+* Any golfer can be blocked or reported.
+
+## What Friends See
+
+| Visible to friends | Never visible |
+| --- | --- |
+| Finished rounds: course, date, score, scorecard | Individual shots |
+| Rounds played, scoring average, fairway %, GIR % | Decision / execution errors |
+| | In-progress rounds (except within a group) |
+| | Location |
+
+A round's visibility is **Friends** by default. It can be set to **Private** per round,
+or as the golfer's default.
+
+Shots stay private so that golfers keep grading their own decisions and execution
+honestly.
+
+## Group Rounds
+
+* Up to four golfers play together. When starting a round, the golfer picks friends
+  to invite. Each friend gets a push notification, plus a bar at the bottom of the app
+  with **Join** / **Not now** that stays until they answer.
+* Friends already in a round can be invited. Joining attaches their round if it's at
+  the same course, and otherwise asks them to finish it first.
+* Golfers who aren't friends in the app join with a 4-character code or QR code, read
+  out or scanned. Nothing is sent by text.
+* Each golfer keeps **their own round**, on their own phone and tees. Their stats are
+  unaffected by playing in a group.
+* A live group scorecard shows each player's score and "thru" hole. A player who loses
+  signal catches up when they reconnect.
+* The tracker gains at most one line showing the group standings. No shot needs an
+  extra tap.
+
+## Guests
+
+* One golfer can add guests by name and enter a gross score per hole for each.
+* Guest scores never enter anyone's statistics.
+* A guest who later joins the app can claim the round as a quick-scored round.

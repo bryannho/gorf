@@ -21,6 +21,7 @@ import type {
   ShortGameShot,
   ShortGameType,
   ShotPurpose,
+  StartPosition,
   TeeShot,
 } from '../types/domain';
 
@@ -79,18 +80,26 @@ export function inferDriveOutcome(
  * isn't being aimed at the green. The cost is the OB re-tee — a disaster is often out
  * of bounds, and the spec's own §13 example re-tees — which now takes one tap on the
  * switcher to get back to TEE. Recovery is the commoner of the two outcomes.
+ *
+ * `outOfRange` is the golfer standing more than a shot from the green (`isOutOfRange`):
+ * whatever came before, the next one is a lay-up. False when that isn't known, as it
+ * never is for a shot added after the round.
  */
-export function defaultPurposeForNextShot(par: number, shots: Shot[]): ShotPurpose {
+export function defaultPurposeForNextShot(
+  par: number,
+  shots: Shot[],
+  outOfRange = false,
+): ShotPurpose {
   const last = shots[shots.length - 1];
   if (!last) return par === 3 ? 'ATTACK_GREEN' : 'TEE';
 
   switch (last.purpose) {
     case 'TEE':
-      return last.driveQuality === 'BAD' || last.driveQuality === 'DISASTER'
+      return outOfRange || last.driveQuality === 'BAD' || last.driveQuality === 'DISASTER'
         ? 'RECOVERY'
         : 'ATTACK_GREEN';
     case 'RECOVERY':
-      return 'ATTACK_GREEN';
+      return outOfRange ? 'RECOVERY' : 'ATTACK_GREEN';
     case 'SHORT_GAME':
       return 'PUTT';
     case 'PUTT':
@@ -98,7 +107,8 @@ export function defaultPurposeForNextShot(par: number, shots: Shot[]): ShotPurpo
       // almost certainly a correction to the putt sequence.
       return 'PUTT';
     case 'ATTACK_GREEN':
-      return last.approachResult === 'GIR' ? 'PUTT' : 'SHORT_GAME';
+      if (last.approachResult === 'GIR') return 'PUTT';
+      return outOfRange ? 'RECOVERY' : 'SHORT_GAME';
   }
 }
 
@@ -130,6 +140,12 @@ export const newShotId: ShotIdFactory = () => Crypto.randomUUID();
 export type CreateShotOptions = {
   /** Explicit id — used when re-creating an edited shot, and by tests. */
   id?: string;
+  /**
+   * Where the shot was hit from. Passed through untouched: a new shot gets whatever
+   * the capture guardrails allowed, and an edited one keeps the position it had —
+   * changing the club is not a reason to move where it was played from (A4).
+   */
+  startPosition?: StartPosition | null;
   /** The reducer renumbers on every mutation, so this is only a starting guess. */
   shotNumber?: number;
   /** Injectable id source; tests pass a counter. */
@@ -141,6 +157,7 @@ function identity(options: CreateShotOptions | undefined, fallbackNumber: number
   return {
     id: options?.id ?? makeId(),
     shotNumber: options?.shotNumber ?? fallbackNumber,
+    ...(options?.startPosition !== undefined ? { startPosition: options.startPosition } : {}),
   };
 }
 

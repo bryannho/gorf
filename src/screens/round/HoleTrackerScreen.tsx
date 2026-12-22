@@ -1,54 +1,90 @@
-import { useFocusEffect } from '@react-navigation/native';
+import { useIsFocused } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useCallback, useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import * as Crypto from 'expo-crypto';
+import { StatusBar } from 'expo-status-bar';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Alert, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '../../components/Button';
-import { toParTone } from '../../components/shotTone';
-import { ErrorText } from '../../components/ErrorText';
+import { GroupStandingsLine } from '../../components/GroupStandingsLine';
+import { HoleMap } from '../../components/HoleMap';
+import { InviteBar } from '../../components/InviteBar';
 import { LoadingView } from '../../components/LoadingView';
 import { NoConnectionBanner } from '../../components/NoConnectionBanner';
+import { RoundSheet } from '../../components/RoundSheet';
 import { Screen } from '../../components/Screen';
-import { EntryPanel } from '../../components/shot-entry/EntryPanel';
-import { PurposeSwitcher } from '../../components/shot-entry/PurposeSwitcher';
-import { QuickScorePanel } from '../../components/shot-entry/QuickScorePanel';
-import { ShotFlagsBar } from '../../components/shot-entry/ShotFlagsBar';
-import { ShotList } from '../../components/shot-entry/ShotList';
-import { commitFeedback, tapFeedback, warnFeedback } from '../../components/shot-entry/feedback';
+import { ShotEntry } from '../../components/shot-entry/ShotEntry';
+import { commitFeedback, tapFeedback } from '../../components/shot-entry/feedback';
+import { toParTone } from '../../components/shotTone';
+import { YardageLine, type YardageNote } from '../../components/YardageLine';
+import { holeGeometry } from '../../geo/courseGeometry';
+import { holePath, mapOrigin, measuredHoleYards } from '../../geo/holeMap';
+import { canMarkGreen, greenYardages, MARK_MAX_ACCURACY_M } from '../../geo/yardage';
+import { standingsLine, withLocalRound } from '../../group/standings';
 import { useActiveRound } from '../../hooks/useActiveRound';
-import { useClubBag } from '../../hooks/useClubBag';
+import { useAuth } from '../../hooks/useAuth';
 import { useDiscardRound } from '../../hooks/useDiscardRound';
 import { useFinishRound } from '../../hooks/useFinishRound';
+import { useGroupCard } from '../../hooks/useGroupCard';
+import { useInvites } from '../../hooks/useInvites';
 import { useNetwork } from '../../hooks/useNetwork';
+import { useRoundGeo } from '../../hooks/useRoundGeo';
 import type { RoundStackParamList } from '../../navigation/types';
-import { formatToPar, holePutts, holeScore, roundTotals } from '../../round/scoring';
-import { createShot, defaultPurposeForNextShot, type ShotInput } from '../../round/shotDefaults';
-import { colors, hitSize, radii, sizes, spacing, typography } from '../../theme';
-import { CLUBS, type Club, type Shot, type ShotPurpose } from '../../types/domain';
+import { formatToPar, roundTotals } from '../../round/scoring';
+import { colors, hitSize, mapOverlay, radii, spacing, typography } from '../../theme';
 
 type Props = NativeStackScreenProps<RoundStackParamList, 'HoleTracker'>;
 
 /**
- * The core loop (§6.1). Everything above the footer is one hole:
+ * The round, while it is being played. One screen with two depths:
  *
- *   ‹ 7 ›  Par 4 · 412y · HCP 3          +2
- *   1  Dr   Right · Good · Playable
- *   2  7i   Short-Right · 42ft
- *   [ entry panel ]
- *   ⟲ Undo      Scorecard      Next hole →
+ *   the map        ✕   ‹ 4 ›  PAR 5 · 521Y        +2
+ *                  (the hole, edge to edge)
+ *                  F 367  M 383  B 394     [Log shot]
  *
- * Local state is authoritative the whole time — every tap lands in the reducer and
- * AsyncStorage first, and the sync worker catches up whenever there's signal (§5).
+ *   shot entry     slides up over it, and stays until it is closed
+ *
+ * The map is what a golfer looks at walking to the ball; shots are logged between
+ * times. The controls along the top belong to the round rather than to either depth,
+ * so changing hole, reading the score and leaving work the same from both. The
+ * scorecard and the group card are pushed over the top and come back here.
  */
-export function HoleTrackerScreen({ navigation }: Props) {
+export function HoleTrackerScreen({ navigation, route }: Props) {
   const { round, dispatch, failedHoles, retryFailedSyncs } = useActiveRound();
   const { isOnline } = useNetwork();
+  const { fix, permission, geometry } = useRoundGeo();
+  const { user } = useAuth();
+  const { invites } = useInvites();
   const insets = useSafeAreaInsets();
-  const { clubs, loading: bagLoading } = useClubBag();
+  const focused = useIsFocused();
 
-  const [editingShotId, setEditingShotId] = useState<string | null>(null);
-  const [purposeOverride, setPurposeOverride] = useState<ShotPurpose | null>(null);
+  const [entryOpen, setEntryOpen] = useState(false);
+  const openEntry = useCallback(() => {
+    tapFeedback();
+    setEntryOpen(true);
+  }, []);
+  const closeEntry = useCallback(() => {
+    tapFeedback();
+    setEntryOpen(false);
+  }, []);
+
+  // A hole tapped on the scorecard was tapped to be edited, so it lands in entry.
+  const wantsEntry = route.params?.entry ?? false;
+  useEffect(() => {
+    if (!wantsEntry) return;
+    setEntryOpen(true);
+    navigation.setParams({ entry: undefined });
+  }, [navigation, wantsEntry]);
+
+  // B3: in a group, one line — the standings — and no tap. It reads the group card in
+  // the background; the shot path never waits on it.
+  const groupId = round?.meta.groupId ?? null;
+  const { card: groupCard } = useGroupCard(groupId);
+  const groupLine = useMemo(
+    () => (groupCard ? standingsLine(withLocalRound(groupCard, round), user?.id ?? null) : null),
+    [groupCard, round, user?.id],
+  );
 
   const onFinished = useCallback(
     (roundId: string) => navigation.replace('RoundSummary', { roundId }),
@@ -56,128 +92,52 @@ export function HoleTrackerScreen({ navigation }: Props) {
   );
   const { finishing, error: finishError, clearError, confirmFinish } = useFinishRound(onFinished);
 
-  /**
-   * The card can move the golfer to another hole while this screen sits mounted
-   * underneath it, so the panel's per-hole state is dropped on the way back in —
-   * otherwise a purpose overridden on hole 5 would still be selected on hole 7.
-   */
-  useFocusEffect(
-    useCallback(() => {
-      setEditingShotId(null);
-      setPurposeOverride(null);
-    }, []),
-  );
-
-  // The bag comes from the server, and a round can outlast the signal (§5.3). If it
-  // never arrived, show every club rather than letting an empty picker block entry.
-  const bag = useMemo<Club[]>(
-    () => (clubs.length > 0 ? clubs.map((c) => c.club) : bagLoading ? [] : [...CLUBS]),
-    [clubs, bagLoading],
-  );
   const holeNumbers = useMemo(
     () => (round ? Object.keys(round.holes).map(Number).sort((a, b) => a - b) : []),
     [round],
   );
-
   const hole = round ? round.holes[round.currentHole] : undefined;
-  const shots = useMemo(() => hole?.shots ?? [], [hole]);
-  const editingShot = useMemo(
-    () => shots.find((s) => s.id === editingShotId) ?? null,
-    [shots, editingShotId],
-  );
-
-  const suggestedPurpose = hole ? defaultPurposeForNextShot(hole.par, shots) : 'TEE';
-  const activePurpose: ShotPurpose =
-    purposeOverride ?? editingShot?.purpose ?? suggestedPurpose;
-
-  /** Which shot's inferred flags the bar shows: the one being edited, else the last one. */
-  const flagsShot: Shot | null = editingShot ?? shots[shots.length - 1] ?? null;
 
   const goToHole = useCallback(
     (holeNumber: number) => {
-      if (!round?.holes[holeNumber]) return;
       commitFeedback();
-      setEditingShotId(null);
-      setPurposeOverride(null);
       clearError();
       dispatch({ type: 'SET_CURRENT_HOLE', holeNumber });
     },
-    [clearError, dispatch, round],
+    [clearError, dispatch],
   );
 
-  const onCommit = useCallback(
-    (input: ShotInput) => {
-      if (!hole) return;
-
-      const shot = createShot(
-        input,
-        editingShot
-          ? { id: editingShot.id, shotNumber: editingShot.shotNumber }
-          : { shotNumber: shots.length + 1 },
+  /**
+   * "Mark this green" (A3). A confirm, because a mark is shared data and is stood
+   * by for the rest of the round — and a fix too loose to be worth sharing is
+   * refused with the reason rather than quietly stored (A1: accuracy ≤ 15 m).
+   */
+  const onMarkGreen = useCallback(() => {
+    if (!hole || !fix) return;
+    if (fix.accuracyM > MARK_MAX_ACCURACY_M) {
+      Alert.alert(
+        'GPS is still settling',
+        `Your position is good to about ${Math.round(fix.accuracyM)} m right now. Give it a moment and try again.`,
       );
-
-      if (editingShot) {
-        dispatch({ type: 'UPDATE_SHOT', holeNumber: hole.holeNumber, shotId: editingShot.id, shot });
-        return;
-      }
-
-      dispatch({ type: 'ADD_SHOT', holeNumber: hole.holeNumber, shot });
-      setPurposeOverride(null);
-
-      // A made putt ends the hole — take the golfer to the next tee rather than
-      // making them find the button (§6.2). On the last hole there is no next tee:
-      // the round is over bar the paperwork, so the card comes up instead of the
-      // golfer being left staring at a finished 18th.
-      if (shot.purpose === 'PUTT' && shot.made) {
-        const index = holeNumbers.indexOf(hole.holeNumber);
-        const next = holeNumbers[index + 1];
-        if (next !== undefined) {
-          goToHole(next);
-        } else {
-          commitFeedback();
-          navigation.navigate('RoundScorecard', { holedOut: true });
-        }
-      }
-    },
-    [dispatch, editingShot, hole, holeNumbers, navigation, shots.length, goToHole],
-  );
-
-  const onFlagsChange = useCallback(
-    (shot: Shot) => {
-      if (!hole) return;
-      dispatch({ type: 'UPDATE_SHOT', holeNumber: hole.holeNumber, shotId: shot.id, shot });
-    },
-    [dispatch, hole],
-  );
-
-  const onDelete = useCallback(
-    (shot: Shot) => {
-      if (!hole) return;
-      dispatch({ type: 'DELETE_SHOT', holeNumber: hole.holeNumber, shotId: shot.id });
-      if (shot.id === editingShotId) setEditingShotId(null);
-    },
-    [dispatch, editingShotId, hole],
-  );
-
-  const onUndo = useCallback(() => {
-    if (!hole || shots.length === 0) return;
-    warnFeedback();
-    setEditingShotId(null);
-    setPurposeOverride(null);
-    dispatch({ type: 'UNDO_SHOT', holeNumber: hole.holeNumber });
-  }, [dispatch, hole, shots.length]);
-
-  const onToggleQuick = useCallback(() => {
-    if (!hole) return;
-    tapFeedback();
-    setEditingShotId(null);
-    setPurposeOverride(null);
-    dispatch({
-      type: 'SET_TRACKING_MODE',
-      holeNumber: hole.holeNumber,
-      mode: hole.trackingMode === 'QUICK' ? 'FULL' : 'QUICK',
-    });
-  }, [dispatch, hole]);
+      return;
+    }
+    const mark = { id: Crypto.randomUUID(), lat: fix.lat, lng: fix.lng, accuracyM: fix.accuracyM };
+    const holeNumber = hole.holeNumber;
+    Alert.alert(
+      'Mark this green?',
+      'Stand in the middle of the green. This spot becomes the green for your yardages on this hole, and helps other golfers once a few of you agree on it.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Mark it',
+          onPress: () => {
+            commitFeedback();
+            dispatch({ type: 'MARK_GREEN', holeNumber, mark });
+          },
+        },
+      ],
+    );
+  }, [dispatch, fix, hole]);
 
   /** Back to the tabs without clearing local state — the Overview card resumes it (§5.4). */
   const exitToTabs = useCallback(() => {
@@ -187,17 +147,48 @@ export function HoleTrackerScreen({ navigation }: Props) {
   const { confirmDiscard } = useDiscardRound(exitToTabs);
 
   /**
-   * Leaving and cancelling are different intentions, so this asks which one.
-   * "Keep for later" is the safe default and the first option; discarding is
-   * destructive, spelled out, and never the accidental outcome of tapping Leave.
+   * Everything that ends a sitting with the round, in one place. "Keep for later" is
+   * the safe default; discarding is spelled out and confirms again.
    */
   const onLeave = useCallback(() => {
     Alert.alert('Leave this round?', 'You can come back to it from the Overview tab.', [
-      { text: 'Cancel', style: 'cancel' },
       { text: 'Keep for later', style: 'default', onPress: exitToTabs },
+      { text: 'Finish round', style: 'default', onPress: () => confirmFinish() },
       { text: 'Discard round', style: 'destructive', onPress: confirmDiscard },
+      { text: 'Cancel', style: 'cancel' },
     ]);
-  }, [confirmDiscard, exitToTabs]);
+  }, [confirmDiscard, confirmFinish, exitToTabs]);
+
+  /**
+   * A made putt ends the hole, so entry closes and the next hole's map is up for the walk
+   * to its tee (§6.2) — the one time the sheet closes itself. After the last hole there is
+   * no next tee: the round is over bar the paperwork, and the card comes up instead.
+   */
+  const onHoledOut = useCallback(
+    (nextHole: number | undefined) => {
+      setEntryOpen(false);
+      if (nextHole !== undefined) {
+        goToHole(nextHole);
+        return;
+      }
+      commitFeedback();
+      navigation.navigate('RoundScorecard', { holedOut: true });
+    },
+    [goToHole, navigation],
+  );
+
+  // The dock is the sheet's closed end, so a swipe up on it opens the sheet.
+  const open = useRef(openEntry);
+  open.current = openEntry;
+  const dockPan = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) => g.dy < -8 && -g.dy > Math.abs(g.dx),
+      onPanResponderRelease: (_, g) => {
+        if (g.dy < -20) open.current();
+      },
+    }),
+  ).current;
+  const [dockHeight, setDockHeight] = useState(0);
 
   if (!round || !hole) {
     // `finish()` clears local state the moment the server acknowledges, a beat before
@@ -218,319 +209,206 @@ export function HoleTrackerScreen({ navigation }: Props) {
   const index = holeNumbers.indexOf(hole.holeNumber);
   const previousHole = holeNumbers[index - 1];
   const nextHole = holeNumbers[index + 1];
-  const strokes = holeScore(hole);
-  const putts = holePutts(hole);
-  const quick = hole.trackingMode === 'QUICK';
 
-  // Remounting on any of these resets the panel's draft state, which is why no panel
-  // needs a reset effect.
-  const panelKey = `${hole.holeNumber}:${activePurpose}:${editingShotId ?? `new-${shots.length}`}`;
+  // Middle measures to the hole's snapshotted centre; front and back need the green's
+  // outline, which only an OSM green has. Measured from the tee when the golfer isn't
+  // on this hole, the same as the line drawn on the map.
+  const geo = holeGeometry(geometry, hole.holeNumber);
+  const green = hole.green ?? null;
+  const mapGreen = green ?? geo?.greenCentre ?? null;
+  const origin = mapOrigin(fix, geo, mapGreen);
+  const yardages = greenYardages(
+    origin?.point ?? null,
+    mapGreen,
+    mapGreen?.source === 'OSM' ? geo?.greenPolygons ?? [] : [],
+  );
+  const holeYards = hole.yardage ?? measuredHoleYards(holePath(geo, mapGreen));
+  const yardageNote: YardageNote =
+    permission === 'denied' ? 'LOCATION_OFF' : !mapGreen ? 'NO_GREEN' : !fix ? 'WAITING' : null;
+  const showMarkGreen = canMarkGreen({
+    fix,
+    centre: green,
+    hole: geo,
+    playedToGreen: hole.shots.some(
+      (s) => s.purpose === 'ATTACK_GREEN' || s.purpose === 'SHORT_GAME' || s.purpose === 'PUTT',
+    ),
+  });
+
+  const controlsTop = insets.top + spacing.xs;
+  const controlsBottom = controlsTop + hitSize.min + spacing.sm;
+
+  const yardageLine = (action: ReactNode) => (
+    <View style={styles.yardage}>
+      <YardageLine
+        yardages={yardages}
+        note={yardageNote}
+        onMarkGreen={showMarkGreen ? onMarkGreen : undefined}
+        action={action}
+      />
+    </View>
+  );
+  const standings =
+    groupId && groupLine && groupLine.length > 1 ? (
+      <GroupStandingsLine entries={groupLine} onPress={() => navigation.navigate('Group')} />
+    ) : null;
+  const banner = (
+    <NoConnectionBanner isOnline={isOnline} failedHoleCount={failedHoles.length} onRetry={retryFailedSyncs} />
+  );
 
   return (
-    <Screen padded={false} safeTop safeBottom={false}>
-      <View style={styles.topBar}>
-        <Pressable onPress={onLeave} accessibilityRole="button" hitSlop={spacing.sm} style={styles.topAction}>
-          <Text style={styles.topActionText}>‹ Leave</Text>
-        </Pressable>
-        <Text style={styles.course} numberOfLines={1}>
-          {round.meta.courseName}
-        </Text>
-        <Pressable onPress={confirmFinish} accessibilityRole="button" hitSlop={spacing.sm} style={styles.topAction}>
-          <Text style={[styles.topActionText, styles.topActionRight]}>
-            {finishing ? 'Saving…' : 'Finish'}
-          </Text>
-        </Pressable>
-      </View>
+    <View style={styles.root}>
+      {/* White on satellite here; the app's own dark one again on whatever is pushed over. */}
+      {focused ? <StatusBar style="light" /> : null}
 
-      <View style={styles.header}>
-        <View style={styles.holeNav}>
-          <Pressable
-            onPress={() => previousHole !== undefined && goToHole(previousHole)}
-            disabled={previousHole === undefined}
-            accessibilityRole="button"
-            accessibilityLabel="Previous hole"
-            style={({ pressed }) => [
-              styles.navButton,
-              previousHole === undefined && styles.navDisabled,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Text style={styles.navText}>‹</Text>
-          </Pressable>
+      <HoleMap holeNumber={hole.holeNumber} insetTop={controlsBottom} insetBottom={dockHeight} />
 
-          <Text style={styles.holeNumber}>{hole.holeNumber}</Text>
-
-          <Pressable
-            onPress={() => nextHole !== undefined && goToHole(nextHole)}
-            disabled={nextHole === undefined}
-            accessibilityRole="button"
-            accessibilityLabel="Next hole"
-            style={({ pressed }) => [
-              styles.navButton,
-              nextHole === undefined && styles.navDisabled,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Text style={styles.navText}>›</Text>
-          </Pressable>
-        </View>
-
-        <View style={styles.holeMeta}>
-          <Text style={styles.holeMetaText}>
-            PAR {hole.par}
-            {hole.yardage !== null ? ` · ${hole.yardage}Y` : ''}
-            {hole.handicap !== null ? ` · HCP ${hole.handicap}` : ''}
-          </Text>
-          <Text style={styles.holeStrokes}>
-            {strokes === null
-              ? 'NO SCORE YET'
-              : `${strokes} ${strokes === 1 ? 'STROKE' : 'STROKES'}${
-                  putts !== null ? ` · ${putts} ${putts === 1 ? 'PUTT' : 'PUTTS'}` : ''
-                }`}
-          </Text>
-        </View>
-
-        <View style={styles.score}>
-          {/* The running total wears the ramp as text — level is fairway, a bad day
-              is sand — so a glance at the header reads the same language as the
-              stats tabs. */}
-          <Text style={[styles.scoreValue, { color: toParTone(totals.toPar) }]}>
-            {formatToPar(totals.toPar)}
-          </Text>
-          <Text style={styles.scoreLabel}>
-            {totals.holesScored > 0 ? `THRU ${totals.holesScored}` : 'THRU 0'}
-          </Text>
-        </View>
-      </View>
-
-      <View style={styles.bannerWrap}>
-        <NoConnectionBanner
-          isOnline={isOnline}
-          failedHoleCount={failedHoles.length}
-          onRetry={retryFailedSyncs}
-        />
-      </View>
-
-      <ScrollView
-        style={styles.body}
-        contentContainerStyle={styles.bodyContent}
-        keyboardShouldPersistTaps="handled"
+      <View
+        style={styles.dock}
+        onLayout={(e) => setDockHeight(e.nativeEvent.layout.height)}
+        accessibilityElementsHidden={entryOpen}
       >
-        {quick ? null : (
-          <ShotList
-            shots={shots}
-            editingShotId={editingShotId}
-            onEdit={(shot) => {
-              tapFeedback();
-              // Tapping the open row closes it — the shot list doubles as the toggle.
-              setPurposeOverride(null);
-              setEditingShotId((current) => (current === shot.id ? null : shot.id));
-            }}
-            onDelete={onDelete}
-          />
-        )}
+        {standings}
+        <View {...dockPan.panHandlers} style={invites.length > 0 ? null : { paddingBottom: insets.bottom }}>
+          {yardageLine(<Button title="Log shot" onPress={openEntry} variant="dark" />)}
+        </View>
+        <InviteBar bottomInset />
+      </View>
 
-        {quick ? null : (
-          <ShotFlagsBar shot={flagsShot} onChange={onFlagsChange} editing={editingShot !== null} />
-        )}
+      <RoundSheet
+        open={entryOpen}
+        onClose={closeEntry}
+        top={controlsBottom}
+        header={yardageLine(<Button title="Map" onPress={closeEntry} variant="secondary" />)}
+      >
+        {standings}
+        <View style={styles.sheetBanner}>{banner}</View>
+        <ShotEntry
+          hole={hole}
+          nextHole={nextHole}
+          finishing={finishing}
+          finishError={finishError}
+          onGoToHole={goToHole}
+          onFinish={() => confirmFinish()}
+          onOpenScorecard={() => {
+            tapFeedback();
+            navigation.navigate('RoundScorecard');
+          }}
+          onHoledOut={() => onHoledOut(nextHole)}
+        />
+      </RoundSheet>
 
-        {editingShot ? (
-          <View style={styles.editRow}>
-            <Text style={styles.editText}>Editing shot {editingShot.shotNumber}</Text>
-            <Button
-              title="Done"
-              onPress={() => {
-                setEditingShotId(null);
-                setPurposeOverride(null);
-              }}
-              variant="secondary"
-              size="sm"
-            />
+      <View style={[styles.controls, { top: controlsTop }]} pointerEvents="box-none">
+        <Pressable
+          onPress={onLeave}
+          accessibilityRole="button"
+          accessibilityLabel="Leave the round"
+          style={({ pressed }) => [styles.chip, pressed && styles.pressed]}
+        >
+          <Text style={styles.arrow}>✕</Text>
+        </Pressable>
+
+        <View style={[styles.chip, styles.holeChip]}>
+          <HoleArrow label="Previous hole" glyph="‹" to={previousHole} onGo={goToHole} />
+          <View style={styles.hole} accessible accessibilityLabel={`Hole ${hole.holeNumber}, par ${hole.par}`}>
+            <Text style={styles.holeNumber}>{hole.holeNumber}</Text>
+            <View>
+              <Text style={styles.holePar}>PAR {hole.par}</Text>
+              <Text style={styles.holeYards}>{holeYards === null ? '—' : `${holeYards}Y`}</Text>
+            </View>
           </View>
-        ) : null}
-
-        <View style={styles.modeRow}>
-          <Pressable
-            onPress={onToggleQuick}
-            accessibilityRole="switch"
-            accessibilityState={{ checked: quick }}
-            accessibilityLabel="Quick score mode"
-            style={({ pressed }) => [styles.modeChip, quick && styles.modeChipOn, pressed && styles.pressed]}
-          >
-            <Text style={[styles.modeText, quick && styles.modeTextOn]}>
-              {quick ? '✓ Quick score' : 'Quick score'}
-            </Text>
-          </Pressable>
+          <HoleArrow label="Next hole" glyph="›" to={nextHole} onGo={goToHole} />
         </View>
 
-        {quick ? (
-          <QuickScorePanel
-            par={hole.par}
-            score={hole.quickScore}
-            putts={hole.quickPutts}
-            onChange={(score, putts_) =>
-              dispatch({
-                type: 'SET_QUICK_SCORE',
-                holeNumber: hole.holeNumber,
-                score,
-                putts: putts_,
-              })
-            }
-          />
-        ) : (
-          <>
-            <PurposeSwitcher
-              value={activePurpose}
-              suggested={editingShot ? null : suggestedPurpose}
-              onChange={setPurposeOverride}
-            />
-            <EntryPanel
-              key={panelKey}
-              purpose={activePurpose}
-              bag={bag}
-              par={hole.par}
-              shot={editingShot}
-              onCommit={onCommit}
-            />
-          </>
-        )}
-
-        <ErrorText message={finishError} />
-      </ScrollView>
-
-      {/* The footer owns the home-indicator inset rather than the screen around it,
-          so its fill reaches the bezel instead of stopping short and letting the page
-          background show through as a stripe. The inset is the padding, not an
-          addition to it — that is what the tab bar this footer stands in for does,
-          and stacking `spacing.md` on top of it made this bar 12pt taller than every
-          other bottom bar in the app. Devices with no home indicator report 0 and
-          fall back to a real pad. */}
-      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
-        <Button
-          title="⟲ Undo"
-          onPress={onUndo}
-          variant="ghost"
-          disabled={quick || shots.length === 0}
-        />
-        {/* Zooming out to the card is a footer action, not a header one: it belongs
-            where the thumb already is, beside the other two things you do between
-            shots. */}
-        <Button
-          title="Scorecard"
+        {/* The running total is the way to the card it is the total of. */}
+        <Pressable
           onPress={() => {
             tapFeedback();
             navigation.navigate('RoundScorecard');
           }}
-          variant="ghost"
-        />
-        {nextHole === undefined ? (
-          <Button title="Finish round" onPress={confirmFinish} loading={finishing} variant="dark" />
-        ) : (
-          <Button title="Next hole →" onPress={() => goToHole(nextHole)} variant="dark" />
-        )}
+          accessibilityRole="button"
+          accessibilityLabel={`${formatToPar(totals.toPar)} through ${totals.holesScored}. Opens the scorecard.`}
+          style={({ pressed }) => [styles.chip, styles.scoreChip, pressed && styles.pressed]}
+        >
+          <Text style={[styles.score, { color: toParTone(totals.toPar, { onInk: true }) }]}>
+            {finishing ? '…' : formatToPar(totals.toPar)}
+          </Text>
+          <Text style={styles.holePar}>THRU {totals.holesScored}</Text>
+        </Pressable>
       </View>
-    </Screen>
+
+      {entryOpen ? null : <View style={[styles.mapBanner, { top: controlsBottom }]}>{banner}</View>}
+    </View>
   );
 }
 
-/**
- * Density stops here.
- *
- * The compression on the stats tabs is a reading optimisation, and this screen is
- * not read — it is tapped, one-handed, in sunlight, between shots. Every entry
- * control keeps `hitSize`: 44pt minimum, 48 on the panel chips. The empty space at
- * the bottom of the panel is deliberate thumb room, not slack to be reclaimed.
- * The tracker keeps its reach; it only changes its clothes.
- */
+function HoleArrow({
+  label,
+  glyph,
+  to,
+  onGo,
+}: {
+  label: string;
+  glyph: string;
+  to: number | undefined;
+  onGo: (holeNumber: number) => void;
+}) {
+  return (
+    <Pressable
+      onPress={() => to !== undefined && onGo(to)}
+      disabled={to === undefined}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => [styles.arrowButton, to === undefined && styles.disabled, pressed && styles.pressed]}
+    >
+      <Text style={styles.arrow}>{glyph}</Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.surfaceInverse },
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.lg },
   emptyTitle: { ...typography.itemTitle, color: colors.text },
 
-  topBar: {
+  controls: {
+    position: 'absolute',
+    left: spacing.md,
+    right: spacing.md,
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    // `Screen safeTop` already reserves the notch; this only needs to clear it.
-    paddingTop: spacing.xs,
-    paddingBottom: spacing.xs,
   },
-  topAction: { minWidth: hitSize.min, minHeight: hitSize.min, justifyContent: 'center' },
-  topActionText: { ...typography.label, color: colors.text, textTransform: 'uppercase' },
-  topActionRight: { textAlign: 'right' },
-  course: { ...typography.count, color: colors.textMuted, flex: 1, textAlign: 'center' },
-
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.md,
-    borderBottomWidth: sizes.ruleWidth,
-    borderBottomColor: colors.border,
-  },
-  holeNav: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  navButton: {
-    width: hitSize.min,
+  chip: {
+    minWidth: hitSize.min,
     height: hitSize.min,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radii.sm,
-    backgroundColor: colors.surfaceAlt,
+    borderRadius: radii.pill,
+    backgroundColor: mapOverlay.labelScrim,
   },
-  navDisabled: { opacity: 0.25 },
-  navText: { ...typography.statValueSm, color: colors.textSecondary },
-  holeNumber: {
-    ...typography.hero,
-    fontSize: 48,
-    lineHeight: 50,
-    color: colors.text,
-    minWidth: hitSize.min,
-    textAlign: 'center',
-  },
-  holeMeta: { flex: 1, gap: spacing.xxs },
-  holeMetaText: { ...typography.label, color: colors.textMuted, textTransform: 'uppercase' },
-  holeStrokes: { ...typography.count, color: colors.textMuted, textTransform: 'uppercase' },
-  score: { alignItems: 'flex-end' },
-  scoreValue: { ...typography.statValue, fontSize: 38, lineHeight: 40 },
-  scoreLabel: { ...typography.count, color: colors.textMuted, textTransform: 'uppercase' },
-
-  bannerWrap: { paddingHorizontal: spacing.lg },
-
-  body: { flex: 1 },
-  bodyContent: { padding: spacing.lg, gap: spacing.lg },
-
-  editRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-  },
-  editText: { ...typography.label, color: colors.text, textTransform: 'uppercase' },
-
-  modeRow: { flexDirection: 'row' },
-  modeChip: {
-    minHeight: hitSize.min,
-    justifyContent: 'center',
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.sm,
-    backgroundColor: colors.surfaceAlt,
-  },
-  modeChipOn: { backgroundColor: colors.text },
-  modeText: { ...typography.label, color: colors.textSecondary, textTransform: 'uppercase' },
-  modeTextOn: { color: colors.textInverse },
-
-  footer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    borderTopWidth: sizes.ruleWidth,
-    borderTopColor: colors.border,
-    backgroundColor: colors.surface,
-  },
+  holeChip: { flexDirection: 'row' },
+  arrowButton: { width: hitSize.chip, height: hitSize.min, alignItems: 'center', justifyContent: 'center' },
+  arrow: { ...typography.figureLg, color: colors.textInverse },
+  hole: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  holeNumber: { ...typography.statValue, color: colors.textInverse },
+  holePar: { ...typography.count, color: colors.textInverseMuted },
+  holeYards: { ...typography.figure, color: colors.textInverse },
+  scoreChip: { paddingHorizontal: spacing.md },
+  score: { ...typography.figureLg },
+  disabled: { opacity: 0.25 },
   pressed: { opacity: 0.6 },
+
+  dock: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: colors.background,
+    borderTopLeftRadius: radii.lg,
+    borderTopRightRadius: radii.lg,
+    overflow: 'hidden',
+  },
+  yardage: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
+  mapBanner: { position: 'absolute', left: spacing.md, right: spacing.md },
+  sheetBanner: { paddingHorizontal: spacing.lg },
 });

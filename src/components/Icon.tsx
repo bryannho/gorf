@@ -9,7 +9,8 @@ export type IconName =
   | 'drive'
   | 'grid'
   | 'scorecard'
-  | 'list';
+  | 'list'
+  | 'friends';
 
 type IconProps = {
   name: IconName;
@@ -81,6 +82,16 @@ export function Icon({ name, size = 24, color = colors.textSecondary }: IconProp
       return (
         <Stroke size={size} color={color}>
           <Path d="M5 6h14M5 12h14M5 18h14" />
+        </Stroke>
+      );
+
+    // Two golfers, one a step behind the other — a playing partner, not a crowd.
+    case 'friends':
+      return (
+        <Stroke size={size} color={color}>
+          <Circle cx={9} cy={8} r={3.2} />
+          <Path d="M3 20c0-3.6 2.7-6 6-6s6 2.4 6 6" />
+          <Path d="M15.5 4.9a3.2 3.2 0 0 1 0 6.2M17.5 14.3c2 .8 3.5 2.8 3.5 5.7" />
         </Stroke>
       );
   }

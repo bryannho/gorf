@@ -38,6 +38,10 @@ let factory: LiveActivityFactory<RoundActivityProps> | null | undefined;
 let current: LiveActivity<RoundActivityProps> | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let queued: RoundActivityProps | null = null;
+/** The round as last queued, so a new yardage can re-render it without a tap. */
+let lastRound: ActiveRound | null = null;
+/** Yards to the middle of the current green, or null — see `setRoundActivityMiddle`. */
+let middleYards: number | null = null;
 
 /**
  * Swallow a Live Activity failure, but not in silence while developing.
@@ -74,7 +78,7 @@ function getFactory(): LiveActivityFactory<RoundActivityProps> | null {
  * lone tee shot must not read as a birdie on the Lock Screen while the header says
  * otherwise. One rule, both places.
  */
-export function roundActivityProps(round: ActiveRound): RoundActivityProps {
+export function roundActivityProps(round: ActiveRound, middle: number | null = null): RoundActivityProps {
   const totals = roundTotals(round, { onlyComplete: true });
   const hole = round.holes[round.currentHole];
 
@@ -82,6 +86,8 @@ export function roundActivityProps(round: ActiveRound): RoundActivityProps {
     courseName: round.meta.courseName,
     holeNumber: round.currentHole,
     par: hole?.par ?? null,
+    // No green, no fix, no location permission: all read "—", never 0 (principle 3).
+    middle: middle === null ? '—' : `${middle}`,
     toPar: formatToPar(totals.toPar),
     toParColor: toParTone(totals.toPar, { onInk: true }),
     holesScored: totals.holesScored,
@@ -124,7 +130,8 @@ function clearTimer(): void {
  */
 export function queueRoundActivityUpdate(round: ActiveRound): void {
   if (!getFactory()) return;
-  queued = roundActivityProps(round);
+  lastRound = round;
+  queued = roundActivityProps(round, middleYards);
 
   // The first push is immediate — waiting a second to put the banner up would make
   // starting a round feel like it had not worked.
@@ -138,6 +145,21 @@ export function queueRoundActivityUpdate(round: ActiveRound): void {
     timer = null;
     flushRoundActivity();
   }, UPDATE_DEBOUNCE_MS);
+}
+
+/**
+ * The middle-of-green yardage (gps-and-social-spec.md A2), pushed by the location
+ * watcher rather than by a tap. Only a change in the *displayed* yard queues an
+ * update — the watcher fires every few metres, and ActivityKit's budget is better
+ * spent on numbers that look different.
+ *
+ * This is still the "from the app" path of live-activity-spec.md §2: the app updates
+ * its own activity, and no server is involved.
+ */
+export function setRoundActivityMiddle(yards: number | null): void {
+  if (yards === middleYards) return;
+  middleYards = yards;
+  if (lastRound && current) queueRoundActivityUpdate(lastRound);
 }
 
 /** Land the pending update now. Called when the app backgrounds. */
@@ -163,6 +185,7 @@ export function flushRoundActivity(): void {
 export function endRoundActivity(): void {
   clearTimer();
   queued = null;
+  lastRound = null;
 
   const activity = current;
   current = null;
@@ -203,7 +226,8 @@ export function adoptRoundActivity(round: ActiveRound | null): void {
     // Screen is worse than quietly tidying them.
     for (const extra of instances.slice(1)) void extra.end('immediate').catch(ignore);
 
-    push(roundActivityProps(round));
+    lastRound = round;
+    push(roundActivityProps(round, middleYards));
   } catch (error) {
     ignore(error);
   }

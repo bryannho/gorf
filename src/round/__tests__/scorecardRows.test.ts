@@ -68,10 +68,15 @@ describe('scorecardRows', () => {
     expect(rows[0]).toMatchObject({ score: 3, putts: 1 });
   });
 
-  it('scores a hole the golfer has walked off, holed out or not', () => {
-    // Leaving a hole is how a golfer signals they are done with it (picked up).
-    const rows = scorecardRows(round([hole(1, { shots: [tee, approach] }), hole(2)], 2));
+  it('scores a hole the golfer has played on from, holed out or not', () => {
+    // A shot on a later hole is how a golfer signals they are done with this one (picked up).
+    const rows = scorecardRows(round([hole(1, { shots: [tee, approach] }), hole(2, { shots: [tee] })], 2));
     expect(rows[0]).toMatchObject({ holeNumber: 1, score: 2, current: false });
+  });
+
+  it('does not score a hole the golfer has only looked away from', () => {
+    const rows = scorecardRows(round([hole(1, { shots: [tee, approach] }), hole(2)], 2));
+    expect(rows[0]).toMatchObject({ holeNumber: 1, score: null });
   });
 
   it('carries quick-score holes', () => {

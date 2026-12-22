@@ -490,3 +490,61 @@ export type ScoreTrend = {
   rounds: number;
   points: ScoreTrendPoint[];
 };
+
+// --- distances (Phase 14) ----------------------------------------------------
+// Derived from shot positions in SQL (`v_shot_positions`); every figure follows
+// §7.3, so a round from before positions existed adds attempts and never
+// observations, and reads `—`.
+
+/** SQL `approach_distance_bucket`, value for value. */
+export const APPROACH_DISTANCE_BUCKETS = ['Y_UNDER_100', 'Y_100_150', 'Y_150_200', 'Y_200_PLUS'] as const;
+export type ApproachDistanceBucket = (typeof APPROACH_DISTANCE_BUCKETS)[number];
+
+export const APPROACH_DISTANCE_BUCKET_LABELS: Record<ApproachDistanceBucket, string> = {
+  Y_UNDER_100: '< 100',
+  Y_100_150: '100–150',
+  Y_150_200: '150–200',
+  Y_200_PLUS: '200+',
+};
+
+/** `stats_drive_distance()` — mean yards of TEE shots, overall and per club. */
+export type DriveDistance = {
+  /** Every tee shot in the window, observed or not. */
+  attempts: number;
+  /** value: mean yards; observations: drives with a distance. */
+  driveDistance: Metric;
+  clubs: { club: Club; attempts: number; driveDistance: Metric }[];
+};
+
+/** `club_distances()` — median yards per club, TEE and ATTACK_GREEN shots. */
+export type ClubDistance = {
+  club: Club;
+  attempts: number;
+  observations: number;
+  /** Null when no shot with this club has a distance. Never 0. */
+  medianYards: number | null;
+};
+
+export type ClubDistances = {
+  attempts: number;
+  observations: number;
+  clubs: ClubDistance[];
+};
+
+/** `approach_by_distance()` — each hole's first approach, by how far out it started. */
+export type ApproachDistanceRow = {
+  bucket: ApproachDistanceBucket;
+  attempts: number;
+  /** Hole-based GIR (phase 10), over the holes whose first approach started here. */
+  girPct: Metric;
+  avgProximity: Metric;
+};
+
+export type ApproachByDistance = {
+  /** First approaches in the window. */
+  attempts: number;
+  /** Those with a starting distance — the rest had no position or no green on file. */
+  observations: number;
+  /** Always all four, nearest first. */
+  buckets: ApproachDistanceRow[];
+};
