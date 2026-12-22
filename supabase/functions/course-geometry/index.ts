@@ -15,13 +15,30 @@ import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2';
 
 import { matchCourse, type CourseContext, type HoleCoverage, type OsmElement } from './matching.ts';
 
-const OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
+/**
+ * Public Overpass servers, in the order they're asked. All of them are free, shared and
+ * sometimes down, and the hole map is what a round opens on, so one being down can't
+ * mean no map. `OVERPASS_URLS` (comma-separated) replaces the list.
+ */
+const OVERPASS_URLS = (
+  Deno.env.get('OVERPASS_URLS') ??
+  [
+    'https://overpass-api.de/api/interpreter',
+    'https://overpass.private.coffee/api/interpreter',
+    'https://overpass.kumi.systems/api/interpreter',
+  ].join(',')
+)
+  .split(',')
+  .map((url) => url.trim())
+  .filter(Boolean);
 /** Overpass answers 406 to a request without one. */
 const USER_AGENT = 'gorf/1.1 (golf round tracker; course-geometry edge function)';
 const SEARCH_RADIUS_M = 2000;
 // Overpass is shared and often busy: a 2 km `out geom` takes anywhere from 2 s to
 // 40 s. Well inside the Edge Function wall clock, well past a typical slow answer.
 const OVERPASS_TIMEOUT_MS = 60_000;
+/** Every server together: a slow first one leaves the rest what remains of this. */
+const OVERPASS_TOTAL_MS = 100_000;
 
 /** How long each outcome counts as current. Errors are retried far sooner. */
 const TTL_MS: Record<string, number> = {
@@ -113,10 +130,25 @@ async function fetchOverpass(lat: number, lng: number): Promise<OsmElement[]> {
 nwr["golf"](around:${SEARCH_RADIUS_M},${lat},${lng});
 out geom;`;
 
+  const deadline = Date.now() + OVERPASS_TOTAL_MS;
+  const failures: string[] = [];
+  for (const url of OVERPASS_URLS) {
+    const left = Math.min(OVERPASS_TIMEOUT_MS, deadline - Date.now());
+    if (left <= 0) break;
+    try {
+      return await askOverpass(url, query, left);
+    } catch (e) {
+      failures.push(`${new URL(url).host}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  throw new Error(`No Overpass server answered (${failures.join('; ')})`);
+}
+
+async function askOverpass(url: string, query: string, timeoutMs: number): Promise<OsmElement[]> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), OVERPASS_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(OVERPASS_URL, {
+    const res = await fetch(url, {
       method: 'POST',
       headers: {
         'User-Agent': USER_AGENT,
@@ -126,8 +158,12 @@ out geom;`;
       body: `data=${encodeURIComponent(query)}`,
       signal: controller.signal,
     });
-    if (!res.ok) throw new Error(`Overpass responded ${res.status}`);
-    const body = (await res.json()) as { elements?: OsmElement[] };
+    if (!res.ok) throw new Error(`responded ${res.status}`);
+    // A broken server answers 200 with an HTML page, which fails to parse here.
+    const body = (await res.json()) as { elements?: OsmElement[]; remark?: string };
+    // A query that ran out of time or memory also answers 200, with whatever it had and
+    // a remark. Taken at face value that would be cached for weeks as "not mapped".
+    if (body.remark && /error|timed out/i.test(body.remark)) throw new Error(body.remark.slice(0, 120));
     return body.elements ?? [];
   } finally {
     clearTimeout(timer);
