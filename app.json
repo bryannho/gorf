@@ -38,7 +38,7 @@
           "locationWhenInUsePermission": "gorf uses your location during a round to show yardages to the green and to record where each shot was played.",
           "locationAlwaysAndWhenInUsePermission": false,
           "locationAlwaysPermission": false,
-          "motionUsagePermission": false,
+          "motionUsagePermission": "gorf does not track your motion or fitness activity. The location library it uses includes this feature, but gorf never turns it on.",
           "isIosBackgroundLocationEnabled": true,
           "isAndroidBackgroundLocationEnabled": false
         }
