@@ -56,9 +56,6 @@ export function ApproachClubCard({ breakdown }: ApproachClubCardProps) {
         directionality={breakdown}
         accessibilityPrefix={`${CLUB_LONG_LABELS[breakdown.club]} miss tendency`}
       />
-      {/* The four overlap by design — a short-left approach is both short and left —
-          so they do not sum to 100% and the strip says so once, here. */}
-      <Text style={styles.note}>These overlap: a short-left approach counts as both.</Text>
     </View>
   );
 }
@@ -112,5 +109,4 @@ const styles = StyleSheet.create({
   statValueHighlight: { color: colors.good },
   statValueEmpty: { color: colors.borderStrong },
   statSample: { ...typography.count, color: colors.textMuted },
-  note: { ...typography.count, color: colors.textMuted },
 });

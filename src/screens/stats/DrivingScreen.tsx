@@ -74,8 +74,8 @@ export function DrivingScreen() {
       emptyTitle="Not enough data yet"
       emptyMessage={
         isFiltered
-          ? 'No tracked tee shots match these filters. Try a wider time window, or clear the course filter.'
-          : 'Track a round with tee shots and your driving numbers appear here.'
+          ? 'No tee shots match these filters.'
+          : 'Log tee shots in a round to see this.'
       }
       loadingLabel="Loading your driving numbers…"
       onRefresh={() => void refetchBaseline()}
@@ -173,13 +173,10 @@ export function DrivingScreen() {
                 <DrivingClubDetail club={club} distance={distanceByClub.get(club.club) ?? null} />
               )}
               empty={
-                <Text style={styles.note}>
-                  No club recorded on your tee shots yet, so there is nothing to compare.
-                  Picking a club on the tee fills this in.
-                </Text>
+                <Text style={styles.note}>No clubs recorded.</Text>
               }
             />
-            <Text style={styles.caption}>Playable % per club · tap a row for the rest</Text>
+            <Text style={styles.caption}>Playable % · tap for more</Text>
           </View>
         );
       }}

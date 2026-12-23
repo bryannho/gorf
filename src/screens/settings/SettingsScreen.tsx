@@ -124,7 +124,6 @@ export function SettingsScreen({ navigation }: Props) {
             <Text style={styles.linkTitle}>
               {profile?.username ? `@${profile.username}` : 'Choose a username'}
             </Text>
-            <Text style={styles.linkSubtitle}>How friends find you</Text>
           </View>
           <Text style={styles.chevron}>›</Text>
         </View>
@@ -133,9 +132,7 @@ export function SettingsScreen({ navigation }: Props) {
       <Card style={styles.card}>
         <View style={styles.readonly}>
           <Text style={styles.label}>Who sees new rounds</Text>
-          <Text style={styles.linkSubtitle}>
-            Friends see finished rounds — course, date and scorecard. Never your shots.
-          </Text>
+          <Text style={styles.linkSubtitle}>Finished scorecards only, never your shots.</Text>
         </View>
         <View style={styles.segment}>
           {VISIBILITIES.map((option) => {
@@ -162,7 +159,6 @@ export function SettingsScreen({ navigation }: Props) {
         <View style={styles.linkRow}>
           <View style={styles.linkText}>
             <Text style={styles.linkTitle}>Friends and requests</Text>
-            <Text style={styles.linkSubtitle}>Add by username, block or report</Text>
           </View>
           <Text style={styles.chevron}>›</Text>
         </View>
@@ -174,8 +170,7 @@ export function SettingsScreen({ navigation }: Props) {
         <View style={styles.readonly}>
           <Text style={styles.label}>Plays like</Text>
           <Text style={styles.linkSubtitle}>
-            A second yardage adjusted for uphill and downhill, beside the real one. US courses
-            only. Turn it off for tournaments, where slope usually isn't allowed.
+            Adjusts for slope. US only. Turn off for tournaments.
           </Text>
         </View>
         <View style={styles.segment}>
@@ -204,7 +199,6 @@ export function SettingsScreen({ navigation }: Props) {
         <View style={styles.linkRow}>
           <View style={styles.linkText}>
             <Text style={styles.linkTitle}>Club bag</Text>
-            <Text style={styles.linkSubtitle}>Your clubs and how far you carry them</Text>
           </View>
           <Text style={styles.chevron}>›</Text>
         </View>

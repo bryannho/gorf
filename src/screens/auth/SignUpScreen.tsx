@@ -61,7 +61,6 @@ export function SignUpScreen({ navigation }: Props) {
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.header}>
           <Text style={styles.title}>Create your account</Text>
-          <Text style={styles.body}>Your bag comes pre-filled — edit it any time in Settings.</Text>
         </View>
 
         <View style={styles.form}>

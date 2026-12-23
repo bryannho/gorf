@@ -33,22 +33,24 @@ import { useNetwork } from '../../hooks/useNetwork';
 import { useRoundGeo } from '../../hooks/useRoundGeo';
 import type { RoundStackParamList } from '../../navigation/types';
 import { formatToPar, roundTotals } from '../../round/scoring';
-import { colors, hitSize, mapOverlay, radii, spacing, typography } from '../../theme';
+import { colors, hitSize, mapOverlay, radii, sizes, spacing, typography } from '../../theme';
 
 type Props = NativeStackScreenProps<RoundStackParamList, 'HoleTracker'>;
 
 /**
  * The round, while it is being played. One screen with two depths:
  *
- *   the map        ✕   ‹ 4 ›  PAR 5 · 521Y        +2
+ *   the map        ✕      4  PAR 5 · 521Y         +2
  *                  (the hole, edge to edge)
+ *                  ‹ 3                           5 ›
  *                  F 367  M 383  B 394     [Log shot]
  *
  *   shot entry     slides up over it, and stays until it is closed
  *
  * The map is what a golfer looks at walking to the ball; shots are logged between
  * times. The controls along the top belong to the round rather than to either depth,
- * so changing hole, reading the score and leaving work the same from both. The
+ * so reading the score and leaving work the same from both. Changing hole is at the foot
+ * of the map, under the thumb; entry covers that, so there the arrows are up top. The
  * scorecard and the group card are pushed over the top and come back here.
  */
 export function HoleTrackerScreen({ navigation, route }: Props) {
@@ -264,6 +266,9 @@ export function HoleTrackerScreen({ navigation, route }: Props) {
 
       <HoleMap holeNumber={hole.holeNumber} insetTop={controlsBottom} insetBottom={dockHeight} />
 
+      <HoleStep label="Previous hole" to={previousHole} side="left" dockHeight={dockHeight} onGo={goToHole} />
+      <HoleStep label="Next hole" to={nextHole} side="right" dockHeight={dockHeight} onGo={goToHole} />
+
       <View
         style={styles.dock}
         onLayout={(e) => setDockHeight(e.nativeEvent.layout.height)}
@@ -309,8 +314,8 @@ export function HoleTrackerScreen({ navigation, route }: Props) {
           <Text style={styles.arrow}>✕</Text>
         </Pressable>
 
-        <View style={[styles.chip, styles.holeChip]}>
-          <HoleArrow label="Previous hole" glyph="‹" to={previousHole} onGo={goToHole} />
+        <View style={[styles.chip, styles.holeChip, !entryOpen && styles.holeChipAlone]}>
+          {entryOpen ? <HoleArrow label="Previous hole" glyph="‹" to={previousHole} onGo={goToHole} /> : null}
           <View style={styles.hole} accessible accessibilityLabel={`Hole ${hole.holeNumber}, par ${hole.par}`}>
             <Text style={styles.holeNumber}>{hole.holeNumber}</Text>
             <View>
@@ -318,7 +323,7 @@ export function HoleTrackerScreen({ navigation, route }: Props) {
               <Text style={styles.holeYards}>{holeYards === null ? '—' : `${holeYards}Y`}</Text>
             </View>
           </View>
-          <HoleArrow label="Next hole" glyph="›" to={nextHole} onGo={goToHole} />
+          {entryOpen ? <HoleArrow label="Next hole" glyph="›" to={nextHole} onGo={goToHole} /> : null}
         </View>
 
         {/* The running total is the way to the card it is the total of. */}
@@ -340,6 +345,44 @@ export function HoleTrackerScreen({ navigation, route }: Props) {
 
       {entryOpen ? null : <View style={[styles.mapBanner, { top: controlsBottom }]}>{banner}</View>}
     </View>
+  );
+}
+
+/**
+ * The next or previous hole, in a bottom corner of the map. Named by its number, so a golfer
+ * on a shotgun start or skipping about knows where it goes. Gone at either end of the round.
+ */
+function HoleStep({
+  label,
+  to,
+  side,
+  dockHeight,
+  onGo,
+}: {
+  label: string;
+  to: number | undefined;
+  side: 'left' | 'right';
+  dockHeight: number;
+  onGo: (holeNumber: number) => void;
+}) {
+  if (to === undefined) return null;
+  return (
+    <Pressable
+      onPress={() => onGo(to)}
+      accessibilityRole="button"
+      accessibilityLabel={`${label}, ${to}`}
+      style={({ pressed }) => [
+        styles.step,
+        side === 'left' ? styles.stepLeft : styles.stepRight,
+        // Above Apple's logo on the left and our own credit on the right.
+        { bottom: dockHeight + spacing.xs + sizes.mapCreditHeight + spacing.sm },
+        pressed && styles.pressed,
+      ]}
+    >
+      {side === 'left' ? <Text style={styles.arrow}>‹</Text> : null}
+      <Text style={styles.stepNumber}>{to}</Text>
+      {side === 'right' ? <Text style={styles.arrow}>›</Text> : null}
+    </Pressable>
   );
 }
 
@@ -389,6 +432,21 @@ const styles = StyleSheet.create({
     backgroundColor: mapOverlay.labelScrim,
   },
   holeChip: { flexDirection: 'row' },
+  holeChipAlone: { paddingHorizontal: spacing.lg },
+  step: {
+    position: 'absolute',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    minWidth: hitSize.matrixCell,
+    height: hitSize.panelButton,
+    borderRadius: radii.pill,
+    backgroundColor: mapOverlay.labelScrim,
+  },
+  stepLeft: { left: spacing.sm },
+  stepRight: { right: spacing.sm },
+  stepNumber: { ...typography.statValueSm, color: colors.textInverse },
   arrowButton: { width: hitSize.chip, height: hitSize.min, alignItems: 'center', justifyContent: 'center' },
   arrow: { ...typography.figureLg, color: colors.textInverse },
   hole: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },

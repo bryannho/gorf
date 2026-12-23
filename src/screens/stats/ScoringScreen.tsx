@@ -1,6 +1,6 @@
 import { useFocusEffect } from '@react-navigation/native';
 import { useCallback } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { Board, BoardCaption } from '../../components/Board';
 import { EyebrowRule } from '../../components/EyebrowRule';
@@ -101,8 +101,8 @@ export function ScoringScreen() {
       emptyTitle="Not enough data yet"
       emptyMessage={
         isFiltered
-          ? 'No completed rounds match these filters. Try a wider time window, or clear the course filter.'
-          : 'Finish a round and your scoring numbers appear here.'
+          ? 'No rounds match these filters.'
+          : 'Finish a round to see this.'
       }
       loadingLabel="Loading your scoring numbers…"
       onRefresh={() => {
@@ -250,11 +250,6 @@ export function ScoringScreen() {
               />
             ))}
 
-            <Text style={styles.note}>
-              Putts per hole and per round share a base — every hole carrying a putt count,
-              quick-scored holes included. The 1-putt and 3-putt rates sit on fully tracked
-              holes only, because they are claims about how a hole was putted (§10).
-            </Text>
           </View>
         );
       }}
@@ -323,5 +318,4 @@ const styles = StyleSheet.create({
   // The board holds the graph alone here, so it needs less vertical padding than one
   // carrying a hero figure.
   chartBoard: { paddingTop: spacing.md, paddingBottom: spacing.md },
-  note: { ...typography.body, color: colors.textMuted, marginTop: spacing.lg },
 });

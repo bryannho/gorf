@@ -144,7 +144,7 @@ export function TeePanel({ bag, par, shot, onCommit }: TeePanelProps) {
 
       {preview?.suggestPenalty ? (
         <Text style={styles.penaltyNote}>
-          Disaster — a penalty stroke was added. Clear it below if the ball was findable.
+          Penalty stroke added. Clear it below if you found the ball.
         </Text>
       ) : null}
 

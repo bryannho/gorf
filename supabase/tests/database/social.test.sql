@@ -324,10 +324,10 @@ select is(pg_temp.throws_as('50000000-0000-4000-8000-000000000001',
   'Not a friend.', 'a pending request gets no summary');
 
 -- ============================================================================
--- search_golfers(): part of a username, and never a name
+-- search_golfers(): part of a username, or the start of any word of a name
 -- ============================================================================
 
-update public.users set name = 'Zebediah' where id = '50000000-0000-4000-8000-000000000005';
+update public.users set name = 'Zebediah Quill' where id = '50000000-0000-4000-8000-000000000005';
 
 create or replace function public._search_as(p_user uuid, p_query text)
 returns text language plpgsql as $$
@@ -357,8 +357,14 @@ select is(public._search_as('50000000-0000-4000-8000-0000000000b1', 'owner'), nu
   '…from the blocked side too');
 select is(public._search_as('50000000-0000-4000-8000-00000000000a', 'owner'), null,
   'the caller is not in their own results');
-select is(public._search_as('50000000-0000-4000-8000-00000000000a', 'zebediah'), null,
-  'a name is not searchable');
+select is(public._search_as('50000000-0000-4000-8000-00000000000a', 'zebed'), 'stranger_s:-',
+  'a first name matches');
+select is(public._search_as('50000000-0000-4000-8000-00000000000a', 'QUILL'), 'stranger_s:-',
+  '…and a last name, whatever the case');
+select is(public._search_as('50000000-0000-4000-8000-00000000000a', ' zebediah  qu'), 'stranger_s:-',
+  '…and both together, however they are spaced');
+select is(public._search_as('50000000-0000-4000-8000-00000000000a', 'bediah'), null,
+  'the middle of a name does not match');
 select is(public._search_as('50000000-0000-4000-8000-00000000000a', 's'), null,
   'one character is not a search');
 select is(public._search_as('50000000-0000-4000-8000-00000000000a', '%%'), null,

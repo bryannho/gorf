@@ -95,7 +95,6 @@ export function GroupCardView({ groupId, round, myUserId, children }: GroupCardV
         <BoardCaption>
           {card.members.length} of {card.maxMembers}
           {card.guests.length > 0 ? ` + ${card.guests.length} ${card.guests.length === 1 ? 'guest' : 'guests'}` : ''}
-          {' · each phone keeps its own round · updates as phones sync'}
         </BoardCaption>
       </Board>
 

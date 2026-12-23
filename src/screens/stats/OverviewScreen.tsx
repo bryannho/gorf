@@ -197,7 +197,7 @@ export function OverviewScreen() {
         ) : !hasRounds ? (
           <EmptyState
             title="No completed rounds yet"
-            message="Track a round start to finish and your scoring, driving, approach, and putting numbers appear here."
+            message="Finish a round to see your numbers."
           />
         ) : (
           <View style={styles.body}>

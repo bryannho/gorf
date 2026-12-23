@@ -68,6 +68,8 @@ export type AppTabParamList = {
   ApproachTab: NavigatorScreenParams<ApproachStackParamList>;
   ScoringTab: NavigatorScreenParams<ScoringStackParamList>;
   RoundsTab: NavigatorScreenParams<RoundsStackParamList>;
+  /** A button in tab's clothing: it opens the round flow and is never itself on screen. */
+  PlayTab: undefined;
 };
 
 export type RoundStackParamList = {

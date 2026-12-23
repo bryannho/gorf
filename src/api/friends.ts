@@ -73,6 +73,7 @@ export async function listFriends(): Promise<FriendRow[]> {
 export type GolferMatch = {
   userId: string;
   username: string;
+  name: string | null;
   /** Where the two of you already stand, or null if nobody has asked. */
   state: FriendState | null;
 };
@@ -80,13 +81,14 @@ export type GolferMatch = {
 /** The server answers nothing below this, so there is no point asking. */
 export const MIN_GOLFER_QUERY = 2;
 
-/** Golfers whose username contains `query`, best match first. Usernames only, never names. */
+/** Golfers whose username contains `query` or whose name has a word starting with it, best match first. */
 export async function searchGolfers(query: string): Promise<GolferMatch[]> {
   const { data, error } = await supabase.rpc('search_golfers', { p_query: query });
   if (error) throw error;
   return (data ?? []).map((row) => ({
     userId: row.user_id,
     username: row.username,
+    name: row.name ?? null,
     state: row.state === null ? null : asState(row.state),
   }));
 }

@@ -109,8 +109,7 @@ export function GroupScreen({ navigation }: Props) {
     <Screen scroll>
       <Text style={styles.title}>Play as a group</Text>
       <Text style={styles.body}>
-        Up to four golfers on one live card. Everyone keeps their own round, on their own
-        tees, and their stats are unaffected. Nobody sees anyone's shots.
+        Up to four golfers on one live card.
       </Text>
 
       <EyebrowRule title="Start one" />
@@ -122,9 +121,6 @@ export function GroupScreen({ navigation }: Props) {
         variant="dark"
         fullWidth
       />
-      <Text style={styles.note}>
-        You get a four-letter code to read out and a QR code, and can invite friends from the card.
-      </Text>
 
       <EyebrowRule title="Or join one" />
       <TextField
@@ -332,7 +328,6 @@ function GuestSection({
           />
         </View>
       )}
-      <Text style={styles.note}>Guest scores show on the card and count in nobody's stats.</Text>
       <ErrorText message={error} />
     </View>
   );

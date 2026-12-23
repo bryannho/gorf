@@ -189,19 +189,21 @@ between times, so the order was turned round.
 ```text
  MAP — where a round opens             SHOT ENTRY — slides up over it
 ┌──────────────────────────────────┐  ┌──────────────────────────────────┐
-│ ✕     ‹ 4 › PAR 5 · 521Y      +2 │  │ ✕     ‹ 4 › PAR 5 · 521Y      +2 │
+│ ✕       4 PAR 5 · 521Y        +2 │  │ ✕     ‹ 4 › PAR 5 · 521Y      +2 │
 │              (green)             │  ├──────────────────────────────────┤
 │                 ╎ 283            │  │ F 491  M 505  B 518        [Map] │
 │                (+)               │  │ 1  Dr   Center · Good · Fairway  │
 │                 │ 230            │  │         [ entry panel ]          │
-│                 ● you            │  │                                  │
+│ ‹ 3             ● you        5 › │  │                                  │
 │ F 491  M 505  B 518   [Log shot] │  │ Undo   Scorecard   [Next hole →] │
 └──────────────────────────────────┘  └──────────────────────────────────┘
 ```
 
-- **The top controls belong to the round, not to either depth.** Changing hole, reading
-  the score (tap it for the scorecard) and leaving (✕: keep, finish or discard) work the
-  same from both, so there is no going back to one to do them.
+- **The top controls belong to the round, not to either depth.** Reading the score (tap it
+  for the scorecard) and leaving (✕: keep, finish or discard) work the same from both.
+- **Changing hole is under the thumb:** a button in each bottom corner of the map, named by
+  the hole it goes to. They were arrows at the top, which took a second hand. Shot entry
+  covers that corner and has *Next hole* at its foot, so there the arrows stay up top.
 - **The sheet stays open until it's closed:** swipe it down, tap *Map*, or tap the map
   above it. Logging a shot doesn't close it, with one exception: a made putt ends the
   hole, so entry closes and the next hole's map comes up. Opening it is one tap more than the old
@@ -241,6 +243,8 @@ be.
     fairway it suggests your next shot.
   - **Moving it:** drag it (no long press), or tap the map to drop it. RESET goes back to
     the suggestion and the whole hole.
+  - **It snaps to the middle of the green** when put close to it, never from over 15 m away.
+    A first target on the green is going for it, so the layup goes until it comes off.
 - **A second target, for laying up,** when the green is more than one shot away.
   - **When it shows:** from the start if a drive would still leave over a shot, which is
     most par 5s. Otherwise `+ LAYUP` adds it, on a long par 4 or anywhere over one shot
@@ -403,9 +407,10 @@ App Store review requires these before any of the fun parts ship:
     primary key (requester_id, addressee_id)
   );
   ```
-  Discovery is by username search (`search_golfers()`: part of a username, two characters
-  or more, 20 results) or a share link. It was exact-username-only at first, which was too
-  fussy in use. Search returns usernames, never names, and skips blocked golfers.
+  Discovery is by search (`search_golfers()`: part of a username, or the start of a first or
+  last name; two characters or more, 20 results) or a share link. It was exact-username-only
+  at first, which was too fussy in use, then usernames only. Search returns usernames and
+  names, never emails, finds only golfers who have chosen a username, and skips blocked ones.
   No browsable directory and no contact-book upload in v1.
 - **Blocking and reporting.** A `blocks` table and a `reports` table. A block removes
   the friendship, hides each user from the other, and stops group invites. Apple

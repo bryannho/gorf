@@ -34,7 +34,7 @@ These come from the spec and are not negotiable without changing it first:
 ### Frontend (React Native / Expo, TypeScript)
 
 - **Entry point:** `App.tsx` → providers (Auth, Network, ActiveRound) → `RootNavigator`
-- **Navigation:** bottom tabs (Overview / Driving / Approach / Scoring / Rounds), a native stack per tab, plus a full-screen modal `RoundStack` for in-round tracking
+- **Navigation:** bottom tabs (Overview / Driving / Approach / Scoring / Rounds, plus Play, a button that opens the round flow), a native stack per tab, plus a full-screen modal `RoundStack` for in-round tracking
 - **State:** React Context. No Redux, no state library.
 - **Screens:** `src/screens/<area>/` — `auth`, `round`, `stats`, `rounds`, `settings`
 - **Data access:** `src/api/` only. Screens never call `supabase.from(...)` directly.

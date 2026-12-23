@@ -94,7 +94,7 @@ export function CourseSearchScreen({ navigation }: Props) {
         />
         {!isOnline ? (
           <Text style={styles.offline}>
-            You’re offline. Starting a round needs a connection — once it’s going, you don’t.
+            You’re offline. You need a connection to start a round.
           </Text>
         ) : null}
         <ErrorText message={error} />
@@ -143,14 +143,11 @@ export function CourseSearchScreen({ navigation }: Props) {
         }
         ListEmptyComponent={
           searching ? null : showingRecent ? null : query.trim().length < MIN_QUERY ? (
-            <EmptyState
-              title="Find your course"
-              message={`Type at least ${MIN_QUERY} characters. Courses you've played before come back instantly.`}
-            />
+            <EmptyState title="Find your course" />
           ) : searched ? (
             <EmptyState
               title="No matches"
-              message="Try the club name, or enter the card by hand."
+              message="Try the club name."
             />
           ) : null
         }

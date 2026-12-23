@@ -231,8 +231,8 @@ export function RoundSetupScreen({ navigation, route }: Props) {
           <SectionHeader title="Joining a group" />
           <Text style={styles.groupNote}>
             {invite
-              ? `Your round goes on ${possessive(inviterLabel(invite))} card as it starts. Everyone keeps their own round and their own stats.`
-              : 'Your round goes on the group card as it starts.'}
+              ? `Your round goes on ${possessive(inviterLabel(invite))} card.`
+              : 'Your round goes on the group card.'}
           </Text>
         </>
       ) : (
@@ -249,11 +249,9 @@ export function RoundSetupScreen({ navigation, route }: Props) {
               ) : (
                 <FriendPicker candidates={candidates} selected={picked} onToggle={togglePick} max={MAX_PICKS} />
               )}
-              <Text style={styles.groupNote}>
-                {picked.size === 0
-                  ? 'Pick nobody to play solo. You can still start a group from the scorecard.'
-                  : `${picked.size} of ${MAX_PICKS} · each gets an invite. Everyone keeps their own round and stats; nobody sees anyone's shots.`}
-              </Text>
+              {picked.size > 0 ? (
+                <Text style={styles.groupNote}>{`${picked.size} of ${MAX_PICKS} · each gets an invite`}</Text>
+              ) : null}
             </>
           ) : null}
           {groupMode === 'JOIN' ? (
@@ -270,7 +268,7 @@ export function RoundSetupScreen({ navigation, route }: Props) {
           ) : null}
           {groupMode === 'CODE' ? (
             <Text style={styles.groupNote}>
-              You get a four-letter code and a QR to show the others once the round starts.
+              You get a code to share once the round starts.
             </Text>
           ) : null}
           {/* Golfers who aren't friends in the app still play by code (B3.1). */}
@@ -299,9 +297,6 @@ export function RoundSetupScreen({ navigation, route }: Props) {
         size="lg"
         fullWidth
       />
-      <Text style={styles.footnote}>
-        Starting needs a connection. After that you can play the whole round offline.
-      </Text>
     </Screen>
   );
 }
@@ -335,10 +330,4 @@ const styles = StyleSheet.create({
   codeField: { marginTop: spacing.md },
   groupNote: { ...typography.caption, color: colors.textMuted, marginTop: spacing.sm },
   codeLinks: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginTop: spacing.sm },
-  footnote: {
-    ...typography.caption,
-    color: colors.textMuted,
-    textAlign: 'center',
-    marginTop: spacing.md,
-  },
 });

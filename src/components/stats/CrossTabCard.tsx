@@ -93,7 +93,7 @@ export function CrossTabCard({ rows, measureLabel, noun, pluralNoun }: CrossTabC
         <Text style={styles.note}>
           {observed.length === 0
             ? `No ${pluralNoun ?? `${noun}s`} recorded yet.`
-            : `Only one group has ${pluralNoun ?? `${noun}s`} in it, so there is nothing to compare against.`}
+            : 'Nothing to compare yet.'}
         </Text>
       )}
     </View>

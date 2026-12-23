@@ -36,7 +36,7 @@ export function RecoveryPanel({ bag, shot, onCommit }: RecoveryPanelProps) {
 
   return (
     <View style={styles.wrap}>
-      <Text style={styles.blurb}>Punch-outs, lay-ups, escapes — anything not aimed at the green.</Text>
+      <Text style={styles.blurb}>Any shot not aimed at the green</Text>
 
       <ClubPicker
         clubs={bag}

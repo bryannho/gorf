@@ -376,6 +376,8 @@ export const sizes = {
   mapGreenDot: 6,
   /** How far Apple's logo sits above its padding, over what our own credit does. */
   mapLogoDrop: 6,
+  /** The map credit's line, kept whether or not there is one, so what's above it stays put. */
+  mapCreditHeight: 14,
   /** The hole map's target: middle to bracket, a bracket's arm, its centre dot, the dark
       edge under it, and its grab area. */
   mapTargetHalf: 15.5,

@@ -19,10 +19,6 @@ type QuickScorePanelProps = {
 export function QuickScorePanel({ par, score, putts, onChange }: QuickScorePanelProps) {
   return (
     <View style={styles.wrap}>
-      <Text style={styles.blurb}>
-        Score and putts only — this hole won't appear in shot-level stats.
-      </Text>
-
       <Stepper
         label="Score"
         value={score ?? par}
@@ -39,7 +35,7 @@ export function QuickScorePanel({ par, score, putts, onChange }: QuickScorePanel
       />
 
       {score === null ? (
-        <Text style={styles.hint}>Tap + or − to record this hole — par {par} is only a starting point.</Text>
+        <Text style={styles.hint}>Not recorded yet. Tap + or −.</Text>
       ) : null}
     </View>
   );
@@ -47,6 +43,5 @@ export function QuickScorePanel({ par, score, putts, onChange }: QuickScorePanel
 
 const styles = StyleSheet.create({
   wrap: { gap: spacing.lg },
-  blurb: { ...typography.caption, color: colors.textMuted },
   hint: { ...typography.caption, color: colors.textMuted },
 });

@@ -1672,6 +1672,7 @@ export type Database = {
       search_golfers: {
         Args: { p_query: string };
         Returns: {
+          name: string;
           state: string;
           user_id: string;
           username: string;

@@ -118,7 +118,6 @@ export function DeleteAccountScreen(_props: Props) {
         loading={deleting}
         fullWidth
       />
-      <Text style={styles.footnote}>Needs a connection. Nothing changes if it fails.</Text>
     </Screen>
   );
 }
@@ -137,10 +136,4 @@ const styles = StyleSheet.create({
   bullet: { ...typography.body, color: colors.textMuted },
   listText: { ...typography.body, color: colors.text, flex: 1 },
   gap: { height: spacing.md },
-  footnote: {
-    ...typography.caption,
-    color: colors.textMuted,
-    textAlign: 'center',
-    marginTop: spacing.md,
-  },
 });

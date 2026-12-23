@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Button } from '../../components/Button';
@@ -7,9 +8,9 @@ import { ErrorText } from '../../components/ErrorText';
 import { LoadingView } from '../../components/LoadingView';
 import { Screen } from '../../components/Screen';
 import { SectionHeader } from '../../components/SectionHeader';
-import { longestAfterDriver } from '../../geo/shotRange';
 import { useClubBag } from '../../hooks/useClubBag';
 import { useClubDistances } from '../../hooks/useStats';
+import type { OverviewStackParamList } from '../../navigation/types';
 import { CARRY_YARDS, CLUBS, CLUB_LONG_LABELS, CLUB_LABELS, type Club, type UserClub } from '../../types/domain';
 import type { ClubDistance, StatsFilters } from '../../types/stats';
 import { colors, hitSize, radii, shadows, sizes, spacing, typography } from '../../theme';
@@ -17,15 +18,16 @@ import { colors, hitSize, radii, shadows, sizes, spacing, typography } from '../
 /** The bag is not a stats tab, so its distances ignore the tab filters: all of it. */
 const ALL_ROUNDS: StatsFilters = {};
 
-export function ClubBagScreen() {
-  const { clubs, loading, error, add, remove, reorder, reset, setCarry } = useClubBag();
+type Props = NativeStackScreenProps<OverviewStackParamList, 'ClubBag'>;
+
+export function ClubBagScreen({ navigation }: Props) {
+  const { clubs, loading, error, add, remove, reorder, reset, setCarries } = useClubBag();
   // Read-only, and allowed to fail quietly: the bag still works without it.
   const distances = useClubDistances(ALL_ROUNDS);
   const distanceOf = useMemo(
     () => new Map((distances.data?.clubs ?? []).map((d) => [d.club, d])),
     [distances.data],
   );
-  const longest = longestAfterDriver(clubs);
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   // The scroll view has to stand down while a row is being dragged; on iOS its pan
@@ -55,22 +57,78 @@ export function ClubBagScreen() {
     );
   }
 
+  // Carries read as text until Edit, then every one is a field until Done. `drafts` holds
+  // what has been typed by club row, and is null when nothing is being edited.
+  const [drafts, setDrafts] = useState<Record<string, string> | null>(null);
+  const [carryError, setCarryError] = useState<string | null>(null);
+  const editing = drafts !== null;
+
+  function changedCarries(typed: Record<string, string>) {
+    return clubs.flatMap((c) => {
+      const text = typed[c.id];
+      const yards = text === undefined ? c.carryYards : parseCarry(text);
+      return yards === c.carryYards ? [] : [{ id: c.id, club: c.club, carryYards: yards }];
+    });
+  }
+
+  async function onDone() {
+    if (!drafts || busy) return;
+    const changed = changedCarries(drafts);
+    const wrong = changed.find((c) => c.carryYards === undefined);
+    if (wrong) {
+      setCarryError(
+        `${CLUB_LONG_LABELS[wrong.club]}: enter ${CARRY_YARDS.min} to ${CARRY_YARDS.max} yards, or leave it blank.`,
+      );
+      return;
+    }
+    setCarryError(null);
+    setBusy(true);
+    const saved = await setCarries(changed.map((c) => ({ id: c.id, carryYards: c.carryYards ?? null })));
+    setBusy(false);
+    // Not saved: stay in the fields, with what was typed still in them.
+    if (saved) setDrafts(null);
+  }
+
+  const done = useRef(onDone);
+  done.current = onDone;
+  const hasCarries = clubs.some((c) => c.club !== 'PUTTER');
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerRight: hasCarries
+        ? () => (
+            <Pressable
+              onPress={() => (editing ? void done.current() : setDrafts({}))}
+              disabled={busy}
+              accessibilityRole="button"
+              accessibilityLabel={editing ? 'Save carries' : 'Edit carries'}
+              hitSlop={spacing.md}
+              style={({ pressed }) => [styles.headerAction, pressed && styles.pressed]}
+            >
+              <Text style={styles.headerActionText}>{editing ? 'Done' : 'Edit'}</Text>
+            </Pressable>
+          )
+        : undefined,
+    });
+  }, [navigation, editing, busy, hasCarries]);
+
+  // Going back mid-edit keeps what was typed, as leaving a field always has.
+  const leave = useRef(() => {});
+  leave.current = () => {
+    if (!drafts || busy) return;
+    const good = changedCarries(drafts).flatMap(({ id, carryYards }) =>
+      carryYards === undefined ? [] : [{ id, carryYards }],
+    );
+    void setCarries(good);
+  };
+  useEffect(() => () => leave.current(), []);
+
   if (loading) return <LoadingView label="Loading your bag" />;
 
   return (
     <Screen scroll scrollEnabled={!dragging} avoidKeyboard>
-      {/* The sentence sits below the rule, not in its right-hand slot: that slot
-          takes a count, and prose belongs under the block it explains (primer §5.3). */}
       <SectionHeader title="Your bag" subtitle={`${clubs.length} clubs`} />
-      <Text style={styles.sectionNote}>
-        Drag a club by its handle to reorder. This order is the order the picker shows
-        during a round. Medians come from your shots with location on, roll included.
-      </Text>
-      <Text style={styles.sectionNote}>
-        Type your carry on the right. The hole map uses your driver off the tee
-        {longest ? `, and your ${CLUB_LONG_LABELS[longest.club].toLowerCase()} for layups and for when a green is in reach` : ''}.
-      </Text>
-      <ErrorText message={error} />
+      <Text style={styles.sectionNote}>Carries set your targets on the hole map.</Text>
+      <ErrorText message={carryError ?? error} />
 
       {/* No Card: a lifted row casts a shadow, and a card that clips to its radius
           would cut it off. The ruled list is the app's default anyway (primer §6). */}
@@ -118,7 +176,11 @@ export function ClubBagScreen() {
                 </View>
 
                 {entry.club !== 'PUTTER' ? (
-                  <CarryField entry={entry} onSave={(yards) => void setCarry(entry.id, yards)} />
+                  <Carry
+                    entry={entry}
+                    draft={drafts?.[entry.id]}
+                    onChange={editing ? (text) => setDrafts((d) => ({ ...d, [entry.id]: text })) : null}
+                  />
                 ) : null}
 
                 <Pressable
@@ -200,36 +262,46 @@ function parseCarry(text: string): number | null | undefined {
   return Number.isInteger(yards) && yards >= CARRY_YARDS.min && yards <= CARRY_YARDS.max ? yards : undefined;
 }
 
-/** The golfer's own carry, typed in place. Saved on leaving the field, or the screen. */
-function CarryField({ entry, onSave }: { entry: UserClub; onSave: (yards: number | null) => void }) {
-  const [draft, setDraft] = useState<string | null>(null);
+/** The golfer's own carry: a figure to read, or a field while the bag is being edited. */
+function Carry({
+  entry,
+  draft,
+  onChange,
+}: {
+  entry: UserClub;
+  /** What has been typed over the saved carry, if anything has. */
+  draft: string | undefined;
+  /** Null when not editing. */
+  onChange: ((text: string) => void) | null;
+}) {
   const saved = entry.carryYards === null ? '' : String(entry.carryYards);
+  const name = CLUB_LONG_LABELS[entry.club];
 
-  const commit = () => {
-    if (draft === null) return;
-    const yards = parseCarry(draft);
-    setDraft(null);
-    if (yards !== undefined && yards !== entry.carryYards) onSave(yards);
-  };
-
-  // Going back with the keyboard up unmounts the field without ending the edit.
-  const latest = useRef(commit);
-  latest.current = commit;
-  useEffect(() => () => latest.current(), []);
+  if (!onChange) {
+    return (
+      <View
+        style={styles.carry}
+        accessible
+        accessibilityLabel={saved ? `${name} carry, ${saved} yards` : `${name}, no carry set`}
+      >
+        <Text style={[styles.carryText, !saved && styles.carryMissing]}>{saved || '—'}</Text>
+        {saved ? <Text style={styles.carryUnit}>y</Text> : null}
+      </View>
+    );
+  }
 
   return (
     <View style={styles.carry}>
       <TextInput
         value={draft ?? saved}
-        onChangeText={(text) => setDraft(text.replace(/\D/g, ''))}
-        onBlur={commit}
+        onChangeText={(text) => onChange(text.replace(/\D/g, ''))}
         placeholder="—"
         placeholderTextColor={colors.textMuted}
         keyboardType="number-pad"
         returnKeyType="done"
         maxLength={3}
         selectTextOnFocus
-        accessibilityLabel={`${CLUB_LONG_LABELS[entry.club]} carry in yards`}
+        accessibilityLabel={`${name} carry in yards`}
         style={styles.carryInput}
       />
       <Text style={styles.carryUnit}>y</Text>
@@ -290,6 +362,8 @@ const styles = StyleSheet.create({
   // Mono: a figure inside a list is data, not a headline (primer §2).
   measured: { ...typography.count, color: colors.textMuted },
   carry: { flexDirection: 'row', alignItems: 'center', gap: spacing.xxs },
+  carryText: { ...typography.figureLg, color: colors.text },
+  carryMissing: { color: colors.borderStrong },
   carryInput: {
     ...typography.figure,
     color: colors.text,
@@ -303,6 +377,8 @@ const styles = StyleSheet.create({
     borderRadius: radii.sm,
   },
   carryUnit: { ...typography.count, color: colors.textMuted },
+  headerAction: { minHeight: hitSize.min, justifyContent: 'center', paddingHorizontal: spacing.sm },
+  headerActionText: { ...typography.bodyStrong, color: colors.text },
   sectionNote: { ...typography.body, color: colors.textMuted, marginBottom: spacing.sm },
   iconButton: {
     width: hitSize.min,

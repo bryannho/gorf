@@ -270,9 +270,7 @@ export function RoundDetailScreen({ navigation, route }: Props) {
             </View>
 
             {hole.trackingMode === 'QUICK' ? (
-              <Text style={styles.modeNote}>
-                Quick-scored — no shot detail for this hole.
-              </Text>
+              <Text style={styles.modeNote}>Quick-scored</Text>
             ) : hole.trackingMode === 'SKIPPED' ? (
               <Text style={styles.modeNote}>Skipped.</Text>
             ) : hole.shots.length === 0 ? (
@@ -344,7 +342,7 @@ export function RoundDetailScreen({ navigation, route }: Props) {
             <Text style={styles.visibilityLabel}>WHO SEES THIS ROUND</Text>
             <Text style={styles.visibilityNote}>
               {round.visibility === 'FRIENDS'
-                ? 'Friends see the scorecard once it is finished. Never the shots.'
+                ? 'Scorecard only, never your shots.'
                 : 'Only you.'}
             </Text>
           </View>
@@ -352,7 +350,7 @@ export function RoundDetailScreen({ navigation, route }: Props) {
         </Pressable>
         {editable ? null : (
           <Text style={styles.modeNote}>
-            This round is still in progress. Finish it and its shots become editable here.
+            Finish this round to edit its shots.
           </Text>
         )}
         {round.groupId ? (

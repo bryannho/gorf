@@ -225,12 +225,6 @@ export function FilterBar() {
       >
         <View style={styles.sheet}>
           <Text style={styles.sheetTitle}>Compare against</Text>
-          <Text style={styles.sheetNote}>
-            Every figure gains the change between {TIME_WINDOW_LABELS[state.window].toLowerCase()}{' '}
-            and the window you pick. A wider baseline contains the narrower one, so it reads as
-            recent form against your longer record rather than as two separate stretches. Course
-            and tee filters apply to both sides.
-          </Text>
           <ScrollView style={styles.sheetList}>
             <SheetRow
               label="No comparison"
@@ -320,7 +314,6 @@ const styles = StyleSheet.create({
   clearText: { ...typography.label, color: colors.danger, textTransform: 'uppercase' },
   sheet: { flex: 1, padding: spacing.lg, gap: spacing.md, backgroundColor: colors.background },
   sheetTitle: { ...typography.eyebrow, color: colors.text, textTransform: 'uppercase' },
-  sheetNote: { ...typography.body, color: colors.textSecondary },
   sheetList: { flexGrow: 0, maxHeight: 260 },
   sheetRow: {
     flexDirection: 'row',

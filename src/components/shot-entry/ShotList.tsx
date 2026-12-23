@@ -24,7 +24,7 @@ export function ShotList({
   editingShotId = null,
   onEdit,
   onDelete,
-  emptyMessage = 'No shots yet — your first tap starts the hole.',
+  emptyMessage = 'No shots yet',
 }: ShotListProps) {
   if (shots.length === 0) {
     return <Text style={styles.empty}>{emptyMessage}</Text>;

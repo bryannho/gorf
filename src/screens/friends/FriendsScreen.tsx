@@ -41,7 +41,7 @@ const STATE_NOTES: Record<FriendState, string> = {
  * Friends home (overview §30, B1–B2).
  *
  * Top to bottom: who you are (and the link that adds you), a search of
- * usernames to add someone, then anything waiting on you, then your friends,
+ * usernames and names to add someone, then anything waiting on you, then your friends,
  * then what you've sent. A request waiting on *you* is the only thing on the screen
  * that needs an action, so it sits above the list.
  */
@@ -108,8 +108,7 @@ export function FriendsScreen({ navigation, route }: Props) {
       <Screen scroll>
         <Text style={styles.title}>Friends</Text>
         <Text style={styles.body}>
-          Add friends to see each other's finished rounds and play group rounds on one
-          live card. First, pick the username they'll find you by.
+          See friends' finished rounds and play on one live card.
         </Text>
         <View style={styles.gap} />
         <Button
@@ -131,8 +130,7 @@ export function FriendsScreen({ navigation, route }: Props) {
 
   const answered = query.length >= MIN_GOLFER_QUERY && search?.query === query;
   const matches = answered ? search.matches : [];
-  const searchHint =
-    answered && matches.length === 0 ? 'No golfer has a username like that.' : 'Part of a username is enough.';
+  const searchHint = answered && matches.length === 0 ? 'No golfers found.' : undefined;
 
   async function onAdd(match: GolferMatch) {
     if (busyId) return;
@@ -215,7 +213,7 @@ export function FriendsScreen({ navigation, route }: Props) {
             setUsername(next);
             setAddMessage(null);
           }}
-          placeholder="Search usernames"
+          placeholder="Username or name"
           autoCapitalize="none"
           autoCorrect={false}
           returnKeyType="search"
@@ -231,6 +229,7 @@ export function FriendsScreen({ navigation, route }: Props) {
             <PersonRow
               key={match.userId}
               username={match.username}
+              name={match.name}
               note={state ? STATE_NOTES[state] : null}
               actions={
                 state ? undefined : (
@@ -289,10 +288,7 @@ export function FriendsScreen({ navigation, route }: Props) {
 
         <EyebrowRule title="Friends" count={friends.length > 0 ? `${friends.length}` : null} />
         {friends.length === 0 && loaded ? (
-          <EmptyState
-            title="No friends yet"
-            message="Search for a username, or share your link. Once they accept, you'll see each other's finished rounds."
-          />
+          <EmptyState title="No friends yet" />
         ) : (
           friends.map((row) => (
             <PersonRow

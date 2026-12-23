@@ -25,9 +25,9 @@ const MODE_LABELS: Record<HoleTracking, string> = {
 };
 
 const MODE_BLURBS: Record<HoleTracking, string> = {
-  FULL: 'Shot by shot. This hole feeds every driving, approach and putting stat.',
-  QUICK: "Score and putts only — this hole won't appear in shot-level stats.",
-  SKIPPED: 'Not played. No score, and out of every denominator.',
+  FULL: 'Counts in every stat.',
+  QUICK: 'Score and putts only. Not in shot stats.',
+  SKIPPED: 'Not played. Not in any stat.',
 };
 
 /**
@@ -202,7 +202,7 @@ export function HoleEditScreen({ navigation, route }: Props) {
         <>
           <View style={styles.spacer} />
           <Text style={styles.blurb}>
-            No shots yet. Save, then use Add shot on this hole in the round to enter them.
+            Save, then add shots from the round.
           </Text>
         </>
       ) : null}

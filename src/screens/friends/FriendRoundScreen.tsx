@@ -84,7 +84,6 @@ export function FriendRoundScreen({ navigation, route }: Props) {
           <ScoreMarker score={hole.score} par={hole.par} />
         </View>
       ))}
-      <Text style={styles.note}>Shots stay with the golfer who hit them.</Text>
     </Screen>
   );
 }
@@ -103,5 +102,4 @@ const styles = StyleSheet.create({
   holeNumber: { ...typography.statValueSm, color: colors.text, minWidth: spacing.xl },
   holePar: { ...typography.label, color: colors.textMuted },
   flex: { flex: 1 },
-  note: { ...typography.caption, color: colors.textMuted, marginTop: spacing.lg, textAlign: 'center' },
 });

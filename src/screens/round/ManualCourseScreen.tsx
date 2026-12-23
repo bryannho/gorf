@@ -88,10 +88,7 @@ export function ManualCourseScreen({ navigation }: Props) {
   return (
     <Screen scroll>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <SectionHeader
-          title="Enter a course"
-          subtitle="Only the name and the pars are required — yardage can wait."
-        />
+        <SectionHeader title="Enter a course" subtitle="Yardage optional" />
 
         <Card style={styles.card}>
           <TextField label="Course name" value={name} onChangeText={setName} autoCapitalize="words" />

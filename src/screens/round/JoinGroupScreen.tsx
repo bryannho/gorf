@@ -74,8 +74,8 @@ export function JoinGroupScreen({ navigation, route }: Props) {
       <Text style={styles.title}>Join a group</Text>
       <Text style={styles.body}>
         {round && !round.meta.groupId
-          ? `Your round at ${round.meta.courseName} goes on the group's card as it is.`
-          : 'Type the four-letter code from the golfer who started it. You pick your own tees next.'}
+          ? `Your round at ${round.meta.courseName} joins the group's card.`
+          : 'Enter the four-letter code.'}
       </Text>
       <View style={styles.gap} />
       <TextField

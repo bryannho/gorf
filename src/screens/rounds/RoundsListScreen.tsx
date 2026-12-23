@@ -136,10 +136,7 @@ export function RoundsListScreen({ navigation }: Props) {
           ) : null
         }
         ListEmptyComponent={
-          <EmptyState
-            title="No rounds yet"
-            message="Start a round from the Overview tab and it'll show up here."
-          />
+          <EmptyState title="No rounds yet" message="Tap Play to start one." />
         }
         ListFooterComponent={
           rounds.length > 0 ? <ScorecardLegend style={styles.legend} /> : null

@@ -103,7 +103,7 @@ export function FriendProfileScreen({ navigation, route }: Props) {
                 <BoardStat label="GIR" value={metricText(summary.girPct)} />
               </BoardHero>
               <BoardCaption>
-                {countText(summary.rounds, 'round')} shared · shots stay with the golfer
+                {countText(summary.rounds, 'round')} shared
               </BoardCaption>
             </Board>
           </>
@@ -113,10 +113,7 @@ export function FriendProfileScreen({ navigation, route }: Props) {
 
         <EyebrowRule title="Rounds" count={rounds.length > 0 ? `${rounds.length}` : null} />
         {rounds.length === 0 ? (
-          <EmptyState
-            title="No shared rounds"
-            message="Finished rounds they share with friends show up here."
-          />
+          <EmptyState title="No shared rounds" />
         ) : (
           rounds.map((round) => (
             <Pressable

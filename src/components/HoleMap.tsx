@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { holeGeometry, type Polygon } from '../geo/courseGeometry';
 import {
+  atGreen,
   bearingDeg,
   dotsAlong,
   fitHole,
@@ -22,6 +23,7 @@ import {
   placeTarget,
   planTargets,
   shiftOnScreen,
+  snapToGreen,
   type HoleFit,
   type LineEnd,
   type PlacedTarget,
@@ -235,8 +237,13 @@ function OneHole({ slot, holeNumber, insetTop, insetBottom, onFramed }: OneHoleP
     layUp: mine.layUp,
   });
   const { targets } = plan;
-  const moveTarget = (index: number, point: LatLng) =>
+  /** Dropped or dragged near the middle of the green, a target lands on it, with a tick. */
+  const moveTarget = (index: number, to: LatLng) => {
+    const point = snapToGreen(to, green, view?.metresPerPoint ?? 0);
+    const was = targets[index];
+    if (atGreen(point, green) && was && !atGreen(was, green)) tapFeedback();
     setChoices({ ...mine, placed: placeTarget(plan, index, point) });
+  };
   /** A tap moves whichever target is nearer it. */
   const dropTarget = (point: LatLng) => {
     tapFeedback();
@@ -246,7 +253,10 @@ function OneHole({ slot, holeNumber, insetTop, insetBottom, onFramed }: OneHoleP
   const layingUp = targets.length > 1;
   const toggleLayUp = () => {
     tapFeedback();
-    setChoices({ ...mine, layUp: { on: !layingUp, fromM: plan.fromM } });
+    // A first target on the green leaves nothing to lay up to, so asking for one takes it off.
+    const [first] = targets;
+    const goingForIt = !layingUp && first !== undefined && atGreen(first, green);
+    setChoices({ ...mine, placed: goingForIt ? [] : mine.placed, layUp: { on: !layingUp, fromM: plan.fromM } });
   };
 
   // --- framing -------------------------------------------------------------------
@@ -380,7 +390,7 @@ function OneHole({ slot, holeNumber, insetTop, insetBottom, onFramed }: OneHoleP
   // Golfer → target(s) → green, a leg at a time. A target on the green ends it there.
   const stops = [...(origin ? [origin.point] : []), ...targets];
   const last = targets[targets.length - 1];
-  const onGreen = Boolean(last && green && distanceM(last, green) < 1);
+  const onGreen = Boolean(last && atGreen(last, green));
   if (last && green && !onGreen) stops.push(green);
   /** The green's middle, unless a target is already marking it. */
   const greenDot = green && !onGreen ? green : null;
@@ -685,12 +695,16 @@ function OneHole({ slot, holeNumber, insetTop, insetBottom, onFramed }: OneHoleP
             <Icon name="recentre" color={colors.textInverse} />
           </Pressable>
         ) : null}
+        {/* Where the round's next-hole button sits (`HoleTrackerScreen`), clear of these. */}
+        <View style={styles.stepRoom} pointerEvents="none" />
         {/* ODbL: the map has to say where its outlines came from (A1). */}
-        {mapped ? (
-          <View style={styles.attribution} pointerEvents="none">
-            <Text style={styles.attributionText}>{elevation ? '© OpenStreetMap · USGS' : '© OpenStreetMap'}</Text>
-          </View>
-        ) : null}
+        <View style={styles.credit} pointerEvents="none">
+          {mapped ? (
+            <View style={styles.attribution}>
+              <Text style={styles.attributionText}>{elevation ? '© OpenStreetMap · USGS' : '© OpenStreetMap'}</Text>
+            </View>
+          ) : null}
+        </View>
       </View>
     </View>
   );
@@ -844,6 +858,8 @@ const styles = StyleSheet.create({
   iconPill: { width: hitSize.min, paddingHorizontal: 0, alignItems: 'center' },
   pillText: { ...typography.label, color: colors.textInverse },
   pressed: { opacity: 0.6 },
+  stepRoom: { height: hitSize.panelButton },
+  credit: { height: sizes.mapCreditHeight, justifyContent: 'flex-end' },
   attribution: {
     paddingHorizontal: spacing.xs,
     borderRadius: radii.sm,

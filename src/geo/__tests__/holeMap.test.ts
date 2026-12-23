@@ -1,5 +1,6 @@
 import type { HoleGeometry, Polygon } from '../courseGeometry';
 import {
+  atGreen,
   bearingDeg,
   fitHole,
   holePath,
@@ -11,6 +12,7 @@ import {
   planTargets,
   pointAlong,
   shiftOnScreen,
+  snapToGreen,
   suggestedTarget,
   dotsAlong,
   openLine,
@@ -143,6 +145,27 @@ describe('suggestedTarget', () => {
   });
 });
 
+describe('snapToGreen', () => {
+  const green = at(0, 400);
+
+  it('puts a target dropped near the middle of the green on it', () => {
+    expect(atGreen(snapToGreen(at(8, 395), green, 0.8), green)).toBe(true);
+  });
+
+  it('leaves alone one that is further off, however far out the map is zoomed', () => {
+    expect(snapToGreen(at(16, 400), green, 5)).toEqual(at(16, 400));
+  });
+
+  it('needs a closer touch when zoomed in, so the front can still be aimed at', () => {
+    expect(snapToGreen(at(0, 392), green, 0.1)).toEqual(at(0, 392));
+  });
+
+  it('does nothing without a green, or before the scale is known', () => {
+    expect(snapToGreen(at(1, 1), null, 1)).toEqual(at(1, 1));
+    expect(snapToGreen(at(0, 395), green, 0)).toEqual(at(0, 395));
+  });
+});
+
 describe('planTargets', () => {
   const m = (y: number) => y * 0.9144;
   const hole5 = [at(0, 0), at(0, m(520))];
@@ -206,6 +229,15 @@ describe('planTargets', () => {
     const plan = planTargets({ ...far, layUp, origin: at(0, m(230)) });
     expect(alongs(plan.targets)).toEqual([420]);
     expect(plan.canLayUp).toBe(true);
+  });
+
+  it('drops the layup while the first target is on the green, and brings it back after', () => {
+    const second = placeTarget(planTargets(far), 1, at(m(12), m(405)));
+    const planned = planTargets({ ...far, placed: second });
+    const over = planTargets({ ...far, placed: placeTarget(planned, 0, at(0, m(520))) });
+    expect(alongs(over.targets)).toEqual([520]);
+    const past = planTargets({ ...far, placed: placeTarget(over, 0, at(0, m(240))) });
+    expect(alongs(past.targets)).toEqual([240, 405]);
   });
 
   it('moving the second pins the first, so walking up to it hands over', () => {

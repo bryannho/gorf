@@ -59,8 +59,7 @@ export function UsernameScreen({ navigation, route }: Props) {
     <Screen scroll>
       <Text style={styles.title}>{firstTime ? 'Pick a username' : 'Your username'}</Text>
       <Text style={styles.body}>
-        Friends add you by searching for it, or by opening your link. Other golfers can
-        find your username, but never your name or your email.
+        Golfers can find you by username or name. Your email stays private.
       </Text>
 
       <View style={styles.gap} />
@@ -76,7 +75,7 @@ export function UsernameScreen({ navigation, route }: Props) {
         autoFocus={firstTime}
         maxLength={20}
         placeholder="e.g. sam_hits_fairways"
-        hint="3 to 20 letters, numbers or underscores. Capitals are kept, but Sam and sam are the same name."
+        hint="3–20 letters, numbers or underscores"
         returnKeyType="done"
         onSubmitEditing={() => void onSave()}
       />
@@ -92,8 +91,7 @@ export function UsernameScreen({ navigation, route }: Props) {
       />
       {/* Said once, at the point where sharing starts (B2): the default is "shared". */}
       <Text style={styles.footnote}>
-        Friends see your finished rounds — course, date and scorecard — but never your
-        shots. Change who sees what in Settings.
+        Friends see your finished scorecards, never your shots.
       </Text>
     </Screen>
   );

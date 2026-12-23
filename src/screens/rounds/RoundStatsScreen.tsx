@@ -166,7 +166,6 @@ export function RoundStatsScreen({ navigation, route }: Props) {
               sample="share"
               color={colors.good}
             />
-            <Text style={styles.subNote}>Left you a shot at the green.</Text>
 
             <View style={styles.subBlock}>
               <DistributionRibbon
@@ -218,20 +217,12 @@ export function RoundStatsScreen({ navigation, route }: Props) {
             <View style={styles.matrixGap}>
               <ApproachMatrixGrid matrix={approach.matrix} compact />
             </View>
-            <Text style={styles.note}>
-              One hole, one place: the shot that had the last chance to reach the green in
-              regulation decides where it sits, so the centre cell is the GIR % above. No
-              average-finish marker on one round — {approach.holes} holes is an afternoon,
-              not a tendency.
-            </Text>
           </>
         )}
 
         <EyebrowRule title="Short game" count={countText(shortGame.attempts, 'shot')} />
         {shortGame.attempts === 0 ? (
-          <Text style={styles.note}>
-            No short-game shots — every green was reached without one.
-          </Text>
+          <Text style={styles.note}>No short-game shots.</Text>
         ) : (
           <>
             <StatGrid columns={2}>
@@ -310,12 +301,7 @@ export function RoundStatsScreen({ navigation, route }: Props) {
                 ? '1 hole was quick-scored'
                 : `${round.holesScored - round.trackedHoles} holes were quick-scored`}
             </Text>
-            <Text style={styles.calloutBody}>
-              {round.holesScored - round.trackedHoles === 1 ? 'It has' : 'They have'} a score but
-              no shots, so {round.holesScored - round.trackedHoles === 1 ? 'it counts' : 'they count'}{' '}
-              toward the outcomes above and {round.holesScored - round.trackedHoles === 1 ? 'sits' : 'sit'}{' '}
-              outside everything else.
-            </Text>
+            <Text style={styles.calloutBody}>Not in the shot stats above.</Text>
           </View>
         ) : null}
       </ScrollView>
@@ -351,7 +337,6 @@ function toParWhole(toPar: number | null): string {
 const styles = StyleSheet.create({
   content: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xxl },
   note: { ...typography.body, color: colors.textMuted, marginTop: spacing.sm },
-  subNote: { ...typography.count, color: colors.textMuted, marginTop: spacing.xxs },
   barsGap: { marginTop: spacing.md },
   // A hairline and real air between the three readings, so the eye stops between
   // them instead of running the bars together.

@@ -43,13 +43,7 @@ export function ClaimGuestScreen({ navigation, route }: Props) {
     <Screen scroll>
       <Text style={styles.title}>Claim this round</Text>
       <Text style={styles.body}>
-        Someone kept your score as a guest in their group. Claim it and it becomes your own
-        round: one quick-scored hole per score they entered, on the course and date you
-        played.
-      </Text>
-      <Text style={styles.body}>
-        It counts in your scoring stats like any round you score by hand. There are no
-        shots, so driving and approach figures don't change.
+        Someone kept your score as a guest. Claim it to add the scorecard to your rounds.
       </Text>
       <View style={styles.gap} />
       <ErrorText message={error} />

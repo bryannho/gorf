@@ -109,8 +109,7 @@ export function GuestScoresScreen({ navigation, route }: Props) {
         );
       })}
       <Text style={styles.note}>
-        First tap on + writes par. Take a hole back to blank with − from 1. Scores need a
-        connection to save.
+        + starts at par. − from 1 clears the hole.
       </Text>
     </Screen>
   );

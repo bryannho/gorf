@@ -270,6 +270,9 @@ export function planTargets(input: {
   const first = placed[0]?.point ?? suggestedTarget({ par, path, green, origin, fairways, tees, range });
   if (!first) return { targets: [], placed: [], canLayUp, fromM };
   if (!two) return { targets: [first], placed: [placed[0] ?? null], canLayUp, fromM };
+  // Put on the green, the first target is going for it: nothing is left to lay up to. A second
+  // the golfer placed is kept, in case the first is only passing over.
+  if (atGreen(first, green)) return { targets: [first], placed: [placed[0] ?? null, placed[1] ?? null], canLayUp, fromM };
 
   const second = placed[1]?.point ?? layUpFrom(first, path, fairways, range);
   return { targets: [first, second], placed: [placed[0] ?? null, placed[1] ?? null], canLayUp, fromM };
@@ -281,10 +284,27 @@ export function planTargets(input: {
  * for reaching it to mean anything.
  */
 export function placeTarget(plan: TargetPlan, index: number, point: LatLng): (PlacedTarget | null)[] {
-  return plan.targets.map((at, i) => {
+  const shown = plan.targets.map((at, i) => {
     if (i === index) return { point, fromM: plan.fromM };
     return plan.placed[i] ?? (i < index ? { point: at, fromM: plan.fromM } : null);
   });
+  return [...shown, ...plan.placed.slice(plan.targets.length)];
+}
+
+/** Whether a target is on the green's middle, rather than just near it. */
+export function atGreen(target: LatLng, green: LatLng | null): boolean {
+  return green !== null && distanceM(target, green) < 1;
+}
+
+/** How near the middle of the green a target has to be put to land on it, in points… */
+const SNAP_PT = 22;
+/** …and never further than this on the ground: zoomed out, a finger covers the bunkers too. */
+const SNAP_MAX_M = 15;
+
+/** `point`, or the middle of the green if that is what it was nearly put on. */
+export function snapToGreen(point: LatLng, green: LatLng | null, metresPerPoint: number): LatLng {
+  if (!green || distanceM(point, green) > Math.min(SNAP_MAX_M, SNAP_PT * metresPerPoint)) return point;
+  return { lat: green.lat, lng: green.lng };
 }
 
 /** The shot after `first`, with the longest club after driver. */

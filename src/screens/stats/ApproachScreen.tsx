@@ -137,8 +137,8 @@ export function ApproachScreen() {
             title="Not enough approach data yet"
             message={
               isFiltered
-                ? 'No approach shots in the rounds you have filtered to. Widen the filter to see more.'
-                : 'Track a round and tap the 3×3 matrix on your approach shots — GIR, proximity and your miss pattern show up here.'
+                ? 'No approach shots match these filters.'
+                : 'Log approach shots in a round to see this.'
             }
           />
         </Screen>
@@ -170,18 +170,9 @@ export function ApproachScreen() {
                 selectedCell={selectedCell}
               />
               <MissReading matrix={matrix.data} />
-              <Text style={styles.note}>
-                One hole, one place. The shot that had the last chance to reach the green
-                in regulation decides where the hole sits — so the nine zones and
-                &ldquo;no chance&rdquo; add up to every hole you tracked, and the centre
-                is your GIR %.
-              </Text>
             </>
           ) : (
-            <EmptyState
-              title="No matrix yet"
-              message="Your nine-cell miss pattern appears once approach shots are logged."
-            />
+            <EmptyState title="No approach shots yet" />
           )}
 
           {stats ? (
@@ -230,16 +221,9 @@ export function ApproachScreen() {
                 sample="share"
                 color={colors.neutral}
               />
-              <Text style={styles.note}>
-                The grid, collapsed. A short-left hole counts as both short and left, so
-                these do not sum to 100% — and the greens you hit are in none of them.
-              </Text>
 
               <EyebrowRule title="Decision vs. execution" count="every shot, once" />
               <ErrorMix breakdown={stats.errorBreakdown} />
-              <Text style={styles.note}>
-                Every approach and short-game shot lands in exactly one of these four (§10).
-              </Text>
             </>
           ) : null}
 
@@ -254,17 +238,14 @@ export function ApproachScreen() {
             measureLabel="GIR"
             renderDetail={(club) => <ApproachClubCard breakdown={club} />}
             empty={
-              <Text style={styles.note}>
-                Approach shots recorded without a club don&apos;t show up here.
-              </Text>
+              <Text style={styles.note}>No clubs recorded.</Text>
             }
           />
           {/* The one per-shot table on the tab: which club finds greens, not which
               hole ended where. Its denominator is approaches, so it does not
               reconcile with the grid above and is labelled to say so. */}
           <Text style={styles.caption}>
-            Greens hit per club, over {stats?.regulationAttempts ?? 0} approaches played in
-            regulation · tap a row for the rest
+            GIR % · {stats?.regulationAttempts ?? 0} approaches in regulation · tap for more
           </Text>
         </View>
       </Screen>
@@ -322,8 +303,7 @@ function ByDistance({ data }: { data: ApproachByDistance }) {
       />
       {data.observations === 0 ? (
         <Text style={styles.note}>
-          Starting distances come from where you stood when you logged each approach. They
-          fill in on their own once you play a round with location on.
+          Play a round with location on to see this.
         </Text>
       ) : (
         <>
@@ -349,7 +329,7 @@ function ByDistance({ data }: { data: ApproachByDistance }) {
             ))}
           </StatGrid>
           <Text style={styles.caption}>
-            GIR % by yards out, then proximity · each hole&apos;s first approach
+            GIR %, then proximity
           </Text>
         </>
       )}

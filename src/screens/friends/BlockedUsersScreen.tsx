@@ -42,7 +42,7 @@ export function BlockedUsersScreen(_props: Props) {
   function confirmUnblock(row: BlockedRow) {
     Alert.alert(
       `Unblock @${row.username ?? 'golfer'}?`,
-      "They'll be able to find you by username again. You won't be friends until one of you sends a new request.",
+      "They'll be able to find you again. You won't be friends until one of you sends a new request.",
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -63,7 +63,7 @@ export function BlockedUsersScreen(_props: Props) {
     <Screen scroll>
       <ErrorText message={error} />
       {rows.length === 0 ? (
-        <EmptyState title="Nobody blocked" message="Block someone from their profile or the group card." />
+        <EmptyState title="Nobody blocked" />
       ) : (
         rows.map((row) => (
           <PersonRow
@@ -74,7 +74,7 @@ export function BlockedUsersScreen(_props: Props) {
           />
         ))
       )}
-      <Text style={styles.note}>Blocked golfers aren't told, and can't see your rounds or join your groups.</Text>
+      <Text style={styles.note}>They can't see your rounds or join your groups.</Text>
     </Screen>
   );
 }

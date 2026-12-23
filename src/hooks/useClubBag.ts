@@ -103,26 +103,26 @@ export function useClubBag() {
     [user],
   );
 
-  /** Optimistic, and put back with the reason if the server refuses it or can't be reached. */
-  const setCarry = useCallback(
-    async (clubRowId: string, carryYards: number | null) => {
-      if (!user) return;
-      const before = clubs.find((c) => c.id === clubRowId)?.carryYards ?? null;
-      const put = (yards: number | null) =>
-        setClubs((prev) => prev.map((c) => (c.id === clubRowId ? { ...c, carryYards: yards } : c)));
-      put(carryYards);
-      try {
-        await setClubCarry(clubRowId, carryYards);
-        setError(null);
-        // The hole map reads the cache first, and may be opened with no signal.
-        await writeCachedBag(
-          user.id,
-          clubs.map((c) => (c.id === clubRowId ? { ...c, carryYards } : c)),
-        );
-      } catch (e) {
-        put(before);
-        setError(describeError(e));
-      }
+  /**
+   * Saves any number of carries together. False, with the reason in `error`, if any was
+   * refused or the server couldn't be reached; the ones that did save are kept.
+   */
+  const setCarries = useCallback(
+    async (changes: { id: string; carryYards: number | null }[]): Promise<boolean> => {
+      if (!user) return false;
+      if (changes.length === 0) return true;
+      const results = await Promise.allSettled(changes.map((c) => setClubCarry(c.id, c.carryYards)));
+      const saved = new Map(
+        changes.filter((_, i) => results[i]?.status === 'fulfilled').map((c) => [c.id, c.carryYards]),
+      );
+      const put = (bag: UserClub[]) =>
+        bag.map((c) => (saved.has(c.id) ? { ...c, carryYards: saved.get(c.id) ?? null } : c));
+      setClubs(put);
+      // The hole map reads the cache first, and may be opened with no signal.
+      await writeCachedBag(user.id, put(clubs));
+      const failed = results.find((r) => r.status === 'rejected');
+      setError(failed ? describeError(failed.reason) : null);
+      return !failed;
     },
     [user, clubs],
   );
@@ -132,7 +132,7 @@ export function useClubBag() {
     await reload();
   }, [reload]);
 
-  return { clubs, loading, error, reload, add, remove, reorder, reset, setCarry };
+  return { clubs, loading, error, reload, add, remove, reorder, reset, setCarries };
 }
 
 // --- offline cache -----------------------------------------------------------
