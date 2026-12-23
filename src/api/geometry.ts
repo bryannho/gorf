@@ -6,6 +6,7 @@ import {
   type GeometryStatus,
 } from '../geo/courseGeometry';
 import type { ElevationGrid } from '../geo/elevation';
+import type { CourseGreens, GreenGrid } from '../geo/greenSurface';
 import { supabase } from '../lib/supabase';
 
 type GeometryResponse = {
@@ -68,6 +69,28 @@ export async function fetchElevation(courseId: string): Promise<ElevationGrid | 
   if (!data?.grid) return null;
   const { base_dm, ...grid } = data.grid;
   return { ...grid, courseId, baseDm: base_dm };
+}
+
+type GreensResponse = {
+  greens?: (Omit<GreenGrid, 'holeNumber' | 'baseCm'> & { hole_number: number; base_cm: number })[];
+  error?: string;
+};
+
+/**
+ * The fine ground under each green (A6). A green nobody has surveyed finely comes back with
+ * no heights. The first golfer at a course waits about 20 s for this, so ask well ahead.
+ */
+export async function fetchCourseGreens(courseId: string): Promise<CourseGreens | null> {
+  const { data, error } = await supabase.functions.invoke<GreensResponse>('course-elevation', {
+    body: { courseId, greens: true },
+  });
+  if (error) throw error;
+  if (data?.error) throw new Error(data.error);
+  if (!data?.greens?.length) return null;
+  return {
+    courseId,
+    greens: data.greens.map(({ hole_number, base_cm, ...grid }) => ({ ...grid, holeNumber: hole_number, baseCm: base_cm })),
+  };
 }
 
 /** Postgres refused it, not the network: retrying would never succeed. */

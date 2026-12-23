@@ -1,4 +1,14 @@
-import { areaFor, covers, exportUrl, hasData, parseGeoTiff } from '../elevation';
+import {
+  areaFor,
+  covers,
+  coversGreens,
+  cropGreens,
+  exportUrl,
+  greensArea,
+  hasData,
+  openGeoTiff,
+  parseGeoTiff,
+} from '../elevation';
 
 /** A GeoTIFF the way USGS writes one: float32, uncompressed, tiled. */
 function tiff(rows: number, cols: number, tile: number, height: (r: number, c: number) => number, empty = false) {
@@ -105,5 +115,71 @@ describe('areaFor / covers', () => {
     expect(Math.max(area.rows, area.cols)).toBeLessThanOrEqual(250);
     expect(covers(placed(area), [{ coordinates: [[-118.2, 34.0], [-118.1, 34.1]] }])).toBe(true);
     expect(exportUrl(area)).toContain(`size=${area.cols}%2C${area.rows}`);
+  });
+});
+
+describe('greens', () => {
+  /** A square green `metres` across, its south-west corner at `lng`, `lat`. */
+  const green = (hole_number: number, lng: number, lat: number, metres = 20) => {
+    const d = metres / 111195;
+    const ring = [[lng, lat], [lng + d, lat], [lng + d, lat + d], [lng, lat + d], [lng, lat]];
+    return { hole_number, geometry: { type: 'Polygon', coordinates: [ring] } };
+  };
+  const greens = [green(1, -118.1, 34.1), green(2, -118.095, 34.103)];
+
+  it('asks for about 1 m cells over every green, from fine surveys only', () => {
+    const area = greensArea(greens)!;
+    expect(area.step * 111195).toBeCloseTo(1, 2);
+    expect(area.south).toBeLessThan(34.1);
+    expect(area.south + area.rows * area.step).toBeGreaterThan(34.103 + 20 / 111195);
+    expect(decodeURIComponent(exportUrl(area, { fineOnly: true }))).toContain('LowPS<=1.5');
+    expect(exportUrl(area)).not.toContain('mosaicRule');
+  });
+
+  it('caps the download with bigger cells, then gives up', () => {
+    const spread = (d: number) => greensArea([green(1, -118.1, 34.1), green(2, -118.1 + d, 34.1 + d)]);
+    const wide = spread(0.025)!;
+    expect(wide.rows * wide.cols).toBeLessThan(6_100_000);
+    expect(wide.step * 111195).toBeGreaterThan(1.05);
+    expect(spread(0.1)).toBeNull();
+    expect(greensArea([])).toBeNull();
+  });
+
+  it('leaves a green mapped the size of a fairway out of the download', () => {
+    expect(greensArea([green(1, -118.1, 34.1, 400)])).toBeNull();
+  });
+
+  // The fixture's cells are 0.0001 degrees, about 11 m, from -118, 34 at its top left.
+  const onFile = (hole: number) => green(hole, -117.998, 33.997, 40);
+  const slope = (r: number, c: number) => 100 + r * 0.01 + c * 0.1;
+
+  it('cuts each green out in centimetres, in the right place', () => {
+    const file = tiff(60, 60, 16, slope);
+    const [cut] = cropGreens(openGeoTiff(file), [onFile(7)]);
+    expect(cut!.hole_number).toBe(7);
+    expect(cut!.heights).toHaveLength(cut!.rows * cut!.cols);
+    expect(cut!.rows).toBeLessThan(10);
+    expect(covers(cut!, [onFile(7).geometry])).toBe(true);
+    const row = Math.round((34 - cut!.north) / 0.0001 - 0.5);
+    const col = Math.round((cut!.west + 118) / 0.0001 - 0.5);
+    expect((cut!.base_cm + cut!.heights[0]!) / 100).toBeCloseTo(slope(row, col), 1);
+    expect(cut!.heights[1]! - cut!.heights[0]!).toBe(10);
+    expect(Math.abs(cut!.heights[cut!.cols]! - cut!.heights[0]! - 1)).toBeLessThanOrEqual(1);
+  });
+
+  it('keeps no heights for a green with a gap in it, but remembers asking', () => {
+    const gap = cropGreens(openGeoTiff(tiff(60, 60, 16, (r, c) => (r === 28 && c === 22 ? -9999 : 50))), [onFile(7)]);
+    expect(gap[0]!.heights).toEqual([]);
+    expect(coversGreens(gap, [onFile(7)])).toBe(true);
+    const never = cropGreens(null, [onFile(7)]);
+    expect(never[0]!.heights).toEqual([]);
+    expect(coversGreens(never, [onFile(7)])).toBe(true);
+  });
+
+  it('asks again when a green has moved or a hole is new', () => {
+    const stored = cropGreens(openGeoTiff(tiff(60, 60, 16, slope)), [onFile(7)]);
+    expect(coversGreens(stored, [onFile(7)])).toBe(true);
+    expect(coversGreens(stored, [green(7, -117.996, 33.997)])).toBe(false);
+    expect(coversGreens(stored, [onFile(7), onFile(8)])).toBe(false);
   });
 });

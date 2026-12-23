@@ -273,6 +273,7 @@ be.
 - **Changing hole swipes:** the old hole slides off and the new one slides on from the side it
   lies. There are two maps for this. The spare one waits with the next hole already framed,
   because a single map shows grey squares until the imagery for a new hole arrives.
+- **`GREEN`** opens the green's heatmap (A6), on a hole that has one.
 - Attribution in the corner.
 
 Decided: satellite only. The drawn yardage-book diagram was considered and dropped. It
@@ -384,7 +385,35 @@ blue, off the outcome ramp's green and red, since neither is good or bad. A leve
   over every mapped hole, stores it in `course_elevations`, and the phone keeps a copy for
   the round. At San Gabriel it was within a yard of USGS's own 1 m figures on every hole.
 - **Outside the US** there is no data, so nothing is shown. Never "level".
-- **Off switch** in Settings, because slope usually isn't allowed in competition.
+- **Off switch** in Settings, because slope usually isn't allowed in competition. It covers
+  the green heatmap (A6) too.
+
+### A6. The green heatmap
+
+The shape of a green, a tap away from the hole map: `GREEN`, above the map's other buttons.
+The button is only there when the hole has the data.
+
+- **What it shows:** the mapped green filled with height bands, blue for low and amber for
+  high, arrows the way a ball rolls, longer for more slope, and the total fall in feet.
+  Played up the page, with the front and back named. The golfer's dot appears once they are
+  on the green, with a ring for how sure the phone is.
+- **Colours** are plays like's blue and amber, off the outcome ramp: high isn't good or bad.
+- **Bands** split the green's own fall into eight, but never finer than 5 cm, so a nearly
+  flat green shows few colours rather than the survey's noise. Heights are lightly smoothed.
+  Under 0.7% there is no arrow.
+- **Source:** the same USGS service, at about 1 m. `course-elevation` with `greens: true`
+  makes one request over the box around every mapped green, keeps each green plus 5 m, and
+  stores centimetres in `course_green_elevations`. It takes about 15 to 20 s the first time
+  anyone plays a course, so it starts with the round and apart from plays like. The phone
+  keeps a copy.
+- **Never a smooth guess.** The service fills gaps from 10 m or 30 m data without saying so,
+  which would draw a believable green that isn't there. The request is limited to surveys
+  with cells of 1.5 m or finer (`LowPS` in the service's catalogue), so anywhere else comes
+  back empty. Such a green, or one with any gap, is stored with no heights and gets no
+  button. The server asks again after 180 days, since surveys are still being flown.
+- **Asked again** when a green is mapped outside its stored grid.
+- **Limits:** US only. A green rebuilt since its survey is wrong, and nothing in the data
+  says so. An outline drawn a metre or two off takes in some of the bank beside it.
 
 ---
 

@@ -1182,6 +1182,8 @@ never a guessed yardage.
   from there to the green. More than a shot from the green, a second one plans a layup.
 * A **plays like** yardage, adjusted for uphill and downhill, sits beside the real one and
   never replaces it. US courses only, and it can be turned off for competition.
+* A **green heatmap** shows a green's high and low ground and which way it runs. US greens
+  with a fine survey only, and off with plays like.
 * **Re-center** frames the golfer, their targets and the green after the map has been moved.
 * A made putt moves on to the next hole's map.
 * Location is used only while a round is in progress, under When In Use permission.

@@ -137,6 +137,39 @@ export type Database = {
           },
         ];
       };
+      course_green_elevations: {
+        Row: {
+          course_id: string;
+          fetched_at: string;
+          greens: NonNullable<Json>;
+          source: string;
+          status: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          course_id: string;
+          fetched_at?: string;
+          greens: NonNullable<Json>;
+          source?: string;
+          status: string;
+        };
+        Update: {
+          course_id?: string;
+          fetched_at?: string;
+          greens?: NonNullable<Json>;
+          source?: string;
+          status?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "course_green_elevations_course_id_fkey";
+            columns: ["course_id"];
+            isOneToOne: true;
+            referencedRelation: "courses";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       course_hole_features: {
         Row: {
           course_id: string;

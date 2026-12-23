@@ -7,6 +7,7 @@ import { BarBelowContext } from '../components/Screen';
 import { useInvites } from '../hooks/useInvites';
 
 import { CourseSearchScreen } from '../screens/round/CourseSearchScreen';
+import { GreenHeatmapScreen } from '../screens/round/GreenHeatmapScreen';
 import { GroupScreen } from '../screens/round/GroupScreen';
 import { GuestScoresScreen } from '../screens/round/GuestScoresScreen';
 import { JoinGroupScreen } from '../screens/round/JoinGroupScreen';
@@ -105,6 +106,11 @@ function RoundNavigator() {
         name="HoleTracker"
         component={HoleTrackerScreen}
         options={{ headerShown: false, gestureEnabled: false }}
+      />
+      <Stack.Screen
+        name="GreenHeatmap"
+        component={GreenHeatmapScreen}
+        options={({ route }) => ({ title: `Hole ${route.params.holeNumber} green`, headerBackTitle: 'Round' })}
       />
       <Stack.Screen
         name="RoundScorecard"

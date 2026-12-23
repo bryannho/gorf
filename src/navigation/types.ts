@@ -87,6 +87,8 @@ export type RoundStackParamList = {
   GuestScores: { groupId: string; guestId: string };
   /** The round being played: the hole map, with shot entry over it. `entry` opens it there. */
   HoleTracker: { entry?: boolean } | undefined;
+  /** The shape of one hole's green, from the hole map (A6). */
+  GreenHeatmap: { holeNumber: number };
   /**
    * The card, mid-round. `holedOut` is set only when the last putt on the last hole
    * has dropped — it swaps the emphasis from "back to the hole" to "finish".

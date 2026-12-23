@@ -101,6 +101,11 @@ export function HoleTrackerScreen({ navigation, route }: Props) {
   );
   const hole = round ? round.holes[round.currentHole] : undefined;
 
+  const openGreen = useCallback(
+    (holeNumber: number) => navigation.navigate('GreenHeatmap', { holeNumber }),
+    [navigation],
+  );
+
   const goToHole = useCallback(
     (holeNumber: number) => {
       commitFeedback();
@@ -264,7 +269,7 @@ export function HoleTrackerScreen({ navigation, route }: Props) {
       {/* White on satellite here; the app's own dark one again on whatever is pushed over. */}
       {focused ? <StatusBar style="light" /> : null}
 
-      <HoleMap holeNumber={hole.holeNumber} insetTop={controlsBottom} insetBottom={dockHeight} />
+      <HoleMap holeNumber={hole.holeNumber} insetTop={controlsBottom} insetBottom={dockHeight} onOpenGreen={openGreen} />
 
       <HoleStep label="Previous hole" to={previousHole} side="left" dockHeight={dockHeight} onGo={goToHole} />
       <HoleStep label="Next hole" to={nextHole} side="right" dockHeight={dockHeight} onGo={goToHole} />

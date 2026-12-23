@@ -207,6 +207,20 @@ export const mapOverlay = {
   labelScrim: 'rgba(20, 33, 28, 0.78)',
 } as const;
 
+/**
+ * The green heatmap: low ground to high, on paper. The slope arrows' blue and amber with
+ * a neutral middle, and like them off the outcome ramp, since high isn't good or bad.
+ * Each arm darkens toward its end, so low and high part from the middle in greyscale too.
+ */
+export const greenHeat = {
+  bands: ['#5B97C0', '#84B1D0', '#ABCBDF', '#D2E0E4', '#F1E7CF', '#F2D49A', '#EBBD66', '#DDA23A'],
+  edge: palette.ink,
+  arrow: palette.ink,
+  you: palette.ink,
+  youRing: palette.white,
+  accuracy: 'rgba(20, 33, 28, 0.35)',
+} as const;
+
 export const spacing = {
   xxs: 2,
   xs: 4,
@@ -392,6 +406,8 @@ export const sizes = {
   /** The least line worth drawing either side of a yardage. */
   mapStub: 10,
   slopeArrow: 14,
+  /** The green heatmap's arrows: length by slope between two limits, barb, and line. */
+  greenArrow: { min: 12, max: 34, perPercent: 4, head: 4, stroke: 1.75 },
   /** The handle at the top of the shot-entry sheet. */
   grabberWidth: 36,
   grabberHeight: 4,

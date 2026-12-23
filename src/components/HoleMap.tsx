@@ -29,6 +29,7 @@ import {
   type PlacedTarget,
 } from '../geo/holeMap';
 import { playsLike } from '../geo/elevation';
+import { gridUnder } from '../geo/greenSurface';
 import { distanceM, yardsBetween, type LatLng } from '../geo/math';
 import { shotRange } from '../geo/shotRange';
 import { useActiveRound } from '../hooks/useActiveRound';
@@ -45,6 +46,8 @@ type HoleMapProps = {
   /** Points of the map covered by controls, which the hole is framed clear of. */
   insetTop: number;
   insetBottom: number;
+  /** Opens the green's heatmap. Offered only on a hole that has one. */
+  onOpenGreen: (holeNumber: number) => void;
 };
 
 const toMap = (p: LatLng): MapLatLng => ({ latitude: p.lat, longitude: p.lng });
@@ -110,7 +113,7 @@ function fitShot(from: LatLng | null, to: LatLng | null): HoleFit | null {
  * hole is a swipe between two finished pictures. With one map there is a gap while its
  * camera moves, then grey squares until the imagery arrives.
  */
-export function HoleMap({ holeNumber, insetTop, insetBottom }: HoleMapProps) {
+export function HoleMap({ holeNumber, insetTop, insetBottom, onOpenGreen }: HoleMapProps) {
   const { round } = useActiveRound();
   const { width } = useWindowDimensions();
   const holes = round?.holes;
@@ -181,7 +184,14 @@ export function HoleMap({ holeNumber, insetTop, insetBottom }: HoleMapProps) {
             accessibilityElementsHidden={!inFront}
             importantForAccessibility={inFront ? 'auto' : 'no-hide-descendants'}
           >
-            <OneHole slot={slot} holeNumber={hole} insetTop={insetTop} insetBottom={insetBottom} onFramed={onFramed} />
+            <OneHole
+              slot={slot}
+              holeNumber={hole}
+              insetTop={insetTop}
+              insetBottom={insetBottom}
+              onOpenGreen={onOpenGreen}
+              onFramed={onFramed}
+            />
           </Animated.View>
         );
       })}
@@ -205,9 +215,9 @@ type OneHoleProps = HoleMapProps & { slot: 0 | 1; onFramed: (slot: 0 | 1, holeNu
  * view is centred from a stale first layout on iOS and lands several points off. The
  * one write this makes is a dragged shot dot (Phase 14).
  */
-function OneHole({ slot, holeNumber, insetTop, insetBottom, onFramed }: OneHoleProps) {
+function OneHole({ slot, holeNumber, insetTop, insetBottom, onOpenGreen, onFramed }: OneHoleProps) {
   const { round, dispatch } = useActiveRound();
-  const { fix, geometry, elevation } = useRoundGeo();
+  const { fix, geometry, elevation, greens } = useRoundGeo();
   const { clubs } = useClubBag();
   const range = useMemo(() => shotRange(clubs), [clubs]);
   const mapRef = useRef<MapView>(null);
@@ -218,6 +228,7 @@ function OneHole({ slot, holeNumber, insetTop, insetBottom, onFramed }: OneHoleP
   const green = hole?.green ?? geo?.greenCentre ?? null;
   const path = useMemo(() => holePath(geo, green), [geo, green]);
   const origin = mapOrigin(fix, geo, green);
+  const hasGreenMap = useMemo(() => gridUnder(greens, geo?.greenPolygons ?? []) !== null, [greens, geo]);
 
   // --- the targets ---------------------------------------------------------------
   // What the golfer has decided, remembered with its hole so the next hole starts
@@ -656,6 +667,19 @@ function OneHole({ slot, holeNumber, insetTop, insetBottom, onFramed }: OneHoleP
         : null}
 
       <View style={[styles.foot, { bottom: insetBottom + spacing.xs }]} pointerEvents="box-none">
+        {hasGreenMap ? (
+          <Pressable
+            onPress={() => {
+              tapFeedback();
+              onOpenGreen(holeNumber);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Green slopes"
+            style={({ pressed }) => [styles.pill, pressed && styles.pressed]}
+          >
+            <Text style={styles.pillText}>GREEN</Text>
+          </Pressable>
+        ) : null}
         {plan.canLayUp ? (
           <Pressable
             onPress={toggleLayUp}

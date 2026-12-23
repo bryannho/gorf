@@ -198,6 +198,13 @@ select ok(not has_table_privilege('authenticated', 'public.course_elevations', '
   'a client cannot read course_elevations');
 select ok(has_table_privilege('service_role', 'public.course_elevations', 'insert'),
   'the Edge Function can write it');
+select ok(not has_table_privilege('authenticated', 'public.course_green_elevations', 'select')
+  and not has_table_privilege('anon', 'public.course_green_elevations', 'select'),
+  'a client cannot read course_green_elevations');
+select ok(has_table_privilege('service_role', 'public.course_green_elevations', 'insert'),
+  'the Edge Function can write that too');
+select ok((select relrowsecurity from pg_class where oid = 'public.course_green_elevations'::regclass),
+  'and row level security is on');
 
 select * from finish();
 rollback;

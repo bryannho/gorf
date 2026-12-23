@@ -22,8 +22,18 @@ export type ElevationGrid = {
   heights: (number | null)[];
 };
 
-/** Metres above sea level at `p`, between the four nearest cells. Null off the grid. */
-export function elevationM(grid: ElevationGrid, p: LatLng): number | null {
+/** Heights on a regular grid, whatever their unit. `null` where there is no data. */
+export type HeightGrid = {
+  north: number;
+  west: number;
+  step: number;
+  rows: number;
+  cols: number;
+  heights: (number | null)[];
+};
+
+/** The grid's own figure at `p`, between the four nearest cells. Null off the grid. */
+export function sampleGrid(grid: HeightGrid, p: LatLng): number | null {
   const y = (grid.north - p.lat) / grid.step;
   const x = (p.lng - grid.west) / grid.step;
   if (!(y >= 0 && x >= 0 && y <= grid.rows - 1 && x <= grid.cols - 1)) return null;
@@ -37,8 +47,13 @@ export function elevationM(grid: ElevationGrid, p: LatLng): number | null {
   if (nw === null || ne === null || sw === null || se === null) return null;
   const fy = y - row;
   const fx = x - col;
-  const dm = (nw * (1 - fx) + ne * fx) * (1 - fy) + (sw * (1 - fx) + se * fx) * fy;
-  return (dm + grid.baseDm) / 10;
+  return (nw * (1 - fx) + ne * fx) * (1 - fy) + (sw * (1 - fx) + se * fx) * fy;
+}
+
+/** Metres above sea level at `p`. Null off the grid. */
+export function elevationM(grid: ElevationGrid, p: LatLng): number | null {
+  const dm = sampleGrid(grid, p);
+  return dm === null ? null : (dm + grid.baseDm) / 10;
 }
 
 export type PlaysLike = {

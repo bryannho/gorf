@@ -170,7 +170,7 @@ export function SettingsScreen({ navigation }: Props) {
         <View style={styles.readonly}>
           <Text style={styles.label}>Plays like</Text>
           <Text style={styles.linkSubtitle}>
-            Adjusts for slope. US only. Turn off for tournaments.
+            Slope and green maps. US only. Turn off for tournaments.
           </Text>
         </View>
         <View style={styles.segment}>
