@@ -230,9 +230,12 @@ be.
 - **The hole's length up top**, from the card's yardage, or measured along the mapped
   hole when the tee set has none.
 - **A target is always set.**
-  - **Suggested:** a par 3 aims at the green. A par 4 or 5 aims 230 yards down the hole
-    line, so it follows a dogleg. It never leaves less than 100 yards to the green, and
-    becomes the green once the green is one shot (250 yards) away.
+  - **Suggested:** a par 3 aims at the green. A par 4 or 5 aims one shot down the hole
+    line, so it follows a dogleg. It leaves at least 100 yards to the green where that
+    still makes a shot, and becomes the green once the green is one shot away.
+  - **One shot is the golfer's own:** the driver's carry on the tee, and from anywhere
+    else the carry of the longest club after driver (`shotRange.ts`). Carries are typed
+    into the club bag. Until they are, a shot is 230 yards and a green is in reach at 250.
   - **Adjusted:** a spot that misses the mapped fairway is moved onto it.
   - **From where you are:** measured from your position along the hole, so in the
     fairway it suggests your next shot.
@@ -240,22 +243,32 @@ be.
     the suggestion and the whole hole.
 - **A second target, for laying up,** when the green is more than one shot away.
   - **When it shows:** from the start if a drive would still leave over a shot, which is
-    most par 5s. Otherwise `+ LAYUP` adds it, on a long par 4 or anywhere over 250 yards
+    most par 5s. Otherwise `+ LAYUP` adds it, on a long par 4 or anywhere over one shot
     out, and the same button takes it away. Never on a par 3.
   - **Judged from where you stand,** not from where the first target has been dragged, so
     it doesn't come and go under your finger.
   - **Where it goes:** short of the green by 100 yards. A tap moves the nearer target.
   - **The plan carries forward.** Walk up to the first target and the second becomes the
     shot in hand. Come within one shot of the green and the target is the green.
-  - **Drawn as map geometry,** see-through with a crosshair, and the lines stop at its
-    edge. Not a `Marker`: a marker's custom view is centred from a stale first layout on
+  - **Drawn as map geometry:** four corner brackets and a dot, open in between, and the
+    lines stop at its edge. Not a `Marker`: a marker's custom view is centred from a stale first layout on
     iOS and lands several points off the line.
-- **A leg per shot:** a solid line from you (or the tee) to the first target, and dashed
-  lines from there to the green. Each leg's yardage is drawn on the map at its midpoint.
+- **A leg per shot:** a solid line from you (or the tee) to the first target, and dotted
+  lines from there to a dot at the green's centre. Each line opens in the middle for its yardage, which has a
+  dark edge rather than a box. A leg too short to open carries it alongside.
+- **Drawn over the map while a target is dragged,** not in it: `react-native-maps` removes and
+  re-adds a line on every change, which flickers. It goes back into the map on release.
+- **Yardages are set in the display face,** on the map and under it, like the hole number.
 - **You vs the tee:** the map measures from you only within 100 m of the hole.
   Otherwise, on another hole or previewing the next, it measures from the tee.
 - **No hazard yardages.** They were built and taken out: putting the target on the bunker
   answers the same question, and the rows cost map.
+- **Re-center** (the crosshair icon) frames the shot in hand: you at the bottom, the green
+  at the top, your targets in view. It keeps the targets where you put them. `RESET` is the other one: back
+  to the suggested targets and the whole hole.
+- **Changing hole swipes:** the old hole slides off and the new one slides on from the side it
+  lies. There are two maps for this. The spare one waits with the next hole already framed,
+  because a single map shows grey squares until the imagery for a new hole arrives.
 - Attribution in the corner.
 
 Decided: satellite only. The drawn yardage-book diagram was considered and dropped. It
@@ -351,6 +364,24 @@ gained. Both stay in §28.
 **Rounds before G3** have no positions. They show `—` and add to *attempts*, not
 *observations*. Positions can't be backfilled.
 
+### A5. Plays like (slope)
+
+A second yardage with the climb or drop in it, always beside the real one and never in its
+place: an arrow for uphill or downhill and the adjusted number, `M 142 ↑148` in the
+yardage line and `↑148` under a leg's yardage on the map. Uphill is amber and downhill is
+blue, off the outcome ramp's green and red, since neither is good or bad. A level shot shows no second number.
+
+- **The rule:** a yard longer per yard of climb, a yard shorter per yard of drop. No wind,
+  temperature or altitude. Layups and "in reach" still go by the real yardage.
+- **The heights** are the ground's, under both ends of the shot, not the phone's GPS
+  altitude, which is off by more than most greens climb.
+- **Source:** the USGS 3D Elevation Program, which is US public domain. The
+  `course-elevation` Edge Function asks once per course for a grid of about 10 m cells
+  over every mapped hole, stores it in `course_elevations`, and the phone keeps a copy for
+  the round. At San Gabriel it was within a yard of USGS's own 1 m figures on every hole.
+- **Outside the US** there is no data, so nothing is shown. Never "level".
+- **Off switch** in Settings, because slope usually isn't allowed in competition.
+
 ---
 
 ## Part B — Friends
@@ -372,7 +403,9 @@ App Store review requires these before any of the fun parts ship:
     primary key (requester_id, addressee_id)
   );
   ```
-  Discovery is by exact username or a share link (`expo-linking` is already installed).
+  Discovery is by username search (`search_golfers()`: part of a username, two characters
+  or more, 20 results) or a share link. It was exact-username-only at first, which was too
+  fussy in use. Search returns usernames, never names, and skips blocked golfers.
   No browsable directory and no contact-book upload in v1.
 - **Blocking and reporting.** A `blocks` table and a `reports` table. A block removes
   the friendship, hides each user from the other, and stops group invites. Apple

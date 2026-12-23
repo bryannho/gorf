@@ -71,7 +71,7 @@ export async function updateProfileName(userId: string, name: string): Promise<v
 export async function fetchClubBag(userId: string): Promise<UserClub[]> {
   const { data, error } = await supabase
     .from('user_clubs')
-    .select('id, club, label, sort_order')
+    .select('id, club, label, sort_order, carry_yards')
     .eq('user_id', userId)
     .order('sort_order', { ascending: true });
 
@@ -81,6 +81,7 @@ export async function fetchClubBag(userId: string): Promise<UserClub[]> {
     club: assertClub(row.club),
     label: row.label,
     sortOrder: row.sort_order,
+    carryYards: row.carry_yards,
   }));
 }
 
@@ -96,7 +97,12 @@ export async function removeClubFromBag(clubRowId: string): Promise<void> {
   if (error) throw error;
 }
 
-/** Persists a whole reordered bag in one round trip. */
+export async function setClubCarry(clubRowId: string, carryYards: number | null): Promise<void> {
+  const { error } = await supabase.from('user_clubs').update({ carry_yards: carryYards }).eq('id', clubRowId);
+  if (error) throw error;
+}
+
+/** Persists a whole reordered bag in one round trip. Carries aren't sent, so they're kept. */
 export async function reorderClubBag(userId: string, ordered: UserClub[]): Promise<void> {
   const rows = ordered.map((c, index) => ({
     id: c.id,

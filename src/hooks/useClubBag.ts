@@ -7,7 +7,9 @@ import {
   removeClubFromBag,
   reorderClubBag,
   resetClubBag,
+  setClubCarry,
 } from '../api/profile';
+import { describeError } from '../lib/errors';
 import { useAuth } from './useAuth';
 import type { Club, UserClub } from '../types/domain';
 
@@ -101,12 +103,36 @@ export function useClubBag() {
     [user],
   );
 
+  /** Optimistic, and put back with the reason if the server refuses it or can't be reached. */
+  const setCarry = useCallback(
+    async (clubRowId: string, carryYards: number | null) => {
+      if (!user) return;
+      const before = clubs.find((c) => c.id === clubRowId)?.carryYards ?? null;
+      const put = (yards: number | null) =>
+        setClubs((prev) => prev.map((c) => (c.id === clubRowId ? { ...c, carryYards: yards } : c)));
+      put(carryYards);
+      try {
+        await setClubCarry(clubRowId, carryYards);
+        setError(null);
+        // The hole map reads the cache first, and may be opened with no signal.
+        await writeCachedBag(
+          user.id,
+          clubs.map((c) => (c.id === clubRowId ? { ...c, carryYards } : c)),
+        );
+      } catch (e) {
+        put(before);
+        setError(describeError(e));
+      }
+    },
+    [user, clubs],
+  );
+
   const reset = useCallback(async () => {
     await resetClubBag();
     await reload();
   }, [reload]);
 
-  return { clubs, loading, error, reload, add, remove, reorder, reset };
+  return { clubs, loading, error, reload, add, remove, reorder, reset, setCarry };
 }
 
 // --- offline cache -----------------------------------------------------------
@@ -120,7 +146,9 @@ async function readCachedBag(userId: string): Promise<UserClub[] | null> {
     const parsed = JSON.parse(raw) as Partial<CachedBag>;
     // Guard against a bag left behind by a previous account on the same device.
     if (parsed.userId !== userId || !Array.isArray(parsed.clubs)) return null;
-    return parsed.clubs.length > 0 ? parsed.clubs : null;
+    // A bag cached before carries existed has no field for them.
+    const clubs = parsed.clubs.map((c) => ({ ...c, carryYards: c.carryYards ?? null }));
+    return clubs.length > 0 ? clubs : null;
   } catch {
     return null;
   }

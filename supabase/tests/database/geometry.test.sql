@@ -193,5 +193,11 @@ select ok(has_function_privilege('authenticated', 'public.green_centres(uuid)', 
           'green_centres can be called by a signed-in golfer');
 reset role;
 
+-- Ground heights are read through the Edge Function only.
+select ok(not has_table_privilege('authenticated', 'public.course_elevations', 'select'),
+  'a client cannot read course_elevations');
+select ok(has_table_privilege('service_role', 'public.course_elevations', 'insert'),
+  'the Edge Function can write it');
+
 select * from finish();
 rollback;

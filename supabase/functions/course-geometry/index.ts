@@ -101,16 +101,20 @@ async function loadCourseContext(
 
   const { data: holes, error: holeError } = await admin
     .from('tee_set_holes')
-    .select('hole_number, par, tee_sets!inner(course_id, hole_count)')
+    .select('hole_number, par, yardage, tee_sets!inner(course_id, hole_count)')
     .eq('tee_sets.course_id', courseId);
   if (holeError) throw holeError;
 
   const pars = new Map<number, Set<number>>();
+  const longestYards = new Map<number, number>();
   let holeCount = 9;
-  for (const row of (holes ?? []) as { hole_number: number; par: number }[]) {
+  for (const row of (holes ?? []) as { hole_number: number; par: number; yardage: number | null }[]) {
     const set = pars.get(row.hole_number) ?? new Set<number>();
     set.add(row.par);
     pars.set(row.hole_number, set);
+    if (row.yardage !== null) {
+      longestYards.set(row.hole_number, Math.max(row.yardage, longestYards.get(row.hole_number) ?? 0));
+    }
     if (row.hole_number > 9) holeCount = 18;
   }
 
@@ -121,6 +125,7 @@ async function loadCourseContext(
     lat: course.latitude,
     lng: course.longitude,
     pars,
+    longestYards,
     holeCount,
   };
 }

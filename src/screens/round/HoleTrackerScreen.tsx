@@ -20,6 +20,7 @@ import { toParTone } from '../../components/shotTone';
 import { YardageLine, type YardageNote } from '../../components/YardageLine';
 import { holeGeometry } from '../../geo/courseGeometry';
 import { holePath, mapOrigin, measuredHoleYards } from '../../geo/holeMap';
+import { playsLike } from '../../geo/elevation';
 import { canMarkGreen, greenYardages, MARK_MAX_ACCURACY_M } from '../../geo/yardage';
 import { standingsLine, withLocalRound } from '../../group/standings';
 import { useActiveRound } from '../../hooks/useActiveRound';
@@ -53,7 +54,7 @@ type Props = NativeStackScreenProps<RoundStackParamList, 'HoleTracker'>;
 export function HoleTrackerScreen({ navigation, route }: Props) {
   const { round, dispatch, failedHoles, retryFailedSyncs } = useActiveRound();
   const { isOnline } = useNetwork();
-  const { fix, permission, geometry } = useRoundGeo();
+  const { fix, permission, geometry, elevation } = useRoundGeo();
   const { user } = useAuth();
   const { invites } = useInvites();
   const insets = useSafeAreaInsets();
@@ -241,6 +242,7 @@ export function HoleTrackerScreen({ navigation, route }: Props) {
     <View style={styles.yardage}>
       <YardageLine
         yardages={yardages}
+        playsLike={playsLike(elevation, origin?.point ?? null, mapGreen)}
         note={yardageNote}
         onMarkGreen={showMarkGreen ? onMarkGreen : undefined}
         action={action}
@@ -392,7 +394,7 @@ const styles = StyleSheet.create({
   hole: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   holeNumber: { ...typography.statValue, color: colors.textInverse },
   holePar: { ...typography.count, color: colors.textInverseMuted },
-  holeYards: { ...typography.figure, color: colors.textInverse },
+  holeYards: { ...typography.yardageSm, color: colors.textInverse },
   scoreChip: { paddingHorizontal: spacing.md },
   score: { ...typography.figureLg },
   disabled: { opacity: 0.25 },

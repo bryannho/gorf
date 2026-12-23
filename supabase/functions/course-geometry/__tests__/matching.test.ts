@@ -48,6 +48,7 @@ function course(overrides: Partial<CourseContext> = {}): CourseContext {
     lat: ORIGIN.lat,
     lng: ORIGIN.lng,
     pars: new Map(),
+    longestYards: new Map(),
     holeCount: 18,
     ...overrides,
   };
@@ -176,6 +177,21 @@ describe('matchCourse', () => {
     expect(result.status).toBe('OK');
     expect(result.coverage.find((c) => c.hole_number === 7)?.coverage).toBe('NONE');
     expect(result.warnings.join(' ')).toMatch(/Hole 7/);
+  });
+
+  it('keeps a hole whose par tag is wrong but whose length matches the scorecard', () => {
+    const elements = nine(0).map((el) =>
+      el.tags?.golf === 'hole' ? { ...el, tags: { ...el.tags, par: el.tags.ref === '7' ? '5' : '4' } } : el,
+    );
+    const pars = new Map(Array.from({ length: 9 }, (_, i) => [i + 1, new Set([4])] as const));
+    // Every fixture line is 300 m: 328 yards.
+    const hole7 = (yards: number) =>
+      matchCourse(elements, course({ holeCount: 9, pars, longestYards: new Map([[7, yards]]) })).coverage.find(
+        (c) => c.hole_number === 7,
+      )?.coverage;
+
+    expect(hole7(340)).toBe('OSM');
+    expect(hole7(480)).toBe('NONE');
   });
 
   it('refuses the whole match when many pars disagree — the wrong course, not a slip', () => {

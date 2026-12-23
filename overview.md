@@ -1180,6 +1180,9 @@ never a guessed yardage.
 * The Lock Screen Live Activity shows the middle yardage.
 * A **target** is suggested on every hole. Drag it to read the distance to any point, and
   from there to the green. More than a shot from the green, a second one plans a layup.
+* A **plays like** yardage, adjusted for uphill and downhill, sits beside the real one and
+  never replaces it. US courses only, and it can be turned off for competition.
+* **Re-center** frames the golfer, their targets and the green after the map has been moved.
 * A made putt moves on to the next hole's map.
 * Location is used only while a round is in progress, under When In Use permission.
 
@@ -1210,8 +1213,9 @@ Design detail: [gps-and-social-spec.md](gps-and-social-spec.md) Part B.
 
 ## Friends
 
-* Every golfer has a unique username. Friends are added by exact username or by a
-  share link. There's no browsable directory.
+* Every golfer has a unique username. Friends are added by searching usernames
+  or by a share link. Search shows usernames only, never names, and there's no
+  directory to browse.
 * Friend requests must be accepted.
 * Any golfer can be blocked or reported.
 

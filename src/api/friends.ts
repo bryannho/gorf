@@ -70,6 +70,27 @@ export async function listFriends(): Promise<FriendRow[]> {
   }));
 }
 
+export type GolferMatch = {
+  userId: string;
+  username: string;
+  /** Where the two of you already stand, or null if nobody has asked. */
+  state: FriendState | null;
+};
+
+/** The server answers nothing below this, so there is no point asking. */
+export const MIN_GOLFER_QUERY = 2;
+
+/** Golfers whose username contains `query`, best match first. Usernames only, never names. */
+export async function searchGolfers(query: string): Promise<GolferMatch[]> {
+  const { data, error } = await supabase.rpc('search_golfers', { p_query: query });
+  if (error) throw error;
+  return (data ?? []).map((row) => ({
+    userId: row.user_id,
+    username: row.username,
+    state: row.state === null ? null : asState(row.state),
+  }));
+}
+
 /**
  * Asks by exact username. Resolves to `ACCEPTED` when the other golfer had already
  * asked — asking back is how you say yes — and `PENDING` otherwise.
@@ -227,8 +248,8 @@ export async function fetchFriendRound(roundId: string): Promise<FriendRound | n
 // --- share links --------------------------------------------------------------
 
 /**
- * `gorf://friend/<username>` — the share-link half of "exact username or share link"
- * (B1). Opening it lands on Add Friend with the name filled in; nothing is sent
+ * `gorf://friend/<username>` — the share-link half of "username search or share
+ * link" (B1). Opening it lands on Friends with the name searched for; nothing is sent
  * until the golfer taps.
  */
 export function friendLink(username: string): string {

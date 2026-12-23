@@ -135,7 +135,12 @@ export type UserClub = {
   club: Club;
   label: string | null;
   sortOrder: number;
+  /** What the golfer says they carry it. Null when they haven't said. */
+  carryYards: number | null;
 };
+
+/** The carries the database accepts. */
+export const CARRY_YARDS = { min: 10, max: 400 } as const;
 
 // --- courses -----------------------------------------------------------------
 

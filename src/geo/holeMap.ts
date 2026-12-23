@@ -8,6 +8,7 @@ import {
   unproject,
   type LatLng,
 } from './math';
+import { STOCK_RANGE, type ShotRange } from './shotRange';
 
 /**
  * The arithmetic behind the hole map (gps-and-social-spec.md A3, Phase 13): where to
@@ -55,7 +56,7 @@ export function mapOrigin(
 
 /**
  * Whether the golfer is standing over a shot too long to reach the green: on the hole,
- * and more than `ONE_SHOT_M` from it, by the same straight line the yardage shows.
+ * and further from it than their longest club after driver, by the same straight line the yardage shows.
  *
  * Only once they have left the spot of their last shot. A drive is often logged on the
  * tee, where every par 4 is out of range and the next shot isn't played from anyway.
@@ -66,12 +67,13 @@ export function isOutOfRange(input: {
   green: LatLng | null;
   /** Where the last shot was played, if it's known; the tee stands in when it isn't. */
   lastPlayedFrom: LatLng | null;
+  range?: ShotRange;
 }): boolean {
   const { fix, hole, green } = input;
   if (!fix || !green || mapOrigin(fix, hole, green)?.fromTee !== false) return false;
   const left = input.lastPlayedFrom ?? hole?.holeLine?.[0] ?? null;
   if (!left || distanceM(fix, left) < REACHED_M) return false;
-  return distanceM(fix, green) > ONE_SHOT_M;
+  return distanceM(fix, green) > (input.range ?? STOCK_RANGE).fairway.reachM;
 }
 
 function alongPath(path: LatLng[], p: LatLng): { along: number; side: number } {
@@ -141,21 +143,35 @@ export function pointAlong(path: LatLng[], metres: number): LatLng {
   return path[path.length - 1] as LatLng;
 }
 
-/** How far a suggested target sits from where the golfer plays: a solid drive. */
-const TARGET_CARRY_M = 230 * 0.9144;
 /** A target never leaves less than this to the green — a wedge, not a chip. */
 const MIN_LEAVE_M = 100 * 0.9144;
-/** Within this of the green it's one shot, so there is one target and it is the green. */
-export const ONE_SHOT_M = 250 * 0.9144;
 /** Two targets closer together than this are one target. */
 const MIN_LEG_M = 50 * 0.9144;
 /** Getting this close to a target is having played to it; this far from a shot, leaving it. */
 export const REACHED_M = 40 * 0.9144;
+/** This close to a mapped tee is standing on it. */
+const ON_TEE_M = 15;
+
+/**
+ * Whether the shot in hand is a tee shot, so the driver's distance applies. The hole line
+ * starts at the back tees, and a forward tee can be well down it, so the mapped tees count
+ * as well as the line's first few yards.
+ */
+function isOnTee(origin: LatLng | null, fromM: number, tees: Polygon[]): boolean {
+  if (!origin || fromM < REACHED_M) return true;
+  return tees.some((tee) => pointInRings(origin, tee) || tee.some((ring) => distanceToLineM(origin, ring) <= ON_TEE_M));
+}
+
+/** `carry` down the hole, but leaving a wedge in; halfway if that's hardly a shot. */
+function legM(left: number, carryM: number): number {
+  return left - MIN_LEAVE_M >= MIN_LEG_M ? Math.min(carryM, left - MIN_LEAVE_M) : left / 2;
+}
 
 /**
  * Where to aim before the golfer has said otherwise (B3 hole map): a par 3 goes at
- * the green; on a par 4 or 5, a drive-length down the hole line — so it follows a
- * dogleg — never leaving less than a wedge in, and the green itself once it is
+ * the green; on a par 4 or 5, the golfer's own distance down the hole line: driver from
+ * the tee, their longest other club from anywhere else It follows a
+ * dogleg, never leaving less than a wedge in, and the green itself once it is
  * one shot away. Measured from wherever the golfer is along the hole, so a golfer
  * already in the fairway gets their next shot, not the tee shot they've played.
  *
@@ -168,17 +184,20 @@ export function suggestedTarget(input: {
   green: LatLng | null;
   origin: LatLng | null;
   fairways: Polygon[];
+  tees?: Polygon[];
+  range?: ShotRange;
 }): LatLng | null {
-  const { par, path, green, origin, fairways } = input;
+  const { par, path, green, origin, fairways, tees = [], range = STOCK_RANGE } = input;
   if (!green) return null;
   if (par <= 3 || !path) return green;
 
   const total = pathLength(path);
   const from = origin ? Math.max(0, Math.min(total, alongPath(path, origin).along)) : 0;
   const left = total - from;
-  if (left <= ONE_SHOT_M) return green;
+  const shot = isOnTee(origin, from, tees) ? range.tee : range.fairway;
+  if (left <= shot.reachM) return green;
 
-  const along = from + Math.min(TARGET_CARRY_M, left - MIN_LEAVE_M);
+  const along = from + legM(left, shot.carryM);
   const spot = pointAlong(path, along);
   return onFairway(spot, path, along, fairways) ?? spot;
 }
@@ -202,8 +221,8 @@ export type TargetPlan = {
  * the one after it.
  *
  * The second is there from the start when a drive still wouldn't leave the green in
- * reach — a par 5 — and is `layUp`, the golfer's say, anywhere else over a shot out.
- * That is judged from where the golfer stands, not from where they have dragged the
+ * reach of the golfer's longest club after driver (most par 5s), and is `layUp`, the
+ * golfer's say, anywhere else over a shot out. That is judged from where the golfer stands, not from where they have dragged the
  * first target, so it never comes and goes under their finger.
  *
  * A target is dropped once the golfer has walked up to it, and the next takes its place:
@@ -219,8 +238,10 @@ export function planTargets(input: {
   placed: (PlacedTarget | null)[];
   /** Whether to lay up, as last asked for and from where. */
   layUp: { on: boolean; fromM: number } | null;
+  tees?: Polygon[];
+  range?: ShotRange;
 }): TargetPlan {
-  const { par, path, green, origin, fairways } = input;
+  const { par, path, green, origin, fairways, tees = [], range = STOCK_RANGE } = input;
   if (!path || !green) {
     const only = input.placed[0] ?? null;
     const point = only?.point ?? green;
@@ -231,6 +252,7 @@ export function planTargets(input: {
   const along = (p: LatLng) => Math.max(0, Math.min(total, alongPath(path, p).along));
   const fromM = origin ? along(origin) : 0;
   const left = total - fromM;
+  const shot = isOnTee(origin, fromM, tees) ? range.tee : range.fairway;
 
   // Walked up to since it was placed. A target put down close by on purpose is kept:
   // the golfer hasn't moved since.
@@ -238,18 +260,18 @@ export function planTargets(input: {
   let placed = input.placed.slice(0, 2);
   while (placed[0] && reached(placed[0])) placed = placed.slice(1);
   // One shot away now, and it wasn't when this was planned: the shot is the green.
-  if (left <= ONE_SHOT_M) placed = placed.map((t) => (t && total - t.fromM > ONE_SHOT_M ? null : t));
+  if (left <= shot.reachM) placed = placed.map((t) => (t && total - t.fromM > shot.reachM ? null : t));
 
-  const canLayUp = par > 3 && left > ONE_SHOT_M;
+  const canLayUp = par > 3 && left > shot.reachM;
   // Asked for one shot ago is asked about a different shot.
   const layUp = input.layUp && fromM - input.layUp.fromM <= REACHED_M ? input.layUp.on : null;
-  const two = canLayUp && (layUp ?? left - TARGET_CARRY_M > ONE_SHOT_M);
+  const two = canLayUp && (layUp ?? left - shot.carryM > range.fairway.reachM);
 
-  const first = placed[0]?.point ?? suggestedTarget({ par, path, green, origin, fairways });
+  const first = placed[0]?.point ?? suggestedTarget({ par, path, green, origin, fairways, tees, range });
   if (!first) return { targets: [], placed: [], canLayUp, fromM };
   if (!two) return { targets: [first], placed: [placed[0] ?? null], canLayUp, fromM };
 
-  const second = placed[1]?.point ?? layUpFrom(first, path, fairways);
+  const second = placed[1]?.point ?? layUpFrom(first, path, fairways, range);
   return { targets: [first, second], placed: [placed[0] ?? null, placed[1] ?? null], canLayUp, fromM };
 }
 
@@ -265,12 +287,11 @@ export function placeTarget(plan: TargetPlan, index: number, point: LatLng): (Pl
   });
 }
 
-/** The shot after `first`: as far as leaves a wedge, or halfway if that's hardly a shot. */
-function layUpFrom(first: LatLng, path: LatLng[], fairways: Polygon[]): LatLng {
+/** The shot after `first`, with the longest club after driver. */
+function layUpFrom(first: LatLng, path: LatLng[], fairways: Polygon[], range: ShotRange): LatLng {
   const total = pathLength(path);
   const from = Math.max(0, Math.min(total, alongPath(path, first).along));
-  const left = total - from;
-  const leg = left - MIN_LEAVE_M >= MIN_LEG_M ? Math.min(TARGET_CARRY_M, left - MIN_LEAVE_M) : left / 2;
+  const leg = legM(total - from, range.fairway.carryM);
   const spot = pointAlong(path, from + leg);
   return onFairway(spot, path, from + leg, fairways) ?? spot;
 }
@@ -354,6 +375,21 @@ export function fitHole(path: LatLng[]): HoleFit {
   };
 }
 
+/** Never closer than this much ground up the screen: a chip doesn't need the pores. */
+const MIN_VIEW_M = 60;
+/** Room at the sides for a target's ring, on a line that bends out to it. */
+const SIDE_ROOM = 1.15;
+
+/**
+ * The shot in front of the golfer: them at the bottom, the green at the top, and every
+ * target between in view, however far off the line it has been put.
+ */
+export function fitShotInHand(stops: LatLng[]): HoleFit | null {
+  if (stops.length < 2) return null;
+  const fit = fitHole(stops);
+  return { ...fit, alongM: Math.max(MIN_VIEW_M, fit.alongM), acrossM: fit.acrossM * SIDE_ROOM };
+}
+
 /** Unit vectors, in metres east/north, for up and right on a map turned to `heading`. */
 function screenAxes(heading: number) {
   const rad = (heading * Math.PI) / 180;
@@ -392,4 +428,68 @@ export function trimLine(a: LatLng, b: LatLng, startM: number, endM: number): [L
   if (len <= startM + endM) return null;
   const at = (m: number) => unproject(a, { x: (v.x / len) * m, y: (v.y / len) * m });
   return [at(startM), at(len - endM)];
+}
+
+/** `to` as seen from `from`: points right and down the screen. Undoes `shiftOnScreen`. */
+export function screenOffset(
+  from: LatLng,
+  to: LatLng,
+  view: { heading: number; metresPerPoint: number },
+): { dx: number; dy: number } {
+  const { up, right } = screenAxes(view.heading);
+  const v = project(from, to);
+  return {
+    dx: (v.x * right.x + v.y * right.y) / view.metresPerPoint,
+    dy: -(v.x * up.x + v.y * up.y) / view.metresPerPoint,
+  };
+}
+
+/** Points about `pitchM` apart with one exactly on each end, so a dotted line ends in a dot. */
+export function dotsAlong([a, b]: [LatLng, LatLng], pitchM: number): LatLng[] {
+  const v = project(a, b);
+  const n = Math.max(1, Math.round(Math.hypot(v.x, v.y) / pitchM));
+  return Array.from({ length: n + 1 }, (_, i) => unproject(a, { x: (v.x * i) / n, y: (v.y * i) / n }));
+}
+
+/** What a line runs up to, in points: a round mark or a square one, `half` from its middle. */
+export type LineEnd = { half: number; square?: boolean } | null;
+
+/**
+ * A leg with its yardage set into it: the line opens around the label, and stops the same
+ * `gap` short of what is at either end. A leg too short to open keeps its line and carries
+ * the label beside it, `clear` of it. Sizes are points on screen.
+ */
+export function openLine(
+  a: LatLng,
+  b: LatLng,
+  ends: { start: LineEnd; end: LineEnd },
+  size: { label: { width: number; height: number }; stub: number; clear: number; gap: number },
+  view: { heading: number; metresPerPoint: number },
+): { lines: [LatLng, LatLng][]; labelAt: LatLng } {
+  const run = screenOffset(a, b, view);
+  const reach = Math.max(Math.abs(run.dx), Math.abs(run.dy)) / Math.max(1e-6, Math.hypot(run.dx, run.dy));
+  const inset = (e: LineEnd) =>
+    e ? (e.half / (e.square ? Math.max(reach, 1e-6) : 1) + size.gap) * view.metresPerPoint : 0;
+  const whole = trimLine(a, b, inset(ends.start), inset(ends.end));
+  const [from, to] = whole ?? [a, b];
+  const v = project(from, to);
+  const lenM = Math.hypot(v.x, v.y);
+  const middle = unproject(from, { x: v.x / 2, y: v.y / 2 });
+  if (lenM === 0) return { lines: [], labelAt: middle };
+
+  const { up, right } = screenAxes(view.heading);
+  const across = Math.abs(v.x * right.x + v.y * right.y) / lenM;
+  const along = (v.x * up.x + v.y * up.y) / lenM;
+  const { width, height } = size.label;
+  // From the label's middle, along the line, to the edge of its box.
+  const half = Math.min(width / 2 / Math.max(across, 1e-6), height / 2 / Math.max(Math.abs(along), 1e-6));
+  if (whole && lenM / view.metresPerPoint >= 2 * (half + size.stub)) {
+    const gapM = lenM / 2 - half * view.metresPerPoint;
+    return { lines: [trimLine(from, to, 0, lenM - gapM), trimLine(from, to, lenM - gapM, 0)].filter((l) => l !== null), labelAt: middle };
+  }
+  // Square to the line, on its right-hand side of the screen.
+  const rise = ((v.x * right.x + v.y * right.y) / lenM) * (along >= 0 ? 1 : -1);
+  const nx = Math.abs(along);
+  const off = (nx * width) / 2 + (across * height) / 2 + size.clear;
+  return { lines: whole ? [whole] : [], labelAt: shiftOnScreen(middle, nx * off, rise * off, view) };
 }

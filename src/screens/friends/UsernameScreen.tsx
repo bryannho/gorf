@@ -59,8 +59,8 @@ export function UsernameScreen({ navigation, route }: Props) {
     <Screen scroll>
       <Text style={styles.title}>{firstTime ? 'Pick a username' : 'Your username'}</Text>
       <Text style={styles.body}>
-        Friends add you by typing it exactly, or by opening your link. There is no
-        directory to browse, so nobody finds you any other way.
+        Friends add you by searching for it, or by opening your link. Other golfers can
+        find your username, but never your name or your email.
       </Text>
 
       <View style={styles.gap} />

@@ -37,6 +37,13 @@ const palette = {
   hazardTint: '#F2D8D3',
   hazardLite: '#C6604D', // on ink only
 
+  // ── SLOPE — which way the ground goes to the green. Kept off the outcome ramp's reds and
+  //    greens: uphill isn't bad and downhill isn't good. Warm climbs, cool falls.
+  climb: '#F5BE55', // on imagery
+  climbInk: '#8B6011', // on paper
+  drop: '#9AD4F7', // on imagery
+  dropInk: '#2A6485', // on paper
+
   // ── INK & PAPER
   paper: '#ECEFEA', // app background — cool dew-grey, deliberately not white
   paper2: '#E2E7E1', // recessed / bar tracks / unselected chips
@@ -117,6 +124,10 @@ export const colors = {
   // chart series — ordered and semantic, no longer arbitrary
   chart: [palette.fairway, palette.rough, palette.sand, palette.hazard, palette.ink3] as string[],
 
+  // slope arrows on paper; the map's own are in `mapOverlay`
+  slopeUp: palette.climbInk,
+  slopeDown: palette.dropInk,
+
   // misc
   scrim: 'rgba(20, 33, 28, 0.45)',
   transparent: 'transparent',
@@ -174,19 +185,25 @@ export const mapOverlay = {
   bunkerFill: 'rgba(206, 154, 51, 0.30)',
   waterStroke: palette.hazardLite,
   waterFill: 'rgba(198, 96, 77, 0.28)',
-  /** You → target: the shot being planned. */
+  /** The line of play: solid for the shot in hand, dotted for the ones after it. */
   playLine: palette.onInk,
-  /** Target → green: the shot after it — lighter, so the two read as a sequence. */
-  nextLine: 'rgba(240, 244, 238, 0.6)',
-  /** The target's ring and crosshair, and its fill — clear enough to read the ground through. */
-  targetRing: palette.onInk,
-  targetFill: 'rgba(20, 33, 28, 0.18)',
+  slopeUp: palette.climb,
+  slopeDown: palette.drop,
+  /** The target's corner brackets and centre dot. */
+  target: palette.onInk,
+  /** Dark edge under light marks and figures, which have no box: they cross bright sand. */
+  halo: 'rgba(20, 33, 28, 0.7)',
+  textHalo: {
+    textShadowColor: 'rgba(20, 33, 28, 0.95)',
+    textShadowOffset: { width: 0, height: 0 },
+    textShadowRadius: 4,
+  },
   /** Shot dots: ink on a light disc, legible on any grass. */
   markerFill: palette.ink,
   markerRing: palette.onInk,
   /** Behind the attribution, so it reads over bright sand or dark trees alike. */
   attributionScrim: 'rgba(20, 33, 28, 0.55)',
-  /** Behind the yardages drawn on the map — the hole's length and each leg's. */
+  /** Behind the controls that float on the map. */
   labelScrim: 'rgba(20, 33, 28, 0.78)',
 } as const;
 
@@ -279,6 +296,10 @@ export const typography = {
   statValue: { fontFamily: fonts.display, fontSize: 36, lineHeight: 38, ...noPad },
   statValueSm: { fontFamily: fonts.display, fontSize: 26, lineHeight: 28, ...noPad },
   roundScore: { fontFamily: fonts.display, fontSize: 46, lineHeight: 48, ...noPad },
+  /** Yardages in a round, on the map and under it: the number the club comes from. */
+  yardageLg: { fontFamily: fonts.displayHeavy, fontSize: 32, lineHeight: 34, ...noPad },
+  yardage: { fontFamily: fonts.displayHeavy, fontSize: 28, lineHeight: 30, ...noPad },
+  yardageSm: { fontFamily: fonts.display, fontSize: 20, lineHeight: 22, ...noPad },
 
   // ── Data tier: IBM Plex Mono. Every figure inside a chart, plus all labels.
   eyebrow: { fontFamily: fonts.monoSemibold, fontSize: 11, lineHeight: 14, letterSpacing: 1.3 },
@@ -345,12 +366,30 @@ export const sizes = {
   markerXs: 9,
   /** Hole-map outline weight. Heavier than a rule: it sits on photography. */
   mapStroke: 2,
-  /** The hole map's line of play, dashed: dash, gap. */
-  mapDash: [8, 6] as number[],
-  /** The hole map's target: its ring, the clear middle of its crosshair, and its grab area. */
-  mapTarget: 44,
-  mapTargetGap: 5,
+  /** The shots after this one, dotted: a dot as wide as the solid line looks, and its pitch. */
+  mapPlanDot: 2.5,
+  mapPlanDotPitch: 7,
+  /** Clear ground between a line's end and whatever it runs up to. */
+  mapLineGap: 5,
+  /** Apple's own dot for where you are, edge to edge. */
+  mapYouDot: 22,
+  mapGreenDot: 6,
+  /** How far Apple's logo sits above its padding, over what our own credit does. */
+  mapLogoDrop: 6,
+  /** The hole map's target: middle to bracket, a bracket's arm, its centre dot, the dark
+      edge under it, and its grab area. */
+  mapTargetHalf: 15.5,
+  mapTargetArm: 8,
+  mapTargetDot: 5,
+  mapHalo: 5,
   mapTargetHit: 72,
+  /** A leg's yardage, sized up front: the line opens by exactly this much around it. */
+  mapYardsWidth: 52,
+  mapYardsHeight: 30,
+  mapPlaysHeight: 22,
+  /** The least line worth drawing either side of a yardage. */
+  mapStub: 10,
+  slopeArrow: 14,
   /** The handle at the top of the shot-entry sheet. */
   grabberWidth: 36,
   grabberHeight: 4,

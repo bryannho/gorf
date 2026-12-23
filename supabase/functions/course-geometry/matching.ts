@@ -60,6 +60,8 @@ export type CourseContext = {
   lng: number;
   /** Hole number → every par any tee set on file gives it. Empty when unknown. */
   pars: Map<number, Set<number>>;
+  /** Hole number → its longest yardage on any tee set. Empty when unknown. */
+  longestYards: Map<number, number>;
   /** 9 or 18 — the most holes any tee set has. Coverage is reported for these. */
   holeCount: number;
 };
@@ -80,6 +82,12 @@ const CHAIN_LINK_M = 700;
 const MAX_CHAIN_GAP = 3;
 /** More par disagreements than this and the whole match is refused, not patched. */
 const MAX_PAR_MISMATCHES = 2;
+/**
+ * A hole whose par disagrees is still kept when its line is this close to the
+ * scorecard's longest yardage. San Gabriel's 8th is tagged par 5 in OSM and is a par 4
+ * on the card, but the line is 410 yards against 418: the tag is wrong, not the hole.
+ */
+const LENGTH_TOLERANCE = 0.12;
 
 // --- geometry ------------------------------------------------------------------
 
@@ -319,6 +327,17 @@ function parMatches(line: HoleLine, course: CourseContext): boolean | null {
   return allowed.has(line.par);
 }
 
+/** The line is as long as the scorecard says the hole is. False when there is no yardage. */
+function lengthMatches(line: HoleLine, course: CourseContext): boolean {
+  const yards = course.longestYards.get(line.ref);
+  if (!yards) return false;
+  let metres = 0;
+  for (let i = 1; i < line.points.length; i++) {
+    metres += distanceM(line.points[i - 1] as LatLng, line.points[i] as LatLng);
+  }
+  return Math.abs(metres / 0.9144 / yards - 1) <= LENGTH_TOLERANCE;
+}
+
 /** Two lines that both carry a course name, and different ones, are probably not neighbours. */
 const NAME_SWITCH_PENALTY_M = 400;
 
@@ -479,7 +498,8 @@ export function matchCourse(elements: OsmElement[], course: CourseContext): Matc
   }
 
   // Par cross-check (A1): OSM says par 3 where every tee set says par 4 means the
-  // wrong course, or the wrong hole. A couple is a mapping slip; drop those holes.
+  // wrong course, or the wrong hole. A couple is a mapping slip: keep a hole whose
+  // length matches the card (only its par tag is wrong) and drop one that doesn't.
   // More, and the whole match is wrong — show "—" everywhere rather than another
   // course's yardages.
   const mismatched = selected.filter((l) => parMatches(l, course) === false);
@@ -491,10 +511,12 @@ export function matchCourse(elements: OsmElement[], course: CourseContext): Matc
     );
     return { status: 'MISMATCH', osmCourse, features: [], coverage: emptyCoverage(), warnings };
   }
+  const dropped = mismatched.filter((l) => !lengthMatches(l, course));
   for (const l of mismatched) {
-    warnings.push(`Hole ${l.ref}: OSM par ${l.par} disagrees with the scorecard; hole dropped.`);
+    const outcome = dropped.includes(l) ? 'hole dropped' : 'kept, its length matches';
+    warnings.push(`Hole ${l.ref}: OSM par ${l.par} disagrees with the scorecard; ${outcome}.`);
   }
-  const holes = selected.filter((l) => !mismatched.includes(l));
+  const holes = selected.filter((l) => !dropped.includes(l));
 
   const features: MatchedFeature[] = [];
   const covered = new Set<number>();

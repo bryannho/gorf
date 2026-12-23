@@ -7,6 +7,7 @@ import { isOutOfRange, mapOrigin, REACHED_M } from '../../geo/holeMap';
 import { distanceM, type LatLng } from '../../geo/math';
 import { captureStartPosition, type LastLog } from '../../geo/shotPosition';
 import { useActiveRound } from '../../hooks/useActiveRound';
+import { shotRange } from '../../geo/shotRange';
 import { useClubBag } from '../../hooks/useClubBag';
 import { useRoundGeo } from '../../hooks/useRoundGeo';
 import { createShot, defaultPurposeForNextShot, type ShotInput } from '../../round/shotDefaults';
@@ -76,6 +77,7 @@ export function ShotEntry({
     () => (clubs.length > 0 ? clubs.map((c) => c.club) : bagLoading ? [] : [...CLUBS]),
     [clubs, bagLoading],
   );
+  const range = useMemo(() => shotRange(clubs), [clubs]);
   const { shots } = hole;
   const editingShot = useMemo(
     () => shots.find((s) => s.id === editingShotId) ?? null,
@@ -96,6 +98,7 @@ export function ShotEntry({
         hole: mapped,
         green: hole.green ?? mapped?.greenCentre ?? null,
         lastPlayedFrom: shots[shots.length - 1]?.startPosition ?? null,
+        range,
       });
   const holdSuggestion = () => {
     if (fix && !holding) setHeld({ shot: nextShot, at: fix, outOfRange });

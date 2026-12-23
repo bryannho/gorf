@@ -12,6 +12,9 @@ import {
   pointAlong,
   shiftOnScreen,
   suggestedTarget,
+  dotsAlong,
+  openLine,
+  screenOffset,
   trimLine,
 } from '../holeMap';
 import { distanceM, project, unproject, type LatLng } from '../math';
@@ -275,6 +278,78 @@ describe('shiftOnScreen', () => {
     const east = shiftOnScreen(at(0, 0), 0, -20, { heading: 90, metresPerPoint: 0.5 });
     expect(project(at(0, 0), east).x).toBeCloseTo(10, 3);
     expect(project(at(0, 0), east).y).toBeCloseTo(0, 3);
+  });
+});
+
+describe('openLine', () => {
+  const size = { label: { width: 50, height: 30 }, stub: 10, clear: 20, gap: 5 };
+  const view = { heading: 0, metresPerPoint: 0.5 };
+  const none = { start: null, end: null };
+  const xy = (p: LatLng) => project(at(0, 0), p);
+
+  it('opens around the label by its height on a line up the screen', () => {
+    const { lines, labelAt } = openLine(at(0, 0), at(0, 100), none, size, view);
+    expect(lines.map((l) => l.map((p) => Math.round(xy(p).y * 10) / 10))).toEqual([[0, 42.5], [57.5, 100]]);
+    expect(xy(labelAt).y).toBeCloseTo(50, 3);
+  });
+
+  it('and by its width on a line across it, whichever way the map is turned', () => {
+    const { lines } = openLine(at(0, 0), at(0, 100), none, size, { ...view, heading: 90 });
+    expect(xy(lines[0]?.[1] as LatLng).y).toBeCloseTo(37.5, 3);
+  });
+
+  it('centres on the visible line, not the hidden part under a target', () => {
+    expect(xy(openLine(at(0, 0), at(0, 100), { start: null, end: { half: 35 } }, size, view).labelAt).y).toBeCloseTo(40, 3);
+  });
+
+  it('keeps a short line whole and puts the label to its right', () => {
+    for (const [a, b] of [[at(0, 0), at(0, 20)], [at(0, 20), at(0, 0)]] as const) {
+      const { lines, labelAt } = openLine(a, b, none, size, view);
+      expect(lines).toHaveLength(1);
+      expect(xy(labelAt).x).toBeCloseTo((25 + 20) * 0.5, 3);
+      expect(xy(labelAt).y).toBeCloseTo(10, 3);
+    }
+  });
+
+  it('still labels a leg with no line left to draw', () => {
+    const { lines, labelAt } = openLine(at(0, 0), at(0, 8), { start: { half: 15 }, end: null }, size, view);
+    expect(lines).toEqual([]);
+    expect(xy(labelAt).x).toBeGreaterThan(20);
+  });
+});
+
+describe('line ends', () => {
+  const size = { label: { width: 50, height: 30 }, stub: 10, clear: 20, gap: 5 };
+  const view = { heading: 0, metresPerPoint: 1 };
+  const endOf = (to: LatLng, end: { half: number; square?: boolean }) =>
+    openLine(at(0, 0), to, { start: null, end }, size, view).lines[1]?.[1] as LatLng;
+
+  it('stops the same gap short of a round mark and a square one', () => {
+    expect(distanceM(endOf(at(0, 200), { half: 10 }), at(0, 200))).toBeCloseTo(15, 2);
+    expect(distanceM(endOf(at(0, 200), { half: 10, square: true }), at(0, 200))).toBeCloseTo(15, 2);
+  });
+
+  it('allows for the longer way out through a square corner', () => {
+    const to = at(150, 150);
+    expect(distanceM(endOf(to, { half: 10, square: true }), to)).toBeCloseTo(10 * Math.SQRT2 + 5, 1);
+  });
+});
+
+describe('dotsAlong', () => {
+  it('puts a dot on both ends and spaces the rest evenly', () => {
+    const dots = dotsAlong([at(0, 0), at(0, 52)], 7);
+    expect(dots).toHaveLength(8);
+    expect(distanceM(dots[7] as LatLng, at(0, 52))).toBeLessThan(0.01);
+    expect(distanceM(dots[3] as LatLng, dots[4] as LatLng)).toBeCloseTo(52 / 7, 2);
+  });
+});
+
+describe('screenOffset', () => {
+  it('undoes shiftOnScreen', () => {
+    const view = { heading: 37, metresPerPoint: 0.6 };
+    const { dx, dy } = screenOffset(at(5, 5), shiftOnScreen(at(5, 5), 40, -25, view), view);
+    expect(dx).toBeCloseTo(40, 2);
+    expect(dy).toBeCloseTo(-25, 2);
   });
 });
 

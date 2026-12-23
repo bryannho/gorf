@@ -11,6 +11,7 @@ import { TextField } from '../../components/TextField';
 import { VISIBILITY_LABELS } from '../../api/friends';
 import { setDefaultRoundVisibility, updateProfileName } from '../../api/profile';
 import { useAuth } from '../../hooks/useAuth';
+import { usePlaysLikeSetting } from '../../hooks/usePlaysLikeSetting';
 import { describeError } from '../../lib/errors';
 import { unregisterThisDevice } from '../../push/notifications';
 import type { OverviewStackParamList } from '../../navigation/types';
@@ -25,6 +26,7 @@ export function SettingsScreen({ navigation }: Props) {
   const { user, profile, signOut, refreshProfile } = useAuth();
   const [name, setName] = useState(profile?.name ?? '');
   const [error, setError] = useState<string | null>(null);
+  const [playsLikeOn, setPlaysLikeOn] = usePlaysLikeSetting();
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
@@ -167,12 +169,42 @@ export function SettingsScreen({ navigation }: Props) {
       </Card>
 
       <View style={styles.spacer} />
+      <SectionHeader title="Yardages" />
+      <Card style={styles.card}>
+        <View style={styles.readonly}>
+          <Text style={styles.label}>Plays like</Text>
+          <Text style={styles.linkSubtitle}>
+            A second yardage adjusted for uphill and downhill, beside the real one. US courses
+            only. Turn it off for tournaments, where slope usually isn't allowed.
+          </Text>
+        </View>
+        <View style={styles.segment}>
+          {[true, false].map((option) => {
+            const selected = option === playsLikeOn;
+            return (
+              <Pressable
+                key={String(option)}
+                onPress={() => setPlaysLikeOn(option)}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                style={[styles.segmentButton, selected && styles.segmentActive]}
+              >
+                <Text style={[styles.segmentText, selected && styles.segmentTextActive]}>
+                  {option ? 'Show' : 'Off'}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </Card>
+
+      <View style={styles.spacer} />
       <SectionHeader title="Equipment" />
       <Card onPress={() => navigation.navigate('ClubBag')} style={styles.linkCard}>
         <View style={styles.linkRow}>
           <View style={styles.linkText}>
             <Text style={styles.linkTitle}>Club bag</Text>
-            <Text style={styles.linkSubtitle}>Choose which clubs appear when logging shots</Text>
+            <Text style={styles.linkSubtitle}>Your clubs and how far you carry them</Text>
           </View>
           <Text style={styles.chevron}>›</Text>
         </View>

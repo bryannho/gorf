@@ -59,7 +59,7 @@ These come from the spec and are not negotiable without changing it first:
 - **Database:** Postgres 17, project ref `fujyceiqhnvxaegoutpc`
 - **Auth:** Supabase Auth, email/password only (no Google SSO)
 - **RLS:** enabled on every table, scoped to `auth.uid()` through `owns_round()` / `owns_round_hole()` helpers
-- **Edge Functions:** `supabase/functions/course-search` — GolfCourseAPI proxy; the vendor key lives in the `GOLF_COURSE_API_KEY` secret and never reaches the client. `supabase/functions/course-geometry` — OpenStreetMap (Overpass) → numbered holes → `course_hole_features`, cached per course; the matching is pure code in `matching.ts`, tested under Jest
+- **Edge Functions:** `supabase/functions/course-search` — GolfCourseAPI proxy; the vendor key lives in the `GOLF_COURSE_API_KEY` secret and never reaches the client. `supabase/functions/course-geometry` — OpenStreetMap (Overpass) → numbered holes → `course_hole_features`, cached per course; the matching is pure code in `matching.ts`, tested under Jest. `supabase/functions/course-elevation` — USGS ground heights as one grid per course, for "plays like" yardages
 - **Analytics:** SQL views + `SECURITY INVOKER` RPCs. See §7 and the metric table in §10 of the implementation plan.
 - **Migrations:** `supabase/migrations/`, timestamped. Never edit an applied migration — add a new one.
 
@@ -82,7 +82,8 @@ version, ui-primer.md the long one. The two ideas everything else follows from:
   exactly three pieces of chrome — the Start-a-round CTA, the active tab, the
   wordmark — and nowhere else.
 - **The display face announces; the mono reports.** `typography.hero` / `statValue` /
-  `screenTitle` (Big Shoulders) are the headline tier only. Every figure inside a
+  `screenTitle` (Big Shoulders) are the headline tier only, along with in-round yardages
+  (`yardage*`), which are what a round's screen announces. Every figure inside a
   chart is the mono tier (`figure`, `figureLg`, `label`, `count`). Sentences are
   Instrument Sans (`body`, `itemTitle`). Three faces, no more — a serif tier was
   tried as a fourth and pulled back out.

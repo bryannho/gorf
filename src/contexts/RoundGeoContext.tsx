@@ -1,12 +1,15 @@
 import { createContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { fetchCourseGeometry, GreenMarkRejected, submitGreenMark } from '../api/geometry';
+import { fetchCourseGeometry, fetchElevation, GreenMarkRejected, submitGreenMark } from '../api/geometry';
 import { holeGeometry, type CourseGeometry, type GreenCentre } from '../geo/courseGeometry';
+import { coversCourse, type ElevationGrid } from '../geo/elevation';
 import { greenYardages, type Fix } from '../geo/yardage';
 import { useActiveRound } from '../hooks/useActiveRound';
 import { useAuth } from '../hooks/useAuth';
 import { useNetwork } from '../hooks/useNetwork';
+import { usePlaysLikeSetting } from '../hooks/usePlaysLikeSetting';
 import { setRoundActivityMiddle } from '../live-activity';
+import { loadElevation, saveElevation } from '../location/elevationStore';
 import { loadCourseGeometry, saveCourseGeometry } from '../location/geometryStore';
 import {
   ensureLocationPermission,
@@ -22,6 +25,8 @@ type RoundGeoValue = {
   permission: LocationPermission;
   /** The course map, from the phone or the server. Null until either answers. */
   geometry: CourseGeometry | null;
+  /** The ground under it, for "plays like". Null when unknown, and when that's turned off. */
+  elevation: ElevationGrid | null;
 };
 
 export const RoundGeoContext = createContext<RoundGeoValue | null>(null);
@@ -121,6 +126,49 @@ export function RoundGeoProvider({ children }: { children: ReactNode }) {
     };
   }, [courseId, isOnline, session]);
 
+  // --- the ground ----------------------------------------------------------------
+  // For "plays like" (A5). Wanted only when that's on, and only after the course map: the
+  // server draws the grid around the mapped holes. Read from the phone, and fetched when
+  // it isn't there or misses a hole. Failing costs the extra figure and nothing else.
+  const [playsLikeOn] = usePlaysLikeSetting();
+  const [elevation, setElevation] = useState<ElevationGrid | null>(null);
+  const elevationAsked = useRef<string | null>(null);
+  const currentCourse = useRef(courseId);
+  currentCourse.current = courseId;
+  const mapReady = geometry !== null && geometry.courseId === courseId;
+  useEffect(() => {
+    if (!courseId) {
+      setElevation(null);
+      elevationAsked.current = null;
+      return;
+    }
+    if (!playsLikeOn || !mapReady || !geometry) return;
+    let cancelled = false;
+    void (async () => {
+      const stored = await loadElevation(courseId);
+      if (cancelled) return;
+      if (stored) setElevation(stored);
+      if (stored && coversCourse(stored, geometry)) return;
+      if (!isOnline || !session || elevationAsked.current === courseId) return;
+      elevationAsked.current = courseId;
+      try {
+        const fresh = await fetchElevation(courseId);
+        if (!fresh) return;
+        await saveElevation(fresh);
+        // Not `cancelled`: a newer course map re-runs this effect mid-download, and the
+        // re-run leaves the asking to this one.
+        if (currentCourse.current === courseId) setElevation(fresh);
+      } catch (e) {
+        elevationAsked.current = null;
+        if (__DEV__) console.warn('[elevation] fetch failed', e);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [courseId, geometry, isOnline, mapReady, playsLikeOn, session]);
+  const shownElevation = playsLikeOn && elevation?.courseId === courseId ? elevation : null;
+
   // --- the snapshot ------------------------------------------------------------
   // Each hole measures to one green centre for the whole round (§4). The reducer
   // fills only holes that have none, so this can run whenever the map changes.
@@ -170,6 +218,9 @@ export function RoundGeoProvider({ children }: { children: ReactNode }) {
     setRoundActivityMiddle(active ? middle : null);
   }, [active, middle]);
 
-  const value = useMemo<RoundGeoValue>(() => ({ fix, permission, geometry }), [fix, permission, geometry]);
+  const value = useMemo<RoundGeoValue>(
+    () => ({ fix, permission, geometry, elevation: shownElevation }),
+    [fix, permission, geometry, shownElevation],
+  );
   return <RoundGeoContext.Provider value={value}>{children}</RoundGeoContext.Provider>;
 }

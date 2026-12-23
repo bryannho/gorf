@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Button } from '../../components/Button';
 import { DragList } from '../../components/DragList';
@@ -7,9 +7,10 @@ import { ErrorText } from '../../components/ErrorText';
 import { LoadingView } from '../../components/LoadingView';
 import { Screen } from '../../components/Screen';
 import { SectionHeader } from '../../components/SectionHeader';
+import { longestAfterDriver } from '../../geo/shotRange';
 import { useClubBag } from '../../hooks/useClubBag';
 import { useClubDistances } from '../../hooks/useStats';
-import { CLUBS, CLUB_LONG_LABELS, CLUB_LABELS, type Club } from '../../types/domain';
+import { CARRY_YARDS, CLUBS, CLUB_LONG_LABELS, CLUB_LABELS, type Club, type UserClub } from '../../types/domain';
 import type { ClubDistance, StatsFilters } from '../../types/stats';
 import { colors, hitSize, radii, shadows, sizes, spacing, typography } from '../../theme';
 
@@ -17,13 +18,14 @@ import { colors, hitSize, radii, shadows, sizes, spacing, typography } from '../
 const ALL_ROUNDS: StatsFilters = {};
 
 export function ClubBagScreen() {
-  const { clubs, loading, error, add, remove, reorder, reset } = useClubBag();
+  const { clubs, loading, error, add, remove, reorder, reset, setCarry } = useClubBag();
   // Read-only, and allowed to fail quietly: the bag still works without it.
   const distances = useClubDistances(ALL_ROUNDS);
   const distanceOf = useMemo(
     () => new Map((distances.data?.clubs ?? []).map((d) => [d.club, d])),
     [distances.data],
   );
+  const longest = longestAfterDriver(clubs);
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   // The scroll view has to stand down while a row is being dragged; on iOS its pan
@@ -56,14 +58,17 @@ export function ClubBagScreen() {
   if (loading) return <LoadingView label="Loading your bag" />;
 
   return (
-    <Screen scroll scrollEnabled={!dragging}>
+    <Screen scroll scrollEnabled={!dragging} avoidKeyboard>
       {/* The sentence sits below the rule, not in its right-hand slot: that slot
           takes a count, and prose belongs under the block it explains (primer §5.3). */}
       <SectionHeader title="Your bag" subtitle={`${clubs.length} clubs`} />
       <Text style={styles.sectionNote}>
         Drag a club by its handle to reorder. This order is the order the picker shows
-        during a round. Distances are your median off the tee and into greens, from
-        every round with location on.
+        during a round. Medians come from your shots with location on, roll included.
+      </Text>
+      <Text style={styles.sectionNote}>
+        Type your carry on the right. The hole map uses your driver off the tee
+        {longest ? `, and your ${CLUB_LONG_LABELS[longest.club].toLowerCase()} for layups and for when a green is in reach` : ''}.
       </Text>
       <ErrorText message={error} />
 
@@ -101,11 +106,20 @@ export function ClubBagScreen() {
                 <View style={styles.badge}>
                   <Text style={styles.badgeText}>{CLUB_LABELS[entry.club]}</Text>
                 </View>
-                <Text style={styles.rowLabel} numberOfLines={1}>
-                  {entry.label ?? CLUB_LONG_LABELS[entry.club]}
-                </Text>
+                <View style={styles.rowText}>
+                  <Text style={styles.rowLabel} numberOfLines={1}>
+                    {entry.label ?? CLUB_LONG_LABELS[entry.club]}
+                  </Text>
+                  {entry.club !== 'PUTTER' ? (
+                    <Text style={styles.measured} numberOfLines={1}>
+                      {measuredText(distanceOf.get(entry.club) ?? null)}
+                    </Text>
+                  ) : null}
+                </View>
 
-                <ClubDistanceFigure distance={distanceOf.get(entry.club) ?? null} />
+                {entry.club !== 'PUTTER' ? (
+                  <CarryField entry={entry} onSave={(yards) => void setCarry(entry.id, yards)} />
+                ) : null}
 
                 <Pressable
                   onPress={() => confirmRemove(entry.id, entry.club)}
@@ -173,23 +187,52 @@ export function ClubBagScreen() {
  * shot with the club has a distance — never "0y", which would read as a club that
  * goes nowhere.
  */
-function ClubDistanceFigure({ distance }: { distance: ClubDistance | null }) {
+function measuredText(distance: ClubDistance | null): string {
   const yards = distance?.medianYards ?? null;
+  if (yards === null || !distance) return 'Median —';
+  return `Median ${Math.round(yards)}y · ${distance.observations} shot${distance.observations === 1 ? '' : 's'}`;
+}
+
+/** A typed carry: yards, null for an emptied field, undefined for one that isn't a carry. */
+function parseCarry(text: string): number | null | undefined {
+  if (text.trim() === '') return null;
+  const yards = Number(text);
+  return Number.isInteger(yards) && yards >= CARRY_YARDS.min && yards <= CARRY_YARDS.max ? yards : undefined;
+}
+
+/** The golfer's own carry, typed in place. Saved on leaving the field, or the screen. */
+function CarryField({ entry, onSave }: { entry: UserClub; onSave: (yards: number | null) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const saved = entry.carryYards === null ? '' : String(entry.carryYards);
+
+  const commit = () => {
+    if (draft === null) return;
+    const yards = parseCarry(draft);
+    setDraft(null);
+    if (yards !== undefined && yards !== entry.carryYards) onSave(yards);
+  };
+
+  // Going back with the keyboard up unmounts the field without ending the edit.
+  const latest = useRef(commit);
+  latest.current = commit;
+  useEffect(() => () => latest.current(), []);
+
   return (
-    <View
-      style={styles.distance}
-      accessibilityLabel={
-        yards === null
-          ? 'No distance yet'
-          : `Median ${Math.round(yards)} yards from ${distance?.observations ?? 0} shots`
-      }
-    >
-      <Text style={[styles.distanceValue, yards === null && styles.distanceEmpty]}>
-        {yards === null ? '—' : `${Math.round(yards)}y`}
-      </Text>
-      {yards !== null && distance ? (
-        <Text style={styles.distanceCount}>{`${distance.observations} shot${distance.observations === 1 ? '' : 's'}`}</Text>
-      ) : null}
+    <View style={styles.carry}>
+      <TextInput
+        value={draft ?? saved}
+        onChangeText={(text) => setDraft(text.replace(/\D/g, ''))}
+        onBlur={commit}
+        placeholder="—"
+        placeholderTextColor={colors.textMuted}
+        keyboardType="number-pad"
+        returnKeyType="done"
+        maxLength={3}
+        selectTextOnFocus
+        accessibilityLabel={`${CLUB_LONG_LABELS[entry.club]} carry in yards`}
+        style={styles.carryInput}
+      />
+      <Text style={styles.carryUnit}>y</Text>
     </View>
   );
 }
@@ -242,12 +285,24 @@ const styles = StyleSheet.create({
   },
   // The club abbreviation, in the same face and weight the tracker's club chips use.
   badgeText: { ...typography.statValueSm, fontSize: 19, lineHeight: 21, color: colors.text },
-  rowLabel: { ...typography.body, color: colors.text, flex: 1 },
-  distance: { alignItems: 'flex-end' },
+  rowText: { flex: 1, minWidth: 0 },
+  rowLabel: { ...typography.body, color: colors.text },
   // Mono: a figure inside a list is data, not a headline (primer §2).
-  distanceValue: { ...typography.figure, color: colors.text },
-  distanceEmpty: { color: colors.borderStrong },
-  distanceCount: { ...typography.count, color: colors.textMuted },
+  measured: { ...typography.count, color: colors.textMuted },
+  carry: { flexDirection: 'row', alignItems: 'center', gap: spacing.xxs },
+  carryInput: {
+    ...typography.figure,
+    color: colors.text,
+    width: hitSize.chip,
+    height: hitSize.min,
+    paddingVertical: 0,
+    textAlign: 'center',
+    backgroundColor: colors.surface,
+    borderWidth: sizes.ruleWidth,
+    borderColor: colors.border,
+    borderRadius: radii.sm,
+  },
+  carryUnit: { ...typography.count, color: colors.textMuted },
   sectionNote: { ...typography.body, color: colors.textMuted, marginBottom: spacing.sm },
   iconButton: {
     width: hitSize.min,

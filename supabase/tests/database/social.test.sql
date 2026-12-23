@@ -324,6 +324,49 @@ select is(pg_temp.throws_as('50000000-0000-4000-8000-000000000001',
   'Not a friend.', 'a pending request gets no summary');
 
 -- ============================================================================
+-- search_golfers(): part of a username, and never a name
+-- ============================================================================
+
+update public.users set name = 'Zebediah' where id = '50000000-0000-4000-8000-000000000005';
+
+create or replace function public._search_as(p_user uuid, p_query text)
+returns text language plpgsql as $$
+declare v text;
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', p_user, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  select string_agg(s.username || ':' || coalesce(s.state, '-'), ',') into v
+  from public.search_golfers(p_query) s;
+  reset role;
+  return v;
+end;
+$$;
+
+select is(public._search_as('50000000-0000-4000-8000-00000000000a', 'RANGER'), 'stranger_s:-',
+  'part of a username matches, whatever the case');
+select is(public._search_as('50000000-0000-4000-8000-00000000000a', 'friend_'), 'friend_f:FRIEND',
+  'a friend is labelled as one');
+select is(public._search_as('50000000-0000-4000-8000-00000000000a', 'pending'), 'pending_p:OUTGOING',
+  'a request the caller sent is OUTGOING');
+select is(public._search_as('50000000-0000-4000-8000-000000000001', 'owner'), 'Owner:INCOMING',
+  '…and INCOMING from the other side');
+select is(public._search_as('50000000-0000-4000-8000-00000000000a', 'block'), null,
+  'a block hides each golfer from the other');
+select is(public._search_as('50000000-0000-4000-8000-0000000000b1', 'owner'), null,
+  '…from the blocked side too');
+select is(public._search_as('50000000-0000-4000-8000-00000000000a', 'owner'), null,
+  'the caller is not in their own results');
+select is(public._search_as('50000000-0000-4000-8000-00000000000a', 'zebediah'), null,
+  'a name is not searchable');
+select is(public._search_as('50000000-0000-4000-8000-00000000000a', 's'), null,
+  'one character is not a search');
+select is(public._search_as('50000000-0000-4000-8000-00000000000a', '%%'), null,
+  'wildcards are plain text');
+select ok(not has_function_privilege('anon', 'public.search_golfers(text)', 'execute'),
+  'signed-out callers cannot search');
+
+-- ============================================================================
 -- Usernames
 -- ============================================================================
 

@@ -27,6 +27,8 @@ type ScreenProps = {
    * view out of the way while a row is under the finger (see `DragList`).
    */
   scrollEnabled?: boolean;
+  /** Scroll a focused field clear of the keyboard, for fields low on a long screen (iOS). */
+  avoidKeyboard?: boolean;
   style?: ViewStyle;
   contentStyle?: ViewStyle;
 };
@@ -47,6 +49,7 @@ export function Screen({
   safeTop = false,
   safeBottom = true,
   scrollEnabled = true,
+  avoidKeyboard = false,
   style,
   contentStyle,
 }: ScreenProps) {
@@ -66,6 +69,7 @@ export function Screen({
         ]}
         keyboardShouldPersistTaps="handled"
         scrollEnabled={scrollEnabled}
+        automaticallyAdjustKeyboardInsets={avoidKeyboard}
       >
         {children}
       </ScrollView>

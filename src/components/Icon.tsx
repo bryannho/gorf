@@ -10,7 +10,8 @@ export type IconName =
   | 'grid'
   | 'scorecard'
   | 'list'
-  | 'friends';
+  | 'friends'
+  | 'recentre';
 
 type IconProps = {
   name: IconName;
@@ -82,6 +83,16 @@ export function Icon({ name, size = 24, color = colors.textSecondary }: IconProp
       return (
         <Stroke size={size} color={color}>
           <Path d="M5 6h14M5 12h14M5 18h14" />
+        </Stroke>
+      );
+
+    // The locate crosshair every map app uses for "take me back".
+    case 'recentre':
+      return (
+        <Stroke size={size} color={color}>
+          <Circle cx={12} cy={12} r={6.5} />
+          <Circle cx={12} cy={12} r={2} fill={color} />
+          <Path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22" />
         </Stroke>
       );
 

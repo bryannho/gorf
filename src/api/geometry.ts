@@ -5,6 +5,7 @@ import {
   type FeatureRow,
   type GeometryStatus,
 } from '../geo/courseGeometry';
+import type { ElevationGrid } from '../geo/elevation';
 import { supabase } from '../lib/supabase';
 
 type GeometryResponse = {
@@ -49,6 +50,24 @@ export async function fetchCourseGeometry(courseId: string): Promise<CourseGeome
     features: fn.data?.features ?? [],
     crowd: crowdRows,
   });
+}
+
+type ElevationResponse = {
+  status?: 'OK' | 'NONE';
+  grid?: (Omit<ElevationGrid, 'courseId' | 'baseDm'> & { base_dm: number }) | null;
+  error?: string;
+};
+
+/** Ground heights over a course (A5), or null where USGS has none: outside the US. */
+export async function fetchElevation(courseId: string): Promise<ElevationGrid | null> {
+  const { data, error } = await supabase.functions.invoke<ElevationResponse>('course-elevation', {
+    body: { courseId },
+  });
+  if (error) throw error;
+  if (data?.error) throw new Error(data.error);
+  if (!data?.grid) return null;
+  const { base_dm, ...grid } = data.grid;
+  return { ...grid, courseId, baseDm: base_dm };
 }
 
 /** Postgres refused it, not the network: retrying would never succeed. */

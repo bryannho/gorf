@@ -68,6 +68,39 @@ export type Database = {
           },
         ];
       };
+      course_elevations: {
+        Row: {
+          course_id: string;
+          fetched_at: string;
+          grid: NonNullable<Json>;
+          source: string;
+          status: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          course_id: string;
+          fetched_at?: string;
+          grid: NonNullable<Json>;
+          source?: string;
+          status: string;
+        };
+        Update: {
+          course_id?: string;
+          fetched_at?: string;
+          grid?: NonNullable<Json>;
+          source?: string;
+          status?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "course_elevations_course_id_fkey";
+            columns: ["course_id"];
+            isOneToOne: true;
+            referencedRelation: "courses";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       course_geometry_fetches: {
         Row: {
           course_id: string;
@@ -959,6 +992,7 @@ export type Database = {
       };
       user_clubs: {
         Row: {
+          carry_yards: number | null;
           club: Database["public"]["Enums"]["club"];
           created_at: string;
           id: string;
@@ -968,6 +1002,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          carry_yards?: number | null;
           club: Database["public"]["Enums"]["club"];
           created_at?: string;
           id?: string;
@@ -976,6 +1011,7 @@ export type Database = {
           user_id: string;
         };
         Update: {
+          carry_yards?: number | null;
           club?: Database["public"]["Enums"]["club"];
           created_at?: string;
           id?: string;
@@ -1632,6 +1668,14 @@ export type Database = {
           p_to?: string;
         };
         Returns: string[];
+      };
+      search_golfers: {
+        Args: { p_query: string };
+        Returns: {
+          state: string;
+          user_id: string;
+          username: string;
+        }[];
       };
       send_friend_request: {
         Args: { p_username: string };
