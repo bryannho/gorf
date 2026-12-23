@@ -21,7 +21,7 @@ Architecture follows the SipPing app (Expo + Supabase), with deliberate departur
 | Putting | Tap-only distance buckets, no keyboard |
 | Scope | Through TestFlight beta, reusing SipPing's `scripts/` release helpers |
 | Auth | Supabase Auth — email/password only (no Google SSO) |
-| Course geometry | OpenStreetMap via Overpass, proxied and cached by an Edge Function (`course-geometry`); crowd-marked greens fill the gaps. GeoJSON in `jsonb`, no PostGIS |
+| Course geometry | OpenStreetMap, from our own copy of its US golf features (`osm-golf` bucket, loaded by `scripts/import-osm-golf.mjs`), matched and cached by an Edge Function (`course-geometry`); crowd-marked greens fill the gaps. GeoJSON in `jsonb`, no PostGIS |
 | Maps & location | `react-native-maps` (Apple Maps satellite) and `expo-location`, When In Use, continuing in the background during a round through an `expo-task-manager` task (`watchPositionAsync` cannot run in the background) |
 | Shot positions | Captured at log time, no extra tap; distances derived in SQL, never stored |
 | Social | Friends by username/link, rounds `FRIENDS`-visible by default, shots never shared; group rounds link members' own rounds; guests in their own tables |
@@ -561,7 +561,7 @@ There are two independent chains, which can be built in parallel:
 
 ### Phase 12 — Course geometry and yardages (G1)
 - Migration: `course_feature_kind` enum, `course_hole_features`, `green_marks` + RLS
-- Edge Function `course-geometry` (Overpass → hole matching → cache, with a refresh TTL)
+- Edge Function `course-geometry` (OpenStreetMap → hole matching → cache, with a refresh TTL)
 - `src/location/`: an `expo-location` watcher started and stopped with the round;
   background updates under When In Use; `app.json` permission copy
 - F / M / B line in the HoleTracker header; middle yardage on the Live Activity;

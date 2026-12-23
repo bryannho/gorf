@@ -109,14 +109,36 @@ the main source.
 **Pipeline.** This mirrors `course-search`: a new Edge Function, `course-geometry`,
 runs the first time anyone starts a round at a course.
 
-1. Query Overpass for `golf=*` features within ~2 km of `courses.latitude/longitude`.
+1. Read the golf features within ~2 km of `courses.latitude/longitude` from our own copy
+   of OpenStreetMap (below).
 2. Match features to hole numbers. `golf=hole` ways carry `ref=<number>` and run tee →
    green, so each green is the `golf=green` polygon nearest that way's last node.
    Tees, bunkers and water get assigned the same way, by proximity to the hole line.
-3. Cache the result with a refresh TTL, because Overpass is a free shared service that
-   rate-limits.
+3. Cache the matched result per course with a refresh TTL.
 4. Report coverage per hole (`OSM` / `NONE`) so the client knows which holes to ask
    about.
+
+**Our own copy.** The function first asked the public Overpass servers. On 2026-12-23 all
+three refused or failed at once, and rounds opened with no map at courses OSM has in full.
+Those servers aren't meant as an app's backend, so the golf features now live with us.
+
+- **Source:** Geofabrik's US extract, filtered with `osmium` to the eight `golf` values
+  matching uses. Ways, nodes and multipolygon relations keep their full outlines.
+- **Stored as files,** in the private Storage bucket `osm-golf`: one gzipped file per 0.1°
+  square, and a manifest naming them. Measured 2026-12-23: 1.57 million features in 8,579
+  files, 166 MB against the Free plan's 1 GB, plus about 10 MB of file records in the
+  database. As database rows it could have used most of that plan's 500 MB, and a full
+  database goes read-only for the whole app.
+- **Read** by `tiles.ts`, which returns what an Overpass `around` query did, so
+  `matching.ts` didn't change. The importer uses the same file, so the format is defined
+  once.
+- **Refreshed by hand,** about every three months: download a new extract and run
+  `scripts/import-osm-golf.mjs`. Only squares that changed are uploaded.
+- **Outside the US there is no OSM map,** and golfers mark greens. There is no Overpass
+  fallback. To add a country, give its extract to the same script alongside the US one.
+- **A failure is never "not mapped".** A square the manifest names but that can't be read is
+  an error, retried like any other. A course that has a map keeps it if a refresh finds
+  nothing there.
 
 **Schema.** The shape to build from; the migration is authoritative.
 

@@ -206,5 +206,18 @@ select ok(has_table_privilege('service_role', 'public.course_green_elevations', 
 select ok((select relrowsecurity from pg_class where oid = 'public.course_green_elevations'::regclass),
   'and row level security is on');
 
+-- Our copy of OpenStreetMap is read through the Edge Function only.
+select is((select public from storage.buckets where id = 'osm-golf'), false,
+  'the OpenStreetMap tiles are in a private bucket');
+insert into storage.objects (bucket_id, name) values ('osm-golf', 'pgtap-probe');
+set local request.jwt.claims to '{"sub":"a0000000-0000-4000-8000-0000000000a1","role":"authenticated"}';
+set local role authenticated;
+select is((select count(*)::int from storage.objects where bucket_id = 'osm-golf'), 0,
+  'a client cannot see the tiles');
+select throws_ok(
+  $q$ insert into storage.objects (bucket_id, name) values ('osm-golf', 'planted') $q$,
+  '42501', null, 'or write one');
+reset role;
+
 select * from finish();
 rollback;

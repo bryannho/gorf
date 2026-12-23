@@ -2,43 +2,30 @@
 // §9 Phase 12). Mirrors `course-search`:
 //
 //   1. serve the cached geometry if this course was fetched recently
-//   2. otherwise ask Overpass for every `golf=*` feature within ~2 km of the course
+//   2. otherwise read every golf feature within ~2 km of the course from our own copy of
+//      OpenStreetMap (tiles.ts), which scripts/import-osm-golf.mjs loads
 //   3. match features to hole numbers (matching.ts), cross-checking par against
 //      the scorecard
 //   4. replace the course's cached rows, remember the fetch, return the geometry
 //
-// Overpass is a free, shared, rate-limited service. One call per course per TTL is
-// the whole budget. A failed call is remembered for a minute, so taps on the app's retry
-// don't hammer it; the app itself asks again only every 15.
+// It used to ask the public Overpass servers. They aren't meant as an app's backend, and
+// when they refused, a course nobody had played yet opened with no map. A failed read is
+// remembered for a minute, so taps on the app's retry don't pile up.
 
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2';
 
 import { matchCourse, type CourseContext, type HoleCoverage, type OsmElement } from './matching.ts';
+import {
+  decodeTile,
+  elementsNear,
+  MANIFEST_PATH,
+  TILE_BUCKET,
+  tileKeysAround,
+  tilePath,
+  type Manifest,
+} from './tiles.ts';
 
-/**
- * Public Overpass servers, in the order they're asked. All of them are free, shared and
- * sometimes down, and the hole map is what a round opens on, so one being down can't
- * mean no map. `OVERPASS_URLS` (comma-separated) replaces the list.
- */
-const OVERPASS_URLS = (
-  Deno.env.get('OVERPASS_URLS') ??
-  [
-    'https://overpass-api.de/api/interpreter',
-    'https://overpass.private.coffee/api/interpreter',
-    'https://overpass.kumi.systems/api/interpreter',
-  ].join(',')
-)
-  .split(',')
-  .map((url) => url.trim())
-  .filter(Boolean);
-/** Overpass answers 406 to a request without one. */
-const USER_AGENT = 'gorf/1.1 (golf round tracker; course-geometry edge function)';
 const SEARCH_RADIUS_M = 2000;
-// Overpass is shared and often busy: a 2 km `out geom` takes anywhere from 2 s to
-// 40 s. Well inside the Edge Function wall clock, well past a typical slow answer.
-const OVERPASS_TIMEOUT_MS = 60_000;
-/** Every server together: a slow first one leaves the rest what remains of this. */
-const OVERPASS_TOTAL_MS = 100_000;
 
 /** How long each outcome counts as current. Errors are retried far sooner. */
 const TTL_MS: Record<string, number> = {
@@ -130,49 +117,28 @@ async function loadCourseContext(
   };
 }
 
-async function fetchOverpass(lat: number, lng: number): Promise<OsmElement[]> {
-  const query = `[out:json][timeout:55];
-nwr["golf"](around:${SEARCH_RADIUS_M},${lat},${lng});
-out geom;`;
+/**
+ * Every golf feature near a course. A square the manifest doesn't name has no golf mapped
+ * in it, or is outside the countries we've loaded. One it names that can't be read is an
+ * error, so it is never cached as "not mapped".
+ */
+async function readElements(admin: SupabaseClient, lat: number, lng: number): Promise<OsmElement[]> {
+  const bucket = admin.storage.from(TILE_BUCKET);
+  const read = async (path: string): Promise<Blob> => {
+    const { data, error } = await bucket.download(path);
+    if (error) throw new Error(`Could not read ${path}: ${error.message}`);
+    return data;
+  };
 
-  const deadline = Date.now() + OVERPASS_TOTAL_MS;
-  const failures: string[] = [];
-  for (const url of OVERPASS_URLS) {
-    const left = Math.min(OVERPASS_TIMEOUT_MS, deadline - Date.now());
-    if (left <= 0) break;
-    try {
-      return await askOverpass(url, query, left);
-    } catch (e) {
-      failures.push(`${new URL(url).host}: ${e instanceof Error ? e.message : String(e)}`);
-    }
-  }
-  throw new Error(`No Overpass server answered (${failures.join('; ')})`);
-}
-
-async function askOverpass(url: string, query: string, timeoutMs: number): Promise<OsmElement[]> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'User-Agent': USER_AGENT,
-        'Content-Type': 'application/x-www-form-urlencoded',
-        Accept: 'application/json',
-      },
-      body: `data=${encodeURIComponent(query)}`,
-      signal: controller.signal,
-    });
-    if (!res.ok) throw new Error(`responded ${res.status}`);
-    // A broken server answers 200 with an HTML page, which fails to parse here.
-    const body = (await res.json()) as { elements?: OsmElement[]; remark?: string };
-    // A query that ran out of time or memory also answers 200, with whatever it had and
-    // a remark. Taken at face value that would be cached for weeks as "not mapped".
-    if (body.remark && /error|timed out/i.test(body.remark)) throw new Error(body.remark.slice(0, 120));
-    return body.elements ?? [];
-  } finally {
-    clearTimeout(timer);
-  }
+  const manifest = JSON.parse(await (await read(MANIFEST_PATH)).text()) as Manifest;
+  const keys = tileKeysAround({ lat, lng }, SEARCH_RADIUS_M).filter((key) => key in manifest.tiles);
+  const tiles = await Promise.all(
+    keys.map(async (key) => {
+      const unzipped = (await read(tilePath(key))).stream().pipeThrough(new DecompressionStream('gzip'));
+      return decodeTile(await new Response(unzipped).text());
+    }),
+  );
+  return elementsNear(tiles.flat(), { lat, lng }, SEARCH_RADIUS_M);
 }
 
 async function recordFetch(
@@ -191,8 +157,12 @@ async function recordFetch(
 async function refresh(
   admin: SupabaseClient,
   course: CourseContext & { id: string },
+  hasMap: boolean,
 ): Promise<GeometryResponse> {
-  const elements = await fetchOverpass(course.lat, course.lng);
+  const elements = await readElements(admin, course.lat, course.lng);
+  // A course abroad may still have the map Overpass once gave it. Finding nothing at all
+  // there means we haven't loaded that country, not that the course is gone.
+  if (elements.length === 0 && hasMap) throw new Error('No golf features here; keeping the stored map');
   const result = matchCourse(elements, course);
 
   // Replace, never merge: a hole re-mapped in OSM must not keep its old green. Old
@@ -252,7 +222,7 @@ Deno.serve(async (req: Request) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  // Signed-in callers only: this spends a shared service's goodwill.
+  // Signed-in callers only: a refresh is real work, and only golfers need one.
   const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
   const { data: userData } = await admin.auth.getUser(token);
   if (!userData?.user) return json({ error: 'Sign in to load course maps.' }, 401);
@@ -315,11 +285,11 @@ Deno.serve(async (req: Request) => {
     }
 
     try {
-      return json(await refresh(admin, course));
+      return json(await refresh(admin, course, previous?.status === 'OK'));
     } catch (e) {
       console.error('course-geometry refresh failed', courseId, e);
       // Remember the failure for a minute, and keep serving whatever was cached —
-      // an Overpass outage should not take a course's greens away.
+      // an outage should not take a course's greens away.
       if (!previous || previous.status === 'ERROR') {
         await recordFetch(admin, courseId, {
           status: 'ERROR',

@@ -59,7 +59,7 @@ These come from the spec and are not negotiable without changing it first:
 - **Database:** Postgres 17, project ref `fujyceiqhnvxaegoutpc`
 - **Auth:** Supabase Auth, email/password only (no Google SSO)
 - **RLS:** enabled on every table, scoped to `auth.uid()` through `owns_round()` / `owns_round_hole()` helpers
-- **Edge Functions:** `supabase/functions/course-search` — GolfCourseAPI proxy; the vendor key lives in the `GOLF_COURSE_API_KEY` secret and never reaches the client. `supabase/functions/course-geometry` — OpenStreetMap (Overpass) → numbered holes → `course_hole_features`, cached per course; the matching is pure code in `matching.ts`, tested under Jest. `supabase/functions/course-elevation` — USGS ground heights as one grid per course, for "plays like" yardages, and a ~1 m grid per green (`greens: true`), for the green heatmap
+- **Edge Functions:** `supabase/functions/course-search` — GolfCourseAPI proxy; the vendor key lives in the `GOLF_COURSE_API_KEY` secret and never reaches the client. `supabase/functions/course-geometry` — our own copy of OpenStreetMap's US golf features (gzipped tiles in the private `osm-golf` bucket) → numbered holes → `course_hole_features`, cached per course; the matching is pure code in `matching.ts` and the tile format in `tiles.ts`, both tested under Jest. `supabase/functions/course-elevation` — USGS ground heights as one grid per course, for "plays like" yardages, and a ~1 m grid per green (`greens: true`), for the green heatmap
 - **Analytics:** SQL views + `SECURITY INVOKER` RPCs. See §7 and the metric table in §10 of the implementation plan.
 - **Migrations:** `supabase/migrations/`, timestamped. Never edit an applied migration — add a new one.
 
@@ -123,6 +123,7 @@ npx tsc --noEmit           # typecheck — run before declaring work done
 npx supabase db push       # apply migrations to the linked project
 npx supabase test db       # pgTAP metric assertions (needs Docker running)
 npx supabase gen types typescript --linked > src/types/database.ts
+node scripts/import-osm-golf.mjs <extract.osm.pbf>  # rebuild our OpenStreetMap copy (--upload to load it)
 ./scripts/deploy-testflight.sh   # production build + TestFlight submit
 ./scripts/setup-eas-env.sh       # push .env values to EAS (run once)
 ```
