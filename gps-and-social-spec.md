@@ -273,7 +273,10 @@ be.
 - **Changing hole swipes:** the old hole slides off and the new one slides on from the side it
   lies. There are two maps for this. The spare one waits with the next hole already framed,
   because a single map shows grey squares until the imagery for a new hole arrives.
-- **`GREEN`** opens the green's heatmap (A6), on a hole that has one.
+- **The green button**, top right under the score, opens the green's heatmap (A6), on a hole that
+  has one.
+- **No course map:** when the map servers fail, a banner says so and retries on a tap. The app
+  also asks again every 15 minutes. A failure never replaces a map already on the phone.
 - Attribution in the corner.
 
 Decided: satellite only. The drawn yardage-book diagram was considered and dropped. It
@@ -390,7 +393,7 @@ blue, off the outcome ramp's green and red, since neither is good or bad. A leve
 
 ### A6. The green heatmap
 
-The shape of a green, a tap away from the hole map: `GREEN`, above the map's other buttons.
+The shape of a green, a tap away from the hole map: the contour button under the score.
 The button is only there when the hole has the data.
 
 - **What it shows:** the mapped green filled with height bands, blue for low and amber for

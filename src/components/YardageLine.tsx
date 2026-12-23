@@ -8,10 +8,11 @@ import { Button } from './Button';
 import { PlaysLikeFigure } from './PlaysLikeFigure';
 
 /** Why a yardage is missing, said once beside the `—` rather than left to guess at. */
-export type YardageNote = 'NO_GREEN' | 'WAITING' | 'LOCATION_OFF' | null;
+export type YardageNote = 'NO_GREEN' | 'NO_MAP' | 'WAITING' | 'LOCATION_OFF' | null;
 
 const NOTE_TEXT: Record<Exclude<YardageNote, null>, string> = {
   NO_GREEN: 'NO GREEN ON FILE',
+  NO_MAP: 'NO COURSE MAP',
   WAITING: 'FINDING GPS',
   LOCATION_OFF: 'LOCATION OFF',
 };

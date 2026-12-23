@@ -8,8 +8,8 @@
 //   4. replace the course's cached rows, remember the fetch, return the geometry
 //
 // Overpass is a free, shared, rate-limited service. One call per course per TTL is
-// the whole budget, and a failed call is remembered too so a broken course does not
-// hammer it on every round start.
+// the whole budget. A failed call is remembered for a minute, so taps on the app's retry
+// don't hammer it; the app itself asks again only every 15.
 
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2';
 
@@ -45,7 +45,7 @@ const TTL_MS: Record<string, number> = {
   OK: 30 * 24 * 60 * 60 * 1000,
   EMPTY: 14 * 24 * 60 * 60 * 1000,
   MISMATCH: 14 * 24 * 60 * 60 * 1000,
-  ERROR: 60 * 60 * 1000,
+  ERROR: 60 * 1000,
 };
 
 const corsHeaders = {
@@ -318,7 +318,7 @@ Deno.serve(async (req: Request) => {
       return json(await refresh(admin, course));
     } catch (e) {
       console.error('course-geometry refresh failed', courseId, e);
-      // Remember the failure for an hour, and keep serving whatever was cached —
+      // Remember the failure for a minute, and keep serving whatever was cached —
       // an Overpass outage should not take a course's greens away.
       if (!previous || previous.status === 'ERROR') {
         await recordFetch(admin, courseId, {

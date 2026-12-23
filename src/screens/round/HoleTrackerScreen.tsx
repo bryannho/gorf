@@ -9,8 +9,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../../components/Button';
 import { GroupStandingsLine } from '../../components/GroupStandingsLine';
 import { HoleMap } from '../../components/HoleMap';
+import { Icon } from '../../components/Icon';
 import { InviteBar } from '../../components/InviteBar';
 import { LoadingView } from '../../components/LoadingView';
+import { MapTroubleBanner } from '../../components/MapTroubleBanner';
 import { NoConnectionBanner } from '../../components/NoConnectionBanner';
 import { RoundSheet } from '../../components/RoundSheet';
 import { Screen } from '../../components/Screen';
@@ -19,6 +21,7 @@ import { commitFeedback, tapFeedback } from '../../components/shot-entry/feedbac
 import { toParTone } from '../../components/shotTone';
 import { YardageLine, type YardageNote } from '../../components/YardageLine';
 import { holeGeometry } from '../../geo/courseGeometry';
+import { gridUnder } from '../../geo/greenSurface';
 import { holePath, mapOrigin, measuredHoleYards } from '../../geo/holeMap';
 import { playsLike } from '../../geo/elevation';
 import { canMarkGreen, greenYardages, MARK_MAX_ACCURACY_M } from '../../geo/yardage';
@@ -56,7 +59,7 @@ type Props = NativeStackScreenProps<RoundStackParamList, 'HoleTracker'>;
 export function HoleTrackerScreen({ navigation, route }: Props) {
   const { round, dispatch, failedHoles, retryFailedSyncs } = useActiveRound();
   const { isOnline } = useNetwork();
-  const { fix, permission, geometry, elevation } = useRoundGeo();
+  const { fix, permission, geometry, mapTrouble, retryMap, elevation, greens } = useRoundGeo();
   const { user } = useAuth();
   const { invites } = useInvites();
   const insets = useSafeAreaInsets();
@@ -232,7 +235,7 @@ export function HoleTrackerScreen({ navigation, route }: Props) {
   );
   const holeYards = hole.yardage ?? measuredHoleYards(holePath(geo, mapGreen));
   const yardageNote: YardageNote =
-    permission === 'denied' ? 'LOCATION_OFF' : !mapGreen ? 'NO_GREEN' : !fix ? 'WAITING' : null;
+    permission === 'denied' ? 'LOCATION_OFF' : !mapGreen ? (mapTrouble ? 'NO_MAP' : 'NO_GREEN') : !fix ? 'WAITING' : null;
   const showMarkGreen = canMarkGreen({
     fix,
     centre: green,
@@ -241,6 +244,8 @@ export function HoleTrackerScreen({ navigation, route }: Props) {
       (s) => s.purpose === 'ATTACK_GREEN' || s.purpose === 'SHORT_GAME' || s.purpose === 'PUTT',
     ),
   });
+
+  const hasGreenMap = gridUnder(greens, geo?.greenPolygons ?? []) !== null;
 
   const controlsTop = insets.top + spacing.xs;
   const controlsBottom = controlsTop + hitSize.min + spacing.sm;
@@ -269,7 +274,7 @@ export function HoleTrackerScreen({ navigation, route }: Props) {
       {/* White on satellite here; the app's own dark one again on whatever is pushed over. */}
       {focused ? <StatusBar style="light" /> : null}
 
-      <HoleMap holeNumber={hole.holeNumber} insetTop={controlsBottom} insetBottom={dockHeight} onOpenGreen={openGreen} />
+      <HoleMap holeNumber={hole.holeNumber} insetTop={controlsBottom} insetBottom={dockHeight} />
 
       <HoleStep label="Previous hole" to={previousHole} side="left" dockHeight={dockHeight} onGo={goToHole} />
       <HoleStep label="Next hole" to={nextHole} side="right" dockHeight={dockHeight} onGo={goToHole} />
@@ -348,7 +353,34 @@ export function HoleTrackerScreen({ navigation, route }: Props) {
         </Pressable>
       </View>
 
-      {entryOpen ? null : <View style={[styles.mapBanner, { top: controlsBottom }]}>{banner}</View>}
+      {entryOpen ? null : (
+        <View style={[styles.underControls, { top: controlsBottom }]} pointerEvents="box-none">
+          {banner}
+          {mapTrouble && isOnline ? (
+            <MapTroubleBanner
+              retrying={mapTrouble === 'RETRYING'}
+              onRetry={() => {
+                tapFeedback();
+                retryMap();
+              }}
+            />
+          ) : null}
+          {/* Under the score, at the end of the map the green is drawn at. */}
+          {hasGreenMap ? (
+            <Pressable
+              onPress={() => {
+                tapFeedback();
+                openGreen(hole.holeNumber);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Green slopes"
+              style={({ pressed }) => [styles.chip, styles.greenChip, pressed && styles.pressed]}
+            >
+              <Icon name="green" color={colors.textInverse} />
+            </Pressable>
+          ) : null}
+        </View>
+      )}
     </View>
   );
 }
@@ -474,6 +506,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   yardage: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
-  mapBanner: { position: 'absolute', left: spacing.md, right: spacing.md },
+  underControls: { position: 'absolute', left: spacing.md, right: spacing.md, gap: spacing.sm },
+  greenChip: { alignSelf: 'flex-end' },
   sheetBanner: { paddingHorizontal: spacing.lg },
 });

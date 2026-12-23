@@ -11,6 +11,7 @@ export type IconName =
   | 'scorecard'
   | 'list'
   | 'friends'
+  | 'green'
   | 'recentre';
 
 type IconProps = {
@@ -93,6 +94,17 @@ export function Icon({ name, size = 24, color = colors.textSecondary }: IconProp
           <Circle cx={12} cy={12} r={6.5} />
           <Circle cx={12} cy={12} r={2} fill={color} />
           <Path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22" />
+        </Stroke>
+      );
+
+    // A green as a yardage book draws one: an uneven outline with contour lines across it.
+    // Lopsided on purpose, since anything rounder reads as a target.
+    case 'green':
+      return (
+        <Stroke size={size} color={color}>
+          <Path d="M2.6 13.4C2.4 8.8 5.8 6 9.6 6.8C12.4 7.4 13.6 6.2 15.8 5.2C19.2 3.7 21.9 6.9 21.4 11C20.7 16.2 16.2 19.6 11.8 18.8C9.4 18.4 8.6 19 6.6 18.7C4 18.3 2.7 16.2 2.6 13.4Z" />
+          <Path d="M2.9 11.4C7 9.6 9 13.6 13 12C16.4 10.6 18 8.4 21.4 9.4" strokeWidth={1.4} />
+          <Path d="M4.4 17.2C8 14.4 11 17.4 14.6 15.6C17 14.4 18.4 13 20.6 13.6" strokeWidth={1.4} />
         </Stroke>
       );
 

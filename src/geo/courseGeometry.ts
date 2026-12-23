@@ -50,6 +50,15 @@ export type CourseGeometry = {
   holes: Record<number, HoleGeometry>;
 };
 
+/**
+ * What to show once the server has answered. "ERROR" means it couldn't get a map this time,
+ * so it never replaces one already here.
+ */
+export function newerGeometry(current: CourseGeometry | null, fresh: CourseGeometry): CourseGeometry {
+  const haveOne = current?.courseId === fresh.courseId && current.status !== 'ERROR';
+  return fresh.status === 'ERROR' && haveOne ? current : fresh;
+}
+
 // --- wire → model --------------------------------------------------------------
 
 export type FeatureRow = {

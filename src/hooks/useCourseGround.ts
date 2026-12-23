@@ -47,6 +47,8 @@ export function useCourseGround<T extends { courseId: string }>(
       if (cancelled) return;
       if (stored) setData(stored);
       if (stored && from.covers(stored, geometry)) return;
+      // No course map yet, so no greens to ask about. When it arrives this runs again.
+      if (geometry.status === 'ERROR') return;
       if (!isOnline || !session || asked.current === courseId) return;
       asked.current = courseId;
       try {

@@ -1,4 +1,4 @@
-import { createContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import {
   fetchCourseGeometry,
@@ -7,7 +7,7 @@ import {
   GreenMarkRejected,
   submitGreenMark,
 } from '../api/geometry';
-import { holeGeometry, type CourseGeometry, type GreenCentre } from '../geo/courseGeometry';
+import { holeGeometry, newerGeometry, type CourseGeometry, type GreenCentre } from '../geo/courseGeometry';
 import { coversCourse, type ElevationGrid } from '../geo/elevation';
 import { coversGreens, type CourseGreens } from '../geo/greenSurface';
 import { greenYardages, type Fix } from '../geo/yardage';
@@ -33,6 +33,9 @@ type RoundGeoValue = {
   permission: LocationPermission;
   /** The course map, from the phone or the server. Null until either answers. */
   geometry: CourseGeometry | null;
+  /** Set when the course map couldn't be had: it failed, or is being asked for again. */
+  mapTrouble: 'FAILED' | 'RETRYING' | null;
+  retryMap: () => void;
   /** The ground under it, for "plays like". Null when unknown, and when that's turned off. */
   elevation: ElevationGrid | null;
   /** The fine ground under each green, for the heatmap. Null on the same terms. */
@@ -53,6 +56,9 @@ const GREENS: GroundSource<CourseGreens> = {
   fetch: fetchCourseGreens,
   covers: coversGreens,
 };
+
+/** How often to ask again for a map that failed. The servers behind it are free and shared. */
+const MAP_RETRY_MS = 15 * 60 * 1000;
 
 export const RoundGeoContext = createContext<RoundGeoValue | null>(null);
 
@@ -111,12 +117,19 @@ export function RoundGeoProvider({ children }: { children: ReactNode }) {
   // --- the course map ----------------------------------------------------------
   // On-device copy first, so a relaunch mid-round has greens before the network
   // answers (or when it never does); then the server once per round, which is how
-  // a newly mapped green or a fresh crowd mark reaches the phone.
+  // a newly mapped green or a fresh crowd mark reaches the phone. A failure is asked
+  // about again, on a tap or every `MAP_RETRY_MS`.
   const fetchedFor = useRef<string | null>(null);
+  const currentCourse = useRef(courseId);
+  currentCourse.current = courseId;
+  const [request, setRequest] = useState<'IDLE' | 'LOADING' | 'FAILED'>('IDLE');
+  const [retries, setRetries] = useState(0);
   useEffect(() => {
     if (!courseId) {
       setGeometry(null);
       fetchedFor.current = null;
+      setRequest('IDLE');
+      setRetries(0);
       return;
     }
     let cancelled = false;
@@ -124,7 +137,7 @@ export function RoundGeoProvider({ children }: { children: ReactNode }) {
     setGeometry((g) => (g?.courseId === courseId ? g : null));
     void loadCourseGeometry(courseId).then((stored) => {
       // The server's answer may already be here; it is newer than the stored copy.
-      if (!cancelled && stored) setGeometry((g) => (g?.courseId === courseId ? g : stored));
+      if (!cancelled && stored) setGeometry((g) => (g?.courseId === courseId ? newerGeometry(stored, g) : stored));
     });
     return () => {
       cancelled = true;
@@ -134,22 +147,40 @@ export function RoundGeoProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!courseId || !isOnline || !session || fetchedFor.current === courseId) return;
     fetchedFor.current = courseId;
-    let cancelled = false;
+    setRequest('LOADING');
+    // Checked against the round, not this effect: a refreshed session re-runs the effect
+    // mid-request, and the re-run leaves the asking to this one.
+    const stillHere = () => currentCourse.current === courseId;
     fetchCourseGeometry(courseId)
       .then((fresh) => {
-        if (cancelled) return;
-        setGeometry(fresh);
-        void saveCourseGeometry(fresh);
+        if (!stillHere()) return;
+        setGeometry((g) => newerGeometry(g, fresh));
+        setRequest(fresh.status === 'ERROR' ? 'FAILED' : 'IDLE');
+        if (fresh.status !== 'ERROR') void saveCourseGeometry(fresh);
       })
       .catch((e) => {
-        // Try again on the next reconnect; until then, the stored copy (if any) serves.
-        fetchedFor.current = null;
         if (__DEV__) console.warn('[geometry] fetch failed', e);
+        if (!stillHere()) return;
+        // Asked again on the next reconnect too; until then the stored copy (if any) serves.
+        fetchedFor.current = null;
+        setRequest('FAILED');
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [courseId, isOnline, session]);
+  }, [courseId, isOnline, session, retries]);
+
+  const retryMap = useCallback(() => {
+    fetchedFor.current = null;
+    setRetries((n) => n + 1);
+  }, []);
+  useEffect(() => {
+    if (request !== 'FAILED' || !isOnline) return;
+    const timer = setTimeout(retryMap, MAP_RETRY_MS);
+    return () => clearTimeout(timer);
+  }, [request, isOnline, retryMap]);
+
+  // With a map on the phone, a failed refresh is nothing the golfer needs to hear about.
+  const noMap = geometry === null || geometry.status === 'ERROR';
+  const mapTrouble =
+    !noMap ? null : request === 'FAILED' ? 'FAILED' : request === 'LOADING' && retries > 0 ? 'RETRYING' : null;
 
   // --- the ground ----------------------------------------------------------------
   // For "plays like" (A5) and the green heatmap (A6), and wanted only when slope is on. Two
@@ -209,8 +240,8 @@ export function RoundGeoProvider({ children }: { children: ReactNode }) {
   }, [active, middle]);
 
   const value = useMemo<RoundGeoValue>(
-    () => ({ fix, permission, geometry, elevation, greens }),
-    [fix, permission, geometry, elevation, greens],
+    () => ({ fix, permission, geometry, mapTrouble, retryMap, elevation, greens }),
+    [fix, permission, geometry, mapTrouble, retryMap, elevation, greens],
   );
   return <RoundGeoContext.Provider value={value}>{children}</RoundGeoContext.Provider>;
 }
