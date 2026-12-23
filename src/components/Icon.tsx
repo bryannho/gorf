@@ -10,7 +10,6 @@ export type IconName =
   | 'grid'
   | 'scorecard'
   | 'list'
-  | 'flag'
   | 'friends'
   | 'recentre';
 
@@ -48,7 +47,7 @@ export function Icon({ name, size = 24, color = colors.textSecondary }: IconProp
     // ── Tab glyphs. Each says what its tab is about rather than being decorative:
     //    a target for the round as a whole, a ball flight for driving, the 3×3
     //    matrix for approach, a scorecard's ruled columns for scoring, a list for
-    //    round history, a flag for playing one.
+    //    round history.
     case 'target':
       return (
         <Stroke size={size} color={color}>
@@ -84,16 +83,6 @@ export function Icon({ name, size = 24, color = colors.textSecondary }: IconProp
       return (
         <Stroke size={size} color={color}>
           <Path d="M5 6h14M5 12h14M5 18h14" />
-        </Stroke>
-      );
-
-    // A pin in its hole: go and play.
-    case 'flag':
-      return (
-        <Stroke size={size} color={color}>
-          <Path d="M9 20V3" />
-          <Path d="M9 3.5 L18 7 L9 10.5 z" fill={color} />
-          <Path d="M4.5 20h11" />
         </Stroke>
       );
 

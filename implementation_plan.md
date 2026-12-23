@@ -36,7 +36,7 @@ Mirrors SipPing except where noted:
 
 - **Expo SDK 54** / React Native 0.86 / React 19, managed workflow + `expo-dev-client`
 - **TypeScript** *(departure — SipPing is JS)*. Justified by the single wide `shots` table: a discriminated union on `purpose` makes invalid field combinations a compile error, and generated Supabase types keep 20+ analytics RPC shapes honest.
-- **React Navigation 7** — bottom tabs (Overview / Driving / Approach / Scoring / Rounds / Play) + native stacks per tab, plus a full-screen modal stack for round tracking
+- **React Navigation 7** — bottom tabs (Overview / Driving / Approach / Scoring / Rounds) + native stacks per tab, plus a full-screen modal stack for round tracking
 - **Supabase** — Postgres + RLS + Auth + Edge Functions (no Realtime; gorf is single-user-per-round, so polling on focus is sufficient) *(departure — SipPing leans on Realtime)*
 - **AsyncStorage** — active-round persistence
 - **NetInfo** — connectivity, reusing SipPing's `NetworkContext` + `NoConnectionBanner` pattern

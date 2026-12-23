@@ -1,10 +1,9 @@
 import { BottomTabBar, createBottomTabNavigator, type BottomTabBarProps } from '@react-navigation/bottom-tabs';
-import { createNativeStackNavigator, type NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StyleSheet, View } from 'react-native';
 
 import { Icon, type IconName } from '../components/Icon';
 import { InviteBar } from '../components/InviteBar';
-import { useActiveRound } from '../hooks/useActiveRound';
 
 import { ApproachScreen } from '../screens/stats/ApproachScreen';
 import { MatrixCellShotsScreen } from '../screens/stats/MatrixCellShotsScreen';
@@ -33,7 +32,6 @@ import type {
   ApproachStackParamList,
   DrivingStackParamList,
   OverviewStackParamList,
-  RootStackParamList,
   RoundsStackParamList,
   ScoringStackParamList,
 } from './types';
@@ -56,8 +54,8 @@ function OverviewStack() {
         component={DeleteAccountScreen}
         options={{ title: 'Delete account' }}
       />
-      {/* Friends live under Overview, beside Settings: the tab bar is full (§8),
-          and friends are something you visit, not a view of your game. */}
+      {/* Friends live under Overview, beside Settings: five tabs is the spec's
+          shape (§8), and friends are something you visit, not a view of your game. */}
       <OverviewNav.Screen name="Friends" component={FriendsScreen} options={{ title: 'Friends' }} />
       <OverviewNav.Screen name="Username" component={UsernameScreen} options={{ title: 'Username' }} />
       <OverviewNav.Screen name="FriendProfile" component={FriendProfileScreen} options={{ title: 'Friend' }} />
@@ -121,7 +119,7 @@ function RoundsStack() {
 const Tabs = createBottomTabNavigator<AppTabParamList>();
 
 /**
- * Hand-drawn, not an icon package — six glyphs don't justify the dependency (§2.1),
+ * Hand-drawn, not an icon package — five glyphs don't justify the dependency (§2.1),
  * and the text glyphs these replaced rendered as tofu wherever the loaded face had
  * no character for them.
  */
@@ -131,7 +129,6 @@ const TAB_ICONS: Record<keyof AppTabParamList, IconName> = {
   ApproachTab: 'grid',
   ScoringTab: 'scorecard',
   RoundsTab: 'list',
-  PlayTab: 'flag',
 };
 
 /**
@@ -147,13 +144,7 @@ function TabBarWithInvites(props: BottomTabBarProps) {
   );
 }
 
-/** Never drawn: `PlayTab`'s press is taken over before the tab can change. */
-function NoScreen() {
-  return null;
-}
-
 export function AppTabs() {
-  const { round, hydrating } = useActiveRound();
   return (
     <Tabs.Navigator
       tabBar={TabBarWithInvites}
@@ -171,23 +162,6 @@ export function AppTabs() {
       <Tabs.Screen name="ApproachTab" component={ApproachStack} options={{ title: 'Approach' }} />
       <Tabs.Screen name="ScoringTab" component={ScoringStack} options={{ title: 'Scoring' }} />
       <Tabs.Screen name="RoundsTab" component={RoundsStack} options={{ title: 'Rounds' }} />
-      {/* The Start-a-round button, from anywhere: into the round in progress if there is
-          one, else to picking a course. At the end, where a right thumb rests. */}
-      <Tabs.Screen
-        name="PlayTab"
-        component={NoScreen}
-        options={{ title: 'Play', tabBarAccessibilityLabel: round ? 'Resume your round' : 'Start a round' }}
-        listeners={({ navigation }) => ({
-          tabPress: (e) => {
-            e.preventDefault();
-            // Until the stored round has been read, "none" might be wrong.
-            if (hydrating) return;
-            navigation
-              .getParent<NativeStackNavigationProp<RootStackParamList>>()
-              ?.navigate('Round', { screen: round ? 'HoleTracker' : 'CourseSearch' });
-          },
-        })}
-      />
     </Tabs.Navigator>
   );
 }
