@@ -1,5 +1,5 @@
 import type { GreenCentre } from '../geo/courseGeometry';
-import type { HoleCount, HoleTracking, Nine, Shot } from '../types/domain';
+import type { HoleCount, HoleTracking, MissReason, Nine, Shot, StartPosition } from '../types/domain';
 
 /** Per-hole sync state (spec §14). */
 export type SyncState = 'PENDING' | 'SYNCED' | 'FAILED';
@@ -27,7 +27,17 @@ export type LocalHole = {
   green?: GreenCentre | null;
   /** "Mark this green" (A3): the raw tap, until the server has it. */
   greenMark?: GreenMark | null;
+  /**
+   * Where each shot was played from, by shot number: 1 is the tee, and marking where shot
+   * n finished fills n + 1. Kept beside the shots because the ball is marked as it is
+   * walked to and the shots are often logged later (`starts.ts`). Optional, like `green`.
+   */
+  starts?: Starts;
+  /** What cost the golfer this hole, once it is over par. Null or absent is unanswered. */
+  missReason?: MissReason | null;
 };
+
+export type Starts = Record<number, StartPosition>;
 
 export type GreenMark = {
   /** Client-generated, so resubmitting after a dropped connection is idempotent. */

@@ -2,12 +2,15 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors, hitSize, sizes, spacing, typography } from '../../theme';
 import { shotToneColor } from '../shotTone';
+import { distanceText, type ShotDistance } from '../../geo/shotDistance';
 import type { Shot } from '../../types/domain';
 import { warnFeedback } from './feedback';
 import { describeShot, shotClubLabel } from '../../round/shotDescription';
 
 type ShotListProps = {
   shots: Shot[];
+  /** Lined up with `shots`: how far each went, where the ball was marked. */
+  distances: ShotDistance[];
   /** The shot currently open in the entry panel, highlighted so edits aren't ambiguous. */
   editingShotId?: string | null;
   onEdit: (shot: Shot) => void;
@@ -21,6 +24,7 @@ type ShotListProps = {
  */
 export function ShotList({
   shots,
+  distances,
   editingShotId = null,
   onEdit,
   onDelete,
@@ -32,8 +36,10 @@ export function ShotList({
 
   return (
     <View style={styles.list}>
-      {shots.map((shot) => {
+      {shots.map((shot, i) => {
         const editing = shot.id === editingShotId;
+        const distance = distanceText(shot, distances[i]);
+        const summary = distance ? `${distance} · ${describeShot(shot)}` : describeShot(shot);
         return (
           <View key={shot.id} style={[styles.row, editing && styles.rowEditing]}>
             {/* The one place the analytics ramp reaches into entry — this is the
@@ -43,7 +49,7 @@ export function ShotList({
               onPress={() => onEdit(shot)}
               accessibilityRole="button"
               accessibilityState={{ selected: editing }}
-              accessibilityLabel={`Shot ${shot.shotNumber}, ${shotClubLabel(shot)}, ${describeShot(shot)}. Tap to edit.`}
+              accessibilityLabel={`Shot ${shot.shotNumber}, ${shotClubLabel(shot)}, ${summary}. Tap to edit.`}
               style={({ pressed }) => [styles.main, pressed && styles.pressed]}
             >
               <Text style={styles.number}>{shot.shotNumber}</Text>
@@ -51,7 +57,7 @@ export function ShotList({
                 {shotClubLabel(shot)}
               </Text>
               <Text style={styles.summary} numberOfLines={1}>
-                {describeShot(shot)}
+                {summary}
               </Text>
             </Pressable>
 

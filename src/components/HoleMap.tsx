@@ -34,7 +34,7 @@ import { shotRange } from '../geo/shotRange';
 import { useActiveRound } from '../hooks/useActiveRound';
 import { useClubBag } from '../hooks/useClubBag';
 import { useRoundGeo } from '../hooks/useRoundGeo';
-import type { Shot, StartPosition } from '../types/domain';
+import { startDots } from '../round/starts';
 import { colors, hitSize, mapOverlay, radii, sizes, spacing, typography } from '../theme';
 import { Icon } from './Icon';
 import { bracketCorners, LegLabel, PlanOverlay, type PlanLeg, type ScreenAnchor } from './PlanOverlay';
@@ -474,20 +474,18 @@ function OneHole({ slot, holeNumber, insetTop, insetBottom, onFramed }: OneHoleP
   // reader presses without touching, so `onPress` still answers when nothing touched down.
   const touched = useRef(false);
 
-  // Shots played from a known spot, as numbered dots. Dragging one is the only way a
-  // position is corrected (A4) — the shot's own fields are untouched, and the shot
-  // before it gets a new distance for free, since distances are derived.
-  const dots = (hole?.shots ?? []).filter(
-    (s): s is Shot & { startPosition: StartPosition } => Boolean(s.startPosition),
-  );
-  const moveShot = (shot: Shot, to: LatLng) => {
+  // Where each shot was played from, as numbered dots: marks still waiting for their shot
+  // to be logged as well. Dragging one is how a wrong mark is put right (A4), and the
+  // distances either side of it follow, since they are derived.
+  const dots = hole ? startDots(hole) : [];
+  const moveDot = (startNumber: number, to: LatLng) => {
     tapFeedback();
     dispatch({
-      type: 'UPDATE_SHOT',
+      type: 'SET_START',
       holeNumber,
-      shotId: shot.id,
+      startNumber,
       // Accuracy 0: placed by hand, so the fix's own accuracy no longer describes it.
-      shot: { ...shot, startPosition: { lat: to.lat, lng: to.lng, accuracyM: 0 } },
+      position: { lat: to.lat, lng: to.lng, accuracyM: 0, source: 'HAND' },
     });
   };
 
@@ -627,18 +625,18 @@ function OneHole({ slot, holeNumber, insetTop, insetBottom, onFramed }: OneHoleP
           />
         ) : null}
         {inMap && greenDot ? <MapDot at={greenDot} size={sizes.mapGreenDot} view={inMap} /> : null}
-        {dots.map((shot) => (
+        {dots.map(({ number, at }) => (
           <Marker
-            key={shot.id}
-            coordinate={toMap(shot.startPosition)}
+            key={`start-${holeNumber}-${number}`}
+            coordinate={toMap(at)}
             anchor={{ x: 0.5, y: 0.5 }}
             draggable
-            onDragEnd={(e) => moveShot(shot, fromMap(e.nativeEvent.coordinate))}
+            onDragEnd={(e) => moveDot(number, fromMap(e.nativeEvent.coordinate))}
             tracksViewChanges={false}
-            accessibilityLabel={`Shot ${shot.shotNumber}. Drag to correct where it was played from.`}
+            accessibilityLabel={`Shot ${number}. Drag to correct where it was played from.`}
           >
             <View style={styles.shotDot}>
-              <Text style={styles.shotNumber}>{shot.shotNumber}</Text>
+              <Text style={styles.shotNumber}>{number}</Text>
             </View>
           </Marker>
         ))}

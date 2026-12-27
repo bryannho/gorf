@@ -3,7 +3,7 @@ import { createShot } from '../shotDefaults';
 import type { LocalHole } from '../types';
 
 const makeId = () => 'shot-1';
-const position = { lat: 34.05, lng: -118.41, accuracyM: 4.2 };
+const position = { lat: 34.05, lng: -118.41, accuracyM: 4.2, source: 'MARK' as const };
 
 function hole(overrides: Partial<LocalHole> = {}): LocalHole {
   return {
@@ -22,14 +22,22 @@ function hole(overrides: Partial<LocalHole> = {}): LocalHole {
 }
 
 describe('positions on the wire (A4)', () => {
-  it('sends all three fields when the shot has a position', () => {
+  it('sends where and how it was known when the shot has a position', () => {
     const shot = createShot({ purpose: 'RECOVERY', club: 'IRON_8' }, { makeId, startPosition: position });
-    expect(shotToPayload(shot)).toMatchObject({ start_lat: 34.05, start_lng: -118.41, start_accuracy_m: 4.2 });
+    expect(shotToPayload(shot)).toMatchObject({ start_lat: 34.05, start_lng: -118.41, start_accuracy_m: 4.2, start_source: 'MARK' });
   });
 
-  it('sends NULLs — not zeros — when the guardrails stored nothing', () => {
+  it('sends NULLs — not zeros — when nothing was marked', () => {
     const shot = createShot({ purpose: 'RECOVERY', club: 'IRON_8' }, { makeId, startPosition: null });
     expect(shotToPayload(shot)).toMatchObject({ start_lat: null, start_lng: null, start_accuracy_m: null });
+  });
+
+  it('sends no source for a position from before marking, so nothing measures from it', () => {
+    const shot = createShot(
+      { purpose: 'RECOVERY', club: 'IRON_8' },
+      { makeId, startPosition: { lat: 34.05, lng: -118.41, accuracyM: 4.2 } },
+    );
+    expect(shotToPayload(shot)).toMatchObject({ start_lat: 34.05, start_source: null });
   });
 
   it('treats a shot from before GPS, with no field at all, the same way', () => {
@@ -41,6 +49,13 @@ describe('positions on the wire (A4)', () => {
   it('keeps the position through an edit that re-creates the shot', () => {
     const edited = createShot({ purpose: 'RECOVERY', club: 'IRON_9' }, { id: 'shot-1', startPosition: position });
     expect(edited.startPosition).toEqual(position);
+  });
+});
+
+describe('what cost the hole, on the wire', () => {
+  it('always says, so taking an answer back reaches the server', () => {
+    expect(holeToPayload(hole({ missReason: 'DECISION' }))).toMatchObject({ miss_reason: 'DECISION' });
+    expect(holeToPayload(hole())).toMatchObject({ miss_reason: null });
   });
 });
 

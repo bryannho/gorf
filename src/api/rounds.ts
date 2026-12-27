@@ -6,7 +6,9 @@ import type {
   Course,
   HoleCount,
   HoleTracking,
+  MissReason,
   Nine,
+  PositionSource,
   PuttShot,
   RecoveryShot,
   RoundSummary,
@@ -40,6 +42,8 @@ type ShotPayload = {
   start_lat: number | null;
   start_lng: number | null;
   start_accuracy_m: number | null;
+  /** NULL when there is no position. A position sent without one is not stored. */
+  start_source: PositionSource | null;
 };
 
 /**
@@ -69,6 +73,7 @@ export function shotToPayload(shot: Shot): ShotPayload {
     start_lat: shot.startPosition?.lat ?? null,
     start_lng: shot.startPosition?.lng ?? null,
     start_accuracy_m: shot.startPosition?.accuracyM ?? null,
+    start_source: shot.startPosition?.source ?? null,
   };
 
   switch (shot.purpose) {
@@ -120,6 +125,7 @@ export function holeToPayload(hole: LocalHole) {
     quick_score: hole.quickScore,
     quick_putts: hole.quickPutts,
     shots: hole.trackingMode === 'FULL' ? hole.shots.map(shotToPayload) : [],
+    miss_reason: hole.missReason ?? null,
     // The green this round measures to (§4). The server stores it only if the hole
     // has none yet, so sending it on every sync is harmless and self-healing.
     ...(hole.green ? { green_lat: hole.green.lat, green_lng: hole.green.lng } : {}),
@@ -356,6 +362,7 @@ type ShotRow = {
   start_lat: number | null;
   start_lng: number | null;
   start_accuracy_m: number | null;
+  start_source: PositionSource | null;
 };
 
 /**
@@ -374,7 +381,7 @@ function rowToShot(row: ShotRow): Shot | null {
     // writes the position back rather than dropping it (A4).
     startPosition:
       row.start_lat !== null && row.start_lng !== null && row.start_accuracy_m !== null
-        ? { lat: row.start_lat, lng: row.start_lng, accuracyM: row.start_accuracy_m }
+        ? { lat: row.start_lat, lng: row.start_lng, accuracyM: row.start_accuracy_m, source: row.start_source }
         : null,
   };
 
@@ -441,6 +448,10 @@ export type RoundDetailHole = {
   putts: number | null;
   trackingMode: HoleTracking;
   shots: Shot[];
+  /** The green this round measured to; null when there wasn't one. */
+  green: { lat: number; lng: number } | null;
+  /** What the golfer said cost them the hole; null when unanswered. */
+  missReason: MissReason | null;
 };
 
 export type RoundDetail = {
@@ -457,7 +468,7 @@ export async function fetchRoundDetail(roundId: string): Promise<RoundDetail | n
     // One string literal, not a concatenation — PostgREST's generated types are
     // inferred from the literal, and splitting it collapses them to `unknown`.
     .select(
-      'id, hole_number, par, yardage, handicap, score, putts, tracking_mode, shots (id, shot_number, purpose, club, drive_direction, drive_quality, fairway, playable, gir_opportunity, penalty_strokes, approach_result, proximity_feet, decision_error, execution_error, short_game_type, putt_bucket, putt_distance_feet, made, start_lat, start_lng, start_accuracy_m)',
+      'id, hole_number, par, yardage, handicap, score, putts, tracking_mode, green_lat, green_lng, hole_miss_reasons (reason), shots (id, shot_number, purpose, club, drive_direction, drive_quality, fairway, playable, gir_opportunity, penalty_strokes, approach_result, proximity_feet, decision_error, execution_error, short_game_type, putt_bucket, putt_distance_feet, made, start_lat, start_lng, start_accuracy_m, start_source)',
     )
     .eq('round_id', roundId)
     .order('hole_number', { ascending: true });
@@ -477,6 +488,8 @@ export async function fetchRoundDetail(roundId: string): Promise<RoundDetail | n
       .map((s) => rowToShot(s as ShotRow))
       .filter((s): s is Shot => s !== null)
       .sort((a, b) => a.shotNumber - b.shotNumber),
+    green: row.green_lat !== null && row.green_lng !== null ? { lat: row.green_lat, lng: row.green_lng } : null,
+    missReason: row.hole_miss_reasons?.reason ?? null,
   }));
 
   return { round, holes };
@@ -491,6 +504,8 @@ export async function saveRoundHoleShots(
   hole: Pick<RoundDetailHole, 'holeNumber' | 'trackingMode' | 'shots'> & {
     quickScore?: number | null;
     quickPutts?: number | null;
+    /** Left out, the answer on file stays. */
+    missReason?: MissReason | null;
   },
 ): Promise<void> {
   const { error } = await supabase.rpc('sync_round_hole', {
@@ -501,6 +516,7 @@ export async function saveRoundHoleShots(
       quick_score: hole.quickScore ?? null,
       quick_putts: hole.quickPutts ?? null,
       shots: hole.trackingMode === 'FULL' ? hole.shots.map(shotToPayload) : [],
+      ...(hole.missReason !== undefined ? { miss_reason: hole.missReason } : {}),
     },
   });
   if (error) throw error;

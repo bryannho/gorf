@@ -27,6 +27,16 @@ export function holeToPar(hole: LocalHole): number | null {
   return score === null ? null : score - hole.par;
 }
 
+/**
+ * Whether to ask what cost the golfer this hole: shots logged, the last putt in, and over
+ * par. True once answered as well, so the answer can be changed.
+ */
+export function asksReason(hole: LocalHole): boolean {
+  if (hole.trackingMode !== 'FULL') return false;
+  const last = hole.shots[hole.shots.length - 1];
+  return last?.purpose === 'PUTT' && last.made && (holeToPar(hole) ?? 0) > 0;
+}
+
 /** The furthest hole anything has been logged on; 0 before the first shot. */
 export function furthestHole(round: ActiveRound): number {
   return Object.values(round.holes).reduce(

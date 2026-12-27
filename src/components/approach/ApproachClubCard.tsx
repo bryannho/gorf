@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 
+import { useMissQuestionSetting } from '../../hooks/useMissQuestionSetting';
 import { colors, spacing, typography } from '../../theme';
 import { CLUB_LONG_LABELS } from '../../types/domain';
 import type { ApproachClubBreakdown } from '../../types/stats';
@@ -15,14 +16,15 @@ type ApproachClubCardProps = {
  * `<ClubRows>` is opened.
  *
  * The row above already carries the club, its GIR % and its attempt count, so this
- * only adds what the row has no space for: the two other rates, proximity, the
- * four-way miss tendency, and the error split.
+ * only adds what the row has no space for: the other GIR rate, proximity, the
+ * four-way miss tendency, and the error rates while errors are flagged shot by shot.
  *
  * Every figure carries its own denominator, because they differ: GIR is out of every
  * approach with the club, GIR when possible only out of the ones that had a chance,
  * and proximity only out of the ones where a distance was actually entered.
  */
 export function ApproachClubCard({ breakdown }: ApproachClubCardProps) {
+  const [missQuestionOn] = useMissQuestionSetting();
   const proximitySample = proximitySampleLabel(breakdown.avgProximity);
 
   return (
@@ -40,16 +42,20 @@ export function ApproachClubCard({ breakdown }: ApproachClubCardProps) {
           sample={proximitySample}
           empty={isEmpty(breakdown.avgProximity)}
         />
-        <Figure
-          label="Decision err"
-          value={formatShare(breakdown.decisionErrorPct)}
-          empty={isEmpty(breakdown.decisionErrorPct)}
-        />
-        <Figure
-          label="Exec err"
-          value={formatShare(breakdown.executionErrorPct)}
-          empty={isEmpty(breakdown.executionErrorPct)}
-        />
+        {missQuestionOn ? null : (
+          <>
+            <Figure
+              label="Decision err"
+              value={formatShare(breakdown.decisionErrorPct)}
+              empty={isEmpty(breakdown.decisionErrorPct)}
+            />
+            <Figure
+              label="Exec err"
+              value={formatShare(breakdown.executionErrorPct)}
+              empty={isEmpty(breakdown.executionErrorPct)}
+            />
+          </>
+        )}
       </View>
 
       <DirectionalityStrip

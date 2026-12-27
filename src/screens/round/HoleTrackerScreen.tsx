@@ -12,6 +12,7 @@ import { HoleMap } from '../../components/HoleMap';
 import { Icon } from '../../components/Icon';
 import { InviteBar } from '../../components/InviteBar';
 import { LoadingView } from '../../components/LoadingView';
+import { MarkPill } from '../../components/MarkPill';
 import { MapTroubleBanner } from '../../components/MapTroubleBanner';
 import { NoConnectionBanner } from '../../components/NoConnectionBanner';
 import { RoundSheet } from '../../components/RoundSheet';
@@ -20,11 +21,14 @@ import { ShotEntry } from '../../components/shot-entry/ShotEntry';
 import { commitFeedback, tapFeedback } from '../../components/shot-entry/feedback';
 import { toParTone } from '../../components/shotTone';
 import { YardageLine, type YardageNote } from '../../components/YardageLine';
+import { useMissQuestionSetting } from '../../hooks/useMissQuestionSetting';
 import { holeGeometry } from '../../geo/courseGeometry';
 import { gridUnder } from '../../geo/greenSurface';
-import { holePath, mapOrigin, measuredHoleYards } from '../../geo/holeMap';
+import { holePath, mapOrigin, measuredHoleYards, REACHED_M } from '../../geo/holeMap';
+import { distanceM, yardsBetween } from '../../geo/math';
+import { hasMovedOn, isUsable } from '../../geo/teeWatch';
 import { playsLike } from '../../geo/elevation';
-import { canMarkGreen, greenYardages, MARK_MAX_ACCURACY_M } from '../../geo/yardage';
+import { canMarkGreen, greenYardages, type Fix } from '../../geo/yardage';
 import { standingsLine, withLocalRound } from '../../group/standings';
 import { useActiveRound } from '../../hooks/useActiveRound';
 import { useAuth } from '../../hooks/useAuth';
@@ -35,10 +39,25 @@ import { useInvites } from '../../hooks/useInvites';
 import { useNetwork } from '../../hooks/useNetwork';
 import { useRoundGeo } from '../../hooks/useRoundGeo';
 import type { RoundStackParamList } from '../../navigation/types';
-import { formatToPar, roundTotals } from '../../round/scoring';
+import { asksReason, formatToPar, furthestHole, roundTotals } from '../../round/scoring';
+import { finishedInPlay, nextMark, startOf } from '../../round/starts';
 import { colors, hitSize, mapOverlay, radii, sizes, spacing, typography } from '../../theme';
 
 type Props = NativeStackScreenProps<RoundStackParamList, 'HoleTracker'>;
+
+/** How long a mark's distance, and its Undo, stay up. */
+const MARK_SHOWN_MS = 12_000;
+/** Within this of the tee, the golfer hasn't walked to their drive yet. */
+const TEE_CLEAR_M = 10;
+/** The same for any other shot, kept small: a duffed one still counts. */
+const BALL_CLEAR_M = 3;
+
+function refuseLooseFix(fix: Fix) {
+  Alert.alert(
+    'GPS is still settling',
+    `Your position is good to about ${Math.round(fix.accuracyM)} m right now. Give it a moment and try again.`,
+  );
+}
 
 /**
  * The round, while it is being played. One screen with two depths:
@@ -57,6 +76,7 @@ type Props = NativeStackScreenProps<RoundStackParamList, 'HoleTracker'>;
  * scorecard and the group card are pushed over the top and come back here.
  */
 export function HoleTrackerScreen({ navigation, route }: Props) {
+  const [missQuestionOn] = useMissQuestionSetting();
   const { round, dispatch, failedHoles, retryFailedSyncs } = useActiveRound();
   const { isOnline } = useNetwork();
   const { fix, permission, geometry, mapTrouble, retryMap, elevation, greens } = useRoundGeo();
@@ -125,11 +145,8 @@ export function HoleTrackerScreen({ navigation, route }: Props) {
    */
   const onMarkGreen = useCallback(() => {
     if (!hole || !fix) return;
-    if (fix.accuracyM > MARK_MAX_ACCURACY_M) {
-      Alert.alert(
-        'GPS is still settling',
-        `Your position is good to about ${Math.round(fix.accuracyM)} m right now. Give it a moment and try again.`,
-      );
+    if (!isUsable(fix)) {
+      refuseLooseFix(fix);
       return;
     }
     const mark = { id: Crypto.randomUUID(), lat: fix.lat, lng: fix.lng, accuracyM: fix.accuracyM };
@@ -149,6 +166,44 @@ export function HoleTrackerScreen({ navigation, route }: Props) {
       ],
     );
   }, [dispatch, fix, hole]);
+
+  /**
+   * "Mark drive" (A4): the ball is here. One tap and no confirm, since it is undone as
+   * easily, and a wrong one can be dragged on the map later.
+   */
+  const [lastMark, setLastMark] = useState<{ holeNumber: number; startNumber: number; text: string } | null>(null);
+  useEffect(() => {
+    if (!lastMark) return;
+    const timer = setTimeout(() => setLastMark(null), MARK_SHOWN_MS);
+    return () => clearTimeout(timer);
+  }, [lastMark]);
+
+  const markStart = useCallback(
+    (startNumber: number, textAt: (at: Fix) => string) => {
+      if (!hole || !fix) return;
+      if (!isUsable(fix)) {
+        refuseLooseFix(fix);
+        return;
+      }
+      commitFeedback();
+      const { holeNumber } = hole;
+      dispatch({
+        type: 'SET_START',
+        holeNumber,
+        startNumber,
+        position: { lat: fix.lat, lng: fix.lng, accuracyM: Math.round(fix.accuracyM * 10) / 10, source: 'MARK' },
+      });
+      setLastMark({ holeNumber, startNumber, text: textAt(fix) });
+    },
+    [dispatch, fix, hole],
+  );
+
+  const undoMark = useCallback(() => {
+    if (!lastMark) return;
+    tapFeedback();
+    dispatch({ type: 'SET_START', holeNumber: lastMark.holeNumber, startNumber: lastMark.startNumber, position: null });
+    setLastMark(null);
+  }, [dispatch, lastMark]);
 
   /** Back to the tabs without clearing local state — the Overview card resumes it (§5.4). */
   const exitToTabs = useCallback(() => {
@@ -187,6 +242,35 @@ export function HoleTrackerScreen({ navigation, route }: Props) {
     },
     [goToHole, navigation],
   );
+
+  /**
+   * The question left unanswered, and the golfer gone on to the next hole: go with them, or
+   * their next mark lands on this one. Only for the hole just played. Someone who logged it
+   * from the next tee was there before the question was, so they get until they walk on.
+   */
+  const following = hole ? holeNumbers[holeNumbers.indexOf(hole.holeNumber) + 1] : undefined;
+  const pending =
+    round && hole && following !== undefined && missQuestionOn && asksReason(hole) && !hole.missReason &&
+    furthestHole(round) === hole.holeNumber
+      ? hole.holeNumber
+      : null;
+  const askedAt = useRef<{ holeNumber: number; fix: Fix; alreadyThere: boolean } | null>(null);
+  useEffect(() => {
+    if (pending === null || following === undefined || !fix) {
+      if (pending === null) askedAt.current = null;
+      return;
+    }
+    const there = hasMovedOn(fix, holeGeometry(geometry, following), hole?.green ?? null);
+    if (askedAt.current?.holeNumber !== pending) {
+      askedAt.current = { holeNumber: pending, fix, alreadyThere: there };
+      return;
+    }
+    const { alreadyThere, fix: from } = askedAt.current;
+    if (alreadyThere ? isUsable(fix) && distanceM(fix, from) > REACHED_M : there) {
+      setEntryOpen(false);
+      goToHole(following);
+    }
+  }, [pending, following, fix, geometry, hole?.green, goToHole]);
 
   // The dock is the sheet's closed end, so a swipe up on it opens the sheet.
   const open = useRef(openEntry);
@@ -245,6 +329,22 @@ export function HoleTrackerScreen({ navigation, route }: Props) {
     ),
   });
 
+  // Marking is for the hole underfoot, not one being looked at from another.
+  const onThisHole = fix !== null && origin?.fromTee === false;
+  const mark = onThisHole ? nextMark(hole) : null;
+  // Still standing where this shot is played from: it hasn't been hit, or walked to, yet.
+  // Also what stops a second tap on the button from marking the next shot too.
+  const playedFrom = mark ? startOf(hole, mark.shotNumber) : null;
+  const notYet =
+    playedFrom !== null && fix !== null &&
+    distanceM(fix, playedFrom) < (mark?.shotNumber === 1 ? TEE_CLEAR_M : BALL_CLEAR_M);
+  const onMarkBall = () => {
+    if (!mark) return;
+    const from = finishedInPlay(hole, mark.shotNumber) ? playedFrom : null;
+    const name = mark.name.charAt(0).toUpperCase() + mark.name.slice(1);
+    markStart(mark.shotNumber + 1, (at) => (from ? `${name} ${yardsBetween(from, at)}y` : `${name} marked`));
+  };
+
   const hasGreenMap = gridUnder(greens, geo?.greenPolygons ?? []) !== null;
 
   const controlsTop = insets.top + spacing.xs;
@@ -278,6 +378,14 @@ export function HoleTrackerScreen({ navigation, route }: Props) {
 
       <HoleStep label="Previous hole" to={previousHole} side="left" dockHeight={dockHeight} onGo={goToHole} />
       <HoleStep label="Next hole" to={nextHole} side="right" dockHeight={dockHeight} onGo={goToHole} />
+      <View style={[styles.markSlot, { bottom: stepBottom(dockHeight) }]} pointerEvents="box-none">
+        <MarkPill
+          result={lastMark?.holeNumber === hole.holeNumber ? lastMark.text : null}
+          onUndo={undoMark}
+          markName={mark && !notYet ? mark.name : null}
+          onMark={onMarkBall}
+        />
+      </View>
 
       <View
         style={styles.dock}
@@ -389,6 +497,9 @@ export function HoleTrackerScreen({ navigation, route }: Props) {
  * The next or previous hole, in a bottom corner of the map. Named by its number, so a golfer
  * on a shotgun start or skipping about knows where it goes. Gone at either end of the round.
  */
+/** The row the hole buttons share: above Apple's logo on the left and our own credit on the right. */
+const stepBottom = (dockHeight: number) => dockHeight + spacing.xs + sizes.mapCreditHeight + spacing.sm;
+
 function HoleStep({
   label,
   to,
@@ -411,8 +522,7 @@ function HoleStep({
       style={({ pressed }) => [
         styles.step,
         side === 'left' ? styles.stepLeft : styles.stepRight,
-        // Above Apple's logo on the left and our own credit on the right.
-        { bottom: dockHeight + spacing.xs + sizes.mapCreditHeight + spacing.sm },
+        { bottom: stepBottom(dockHeight) },
         pressed && styles.pressed,
       ]}
     >
@@ -481,6 +591,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
     backgroundColor: mapOverlay.labelScrim,
   },
+  markSlot: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   stepLeft: { left: spacing.sm },
   stepRight: { right: spacing.sm },
   stepNumber: { ...typography.statValueSm, color: colors.textInverse },

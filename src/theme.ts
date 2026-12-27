@@ -376,6 +376,8 @@ export const sizes = {
   gridCellPadV: 11,
   gridCellPadH: 10,
   barRowHeight: 30,
+  /** A figure column in the round's cause table: wide enough for its heading. */
+  causeColumn: 76,
   /** Scorecard strip markers — glyph only, no score inside. */
   markerXs: 9,
   /** Hole-map outline weight. Heavier than a rule: it sits on photography. */

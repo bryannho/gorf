@@ -67,14 +67,15 @@ function describeStrip(holes: StripHole[]): string {
   const scored = holes.filter((hole) => hole.score !== null);
   if (scored.length === 0) return 'No holes scored yet';
 
-  const tally = { eagle: 0, birdie: 0, par: 0, bogey: 0, double: 0 };
+  const tally = { eagle: 0, birdie: 0, par: 0, bogey: 0, double: 0, triple: 0 };
   for (const hole of scored) {
     const toPar = (hole.score as number) - hole.par;
     if (toPar <= -2) tally.eagle += 1;
     else if (toPar === -1) tally.birdie += 1;
     else if (toPar === 0) tally.par += 1;
     else if (toPar === 1) tally.bogey += 1;
-    else tally.double += 1;
+    else if (toPar === 2) tally.double += 1;
+    else tally.triple += 1;
   }
 
   const parts = [
@@ -82,13 +83,14 @@ function describeStrip(holes: StripHole[]): string {
     tally.birdie ? `${tally.birdie} birdie` : null,
     tally.par ? `${tally.par} par` : null,
     tally.bogey ? `${tally.bogey} bogey` : null,
-    tally.double ? `${tally.double} double bogey or worse` : null,
+    tally.double ? `${tally.double} double bogey` : null,
+    tally.triple ? `${tally.triple} triple bogey or worse` : null,
   ].filter(Boolean);
 
   return `Hole by hole: ${parts.join(', ')}`;
 }
 
-/** The four-shape key under a list of strips, so the notation is never unexplained. */
+/** The five-shape key under a list of strips, so the notation is never unexplained. */
 export function ScorecardLegend({ style }: { style?: ViewStyle }) {
   return (
     <View style={[styles.legend, style]} accessible accessibilityLabel={LEGEND_SPOKEN}>
@@ -103,7 +105,12 @@ export function ScorecardLegend({ style }: { style?: ViewStyle }) {
       <LegendItem label="Bogey">
         <View style={[styles.glyph, styles.glyphOutline, { borderColor: colors.bad }]} />
       </LegendItem>
-      <LegendItem label="Double+">
+      <LegendItem label="Double">
+        <View style={[styles.glyph, styles.glyphOutline, { borderColor: colors.disaster }]}>
+          <View style={[styles.glyphDot, styles.glyphDotSquare]} />
+        </View>
+      </LegendItem>
+      <LegendItem label="Triple+">
         <View style={[styles.glyph, { backgroundColor: colors.disaster }]} />
       </LegendItem>
     </View>
@@ -111,7 +118,7 @@ export function ScorecardLegend({ style }: { style?: ViewStyle }) {
 }
 
 const LEGEND_SPOKEN =
-  'Scorecard notation: a circle is a birdie, a dot is par, a square is a bogey, a filled square is a double bogey or worse.';
+  'Scorecard notation: a circle is a birdie, a dot is par, a square is a bogey, a square with a mark in it is a double bogey, a filled square is a triple bogey or worse.';
 
 function LegendItem({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -142,4 +149,5 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
     backgroundColor: colors.borderStrong,
   },
+  glyphDotSquare: { borderRadius: 0, backgroundColor: colors.disaster },
 });

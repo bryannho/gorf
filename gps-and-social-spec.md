@@ -25,7 +25,7 @@ Decisions:
 | What "friends" means | Live group rounds, one phone scoring for guests, friends list + profiles |
 | Default round visibility | **`FRIENDS`** |
 | What friends see | Scorecards and a headline line. Never shots (B2) |
-| Shot positions (G3) | **In scope**: captured with no extra tap, distances derived (A4) |
+| Shot positions (G3) | **In scope**: marked at the ball with one optional tap, distances derived (A4) |
 | Audience | Public App Store; launch market LA/OC |
 
 ---
@@ -228,13 +228,14 @@ between times, so the order was turned round.
   covers that corner and has *Next hole* at its foot, so there the arrows stay up top.
 - **The sheet stays open until it's closed:** swipe it down, tap *Map*, or tap the map
   above it. Logging a shot doesn't close it, with one exception: a made putt ends the
-  hole, so entry closes and the next hole's map comes up. Opening it is one tap more than the old
+  hole, so entry closes and the next hole's map comes up (over par, once *What cost you?*
+  is answered or the golfer walks on). Opening it is one tap more than the old
   tracker needed; staying open is what keeps that to once per visit, not once per shot.
 - **Both stay mounted.** A half-entered shot survives a look at the map, and the map
   never reloads.
 - **From the scorecard,** tapping a hole opens that hole's shot entry.
 - **Browsing isn't playing.** Looking at another hole doesn't finish the one in play, and
-  a shot logged on a hole you aren't standing on stores no position.
+  there is no *Mark* button on a hole you aren't standing on.
 
 **The yardage line** sits at the foot of the map and the head of the sheet. Front and back
 come from the line from you to the green's centroid: where it enters and where it leaves
@@ -342,23 +343,35 @@ alter table round_holes
   add column green_lng double precision;
 ```
 
+A later migration adds `start_source` (`MARK`, `TEE` or `HAND`): how the position is known.
+
 `ShotBase` in `src/types/domain.ts` gains an optional `startPosition: { lat, lng,
-accuracyM } | null`. This works for every purpose, so the discriminated union is
+accuracyM, source } | null`. This works for every purpose, so the discriminated union is
 untouched. `sync_round_hole()` already takes the hole as `jsonb`; a replacement in a
 new migration reads the new keys when they're present. These are optional fields, so
 there's no `ACTIVE_ROUND_SCHEMA_VERSION` bump, and an in-progress round survives the
 app update.
 
-**Capture guardrails.** The inference breaks when people log late. When in doubt, store
-`NULL`, never a guess:
+**Marking.** Positions were first taken when a shot was logged. In real rounds holes are
+logged on the green, so nearly every "tee shot" sat beside the flag. Now the golfer marks
+the ball, and logging takes no position:
 
-- Store no position if accuracy is worse than 15 m.
-- **Catch-up entries:** a shot logged < 20 s after the previous shot, *and* within 5 m
-  of it, gets no position. This is someone entering several shots from one spot.
-- A shot logged once the golfer is ≥ 50 m past the green's centre, on the far side from
-  the tee, gets no position. They've walked off to the next tee.
-- **Editing:** dragging the shot's dot on the `HoleMap` corrects its position. Editing
-  a shot in Round Detail leaves its position alone.
+- **Mark drive** sits on the map between the hole buttons and names the shot it ends. It
+  is not in the dock: there it pushed the dock up, and the map with it, as it came and went. One tap at the
+  ball shows `Drive 243y`, with *Undo* for a few seconds. It is refused if accuracy is worse
+  than 15 m. It goes once the ball is on the green, or while you are still on the tee.
+- **Marks don't wait for shots.** A hole keeps its positions by shot number (`starts.ts`):
+  1 is the tee, and marking where shot N finished fills N+1. Shots take them in order as
+  they're logged. Undoing a shot keeps its mark. A re-tee is played from the tee, so it
+  takes no mark and the later ones move along one.
+- **The tee** is where you stood longest on one of the hole's mapped tees, 8 m of grace
+  included. With no tee mapped there is no guess, and no button for it: the drive is `—`.
+- **Editing:** dragging a dot on the `HoleMap` corrects it (`HAND`). Editing a shot in Round
+  Detail leaves its position alone.
+- **Old positions**, taken at log time, were cleared by the same migration. One sent by an
+  older build is not stored.
+- **Walking on:** a hole left at *What cost you?* moves on by itself once you reach the next
+  tee, so the next mark doesn't land on the wrong hole.
 
 **Derived distances.** Distances are computed in SQL by a small `distance_yards()`
 haversine function: immutable and pure arithmetic, so no PostGIS. A view adds the next
@@ -386,7 +399,7 @@ the count is always shown.
 The two new enum-like bucket values are SQL/TS-identical `SCREAMING_SNAKE`:
 `Y_UNDER_100`, `Y_100_150`, `Y_150_200`, `Y_200_PLUS`. Each metric gets pgTAP
 assertions on the fixture round. The fixture gets known positions, including one
-catch-up `NULL`, one penalty drive, and one hole with no green centre.
+`NULL`, one penalty drive, and one hole with no green centre.
 
 Still out of scope: lie (fairway / rough / sand as a recorded field) and strokes
 gained. Both stay in §28.

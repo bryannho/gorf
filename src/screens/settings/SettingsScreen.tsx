@@ -11,6 +11,7 @@ import { TextField } from '../../components/TextField';
 import { VISIBILITY_LABELS } from '../../api/friends';
 import { setDefaultRoundVisibility, updateProfileName } from '../../api/profile';
 import { useAuth } from '../../hooks/useAuth';
+import { useMissQuestionSetting } from '../../hooks/useMissQuestionSetting';
 import { usePlaysLikeSetting } from '../../hooks/usePlaysLikeSetting';
 import { describeError } from '../../lib/errors';
 import { unregisterThisDevice } from '../../push/notifications';
@@ -27,6 +28,7 @@ export function SettingsScreen({ navigation }: Props) {
   const [name, setName] = useState(profile?.name ?? '');
   const [error, setError] = useState<string | null>(null);
   const [playsLikeOn, setPlaysLikeOn] = usePlaysLikeSetting();
+  const [missQuestionOn, setMissQuestionOn] = useMissQuestionSetting();
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
@@ -166,32 +168,21 @@ export function SettingsScreen({ navigation }: Props) {
 
       <View style={styles.spacer} />
       <SectionHeader title="Yardages" />
-      <Card style={styles.card}>
-        <View style={styles.readonly}>
-          <Text style={styles.label}>Plays like</Text>
-          <Text style={styles.linkSubtitle}>
-            Slope and green maps. US only. Turn off for tournaments.
-          </Text>
-        </View>
-        <View style={styles.segment}>
-          {[true, false].map((option) => {
-            const selected = option === playsLikeOn;
-            return (
-              <Pressable
-                key={String(option)}
-                onPress={() => setPlaysLikeOn(option)}
-                accessibilityRole="button"
-                accessibilityState={{ selected }}
-                style={[styles.segmentButton, selected && styles.segmentActive]}
-              >
-                <Text style={[styles.segmentText, selected && styles.segmentTextActive]}>
-                  {option ? 'Show' : 'Off'}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </Card>
+      <SwitchCard
+        label="Plays like"
+        note="Slope and green maps. US only. Turn off for tournaments."
+        on={playsLikeOn}
+        onChange={setPlaysLikeOn}
+      />
+
+      <View style={styles.spacer} />
+      <SectionHeader title="Shot entry" />
+      <SwitchCard
+        label="What cost you?"
+        note="Asks decision or execution after a hole over par. Off, mark errors shot by shot instead."
+        on={missQuestionOn}
+        onChange={setMissQuestionOn}
+      />
 
       <View style={styles.spacer} />
       <SectionHeader title="Equipment" />
@@ -218,6 +209,46 @@ export function SettingsScreen({ navigation }: Props) {
         />
       </View>
     </Screen>
+  );
+}
+
+function SwitchCard({
+  label,
+  note,
+  on,
+  onChange,
+}: {
+  label: string;
+  note: string;
+  on: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <Card style={styles.card}>
+      <View style={styles.readonly}>
+        <Text style={styles.label}>{label}</Text>
+        <Text style={styles.linkSubtitle}>{note}</Text>
+      </View>
+      <View style={styles.segment}>
+        {[true, false].map((option) => {
+          const selected = option === on;
+          return (
+            <Pressable
+              key={String(option)}
+              onPress={() => onChange(option)}
+              accessibilityRole="button"
+              accessibilityLabel={`${label}: ${option ? 'on' : 'off'}`}
+              accessibilityState={{ selected }}
+              style={[styles.segmentButton, selected && styles.segmentActive]}
+            >
+              <Text style={[styles.segmentText, selected && styles.segmentTextActive]}>
+                {option ? 'On' : 'Off'}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </Card>
   );
 }
 

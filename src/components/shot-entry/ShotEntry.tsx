@@ -1,23 +1,26 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useMissQuestionSetting } from '../../hooks/useMissQuestionSetting';
 import { holeGeometry } from '../../geo/courseGeometry';
-import { isOutOfRange, mapOrigin, REACHED_M } from '../../geo/holeMap';
+import { isOutOfRange, REACHED_M } from '../../geo/holeMap';
 import { distanceM, type LatLng } from '../../geo/math';
-import { captureStartPosition, type LastLog } from '../../geo/shotPosition';
+import { shotDistances } from '../../geo/shotDistance';
 import { useActiveRound } from '../../hooks/useActiveRound';
 import { shotRange } from '../../geo/shotRange';
 import { useClubBag } from '../../hooks/useClubBag';
 import { useRoundGeo } from '../../hooks/useRoundGeo';
 import { createShot, defaultPurposeForNextShot, type ShotInput } from '../../round/shotDefaults';
+import { asksReason } from '../../round/scoring';
 import type { LocalHole } from '../../round/types';
 import { colors, hitSize, radii, sizes, spacing, typography } from '../../theme';
-import { CLUBS, type Club, type Shot, type ShotPurpose } from '../../types/domain';
+import { CLUBS, type Club, type MissReason, type Shot, type ShotPurpose } from '../../types/domain';
 import { Button } from '../Button';
 import { ErrorText } from '../ErrorText';
 import { InviteBar } from '../InviteBar';
 import { EntryPanel } from './EntryPanel';
+import { MissQuestion } from './MissQuestion';
 import { PurposeSwitcher } from './PurposeSwitcher';
 import { QuickScorePanel } from './QuickScorePanel';
 import { ShotFlagsBar } from './ShotFlagsBar';
@@ -33,7 +36,10 @@ type ShotEntryProps = {
   onGoToHole: (holeNumber: number) => void;
   onFinish: () => void;
   onOpenScorecard: () => void;
-  /** The putt has dropped. The hole is over, and so is the visit to shot entry. */
+  /**
+   * The hole is over, and so is the visit to shot entry: the putt has dropped, and if that
+   * left it over par, the golfer has said why.
+   */
   onHoledOut: () => void;
 };
 
@@ -58,6 +64,7 @@ export function ShotEntry({
   const { dispatch } = useActiveRound();
   const { clubs, loading: bagLoading } = useClubBag();
   const { fix, geometry } = useRoundGeo();
+  const [missQuestionOn] = useMissQuestionSetting();
   const insets = useSafeAreaInsets();
 
   const [editingShotId, setEditingShotId] = useState<string | null>(null);
@@ -88,6 +95,9 @@ export function ShotEntry({
   // shot: it would swap the panel under their finger and drop what they'd tapped. So a
   // touch on the panel holds it for as long as they stay where they are.
   const [held, setHeld] = useState<{ shot: string; at: LatLng; outOfRange: boolean } | null>(null);
+  // Where they were standing when the last shot went in. Not a position to measure from
+  // (A4), only a way to tell whether they've moved since.
+  const [loggedAt, setLoggedAt] = useState<{ shot: string; at: LatLng } | null>(null);
   const mapped = holeGeometry(geometry, hole.holeNumber);
   const nextShot = `${hole.holeNumber}:${shots.length}`;
   const holding = held?.shot === nextShot && (!fix || distanceM(held.at, fix) < REACHED_M);
@@ -97,7 +107,7 @@ export function ShotEntry({
         fix,
         hole: mapped,
         green: hole.green ?? mapped?.greenCentre ?? null,
-        lastPlayedFrom: shots[shots.length - 1]?.startPosition ?? null,
+        lastPlayedFrom: loggedAt?.shot === nextShot ? loggedAt.at : shots[shots.length - 1]?.startPosition ?? null,
         range,
       });
   const holdSuggestion = () => {
@@ -110,9 +120,6 @@ export function ShotEntry({
 
   /** Which shot's inferred flags the bar shows: the one being edited, else the last one. */
   const flagsShot: Shot | null = editingShot ?? shots[shots.length - 1] ?? null;
-
-  /** The previous shot logged this round, for the catch-up guardrail (A4). */
-  const lastLog = useRef<LastLog | null>(null);
 
   const onCommit = useCallback(
     (input: ShotInput) => {
@@ -128,33 +135,28 @@ export function ShotEntry({
         return;
       }
 
-      // Where the golfer is standing *is* where this shot was hit from — no tap,
-      // just the latest fix, and nothing at all whenever that inference looks shaky.
-      const now = Date.now();
-      // Holes can be browsed from anywhere, so a shot logged on one the golfer isn't
-      // standing on says nothing about where it was hit.
-      const geo = holeGeometry(geometry, hole.holeNumber);
-      const onHole = mapOrigin(fix, geo, hole.green ?? null)?.fromTee === false;
-      const { position } = captureStartPosition({
-        fix: onHole ? fix : null,
-        now,
-        lastLog: lastLog.current,
-        green: hole.green ?? null,
-        tee:
-          geo?.holeLine?.[0] ??
-          shots.find((s) => s.startPosition)?.startPosition ??
-          null,
-      });
-      lastLog.current = { at: now, fix };
-
-      const shot = createShot(input, { shotNumber: shots.length + 1, startPosition: position });
+      // Where it was hit from comes from the marks, not from where the golfer is standing
+      // now: holes get logged from the green (A4). The reducer hands them out.
+      const shot = createShot(input, { shotNumber: shots.length + 1 });
 
       dispatch({ type: 'ADD_SHOT', holeNumber: hole.holeNumber, shot });
       setPurposeOverride(null);
+      setLoggedAt(fix ? { shot: `${hole.holeNumber}:${shots.length + 1}`, at: fix } : null);
 
-      if (shot.purpose === 'PUTT' && shot.made) onHoledOut();
+      // Over par, the question comes first, and its answer moves on (`onAnswer`).
+      const holed = shot.purpose === 'PUTT' && shot.made;
+      if (holed && !(missQuestionOn && asksReason({ ...hole, shots: [...shots, shot] }))) onHoledOut();
     },
-    [dispatch, editingShot, hole, onHoledOut, shots, fix, geometry],
+    [dispatch, editingShot, fix, hole, missQuestionOn, onHoledOut, shots],
+  );
+
+  const onAnswer = useCallback(
+    (reason: MissReason) => {
+      tapFeedback();
+      dispatch({ type: 'SET_MISS_REASON', holeNumber: hole.holeNumber, reason });
+      onHoledOut();
+    },
+    [dispatch, hole.holeNumber, onHoledOut],
   );
 
   const onFlagsChange = useCallback(
@@ -192,6 +194,10 @@ export function ShotEntry({
   }, [dispatch, hole]);
 
   const quick = hole.trackingMode === 'QUICK';
+  // Takes the panel's place: there is no next shot to enter. Tapping a shot in the list
+  // still opens it to be corrected, and Undo brings the panel back.
+  const asking = missQuestionOn && asksReason(hole) && !editingShot;
+  const distances = shotDistances(shots, hole.green ?? null, hole.starts?.[shots.length + 1]);
 
   // Remounting on any of these resets the panel's draft state, which is why no panel
   // needs a reset effect.
@@ -207,6 +213,7 @@ export function ShotEntry({
         {quick ? null : (
           <ShotList
             shots={shots}
+            distances={distances}
             editingShotId={editingShotId}
             onEdit={(shot) => {
               tapFeedback();
@@ -237,21 +244,23 @@ export function ShotEntry({
           </View>
         ) : null}
 
-        <View style={styles.modeRow}>
-          <Pressable
-            onPress={onToggleQuick}
-            accessibilityRole="switch"
-            accessibilityState={{ checked: quick }}
-            accessibilityLabel="Quick score mode"
-            style={({ pressed }) => [styles.modeChip, quick && styles.modeChipOn, pressed && styles.pressed]}
-          >
-            <Text style={[styles.modeText, quick && styles.modeTextOn]}>
-              {quick ? '✓ Quick score' : 'Quick score'}
-            </Text>
-          </Pressable>
-        </View>
+        {asking ? null : (
+          <View style={styles.modeRow}>
+            <Pressable
+              onPress={onToggleQuick}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: quick }}
+              accessibilityLabel="Quick score mode"
+              style={({ pressed }) => [styles.modeChip, quick && styles.modeChipOn, pressed && styles.pressed]}
+            >
+              <Text style={[styles.modeText, quick && styles.modeTextOn]}>
+                {quick ? '✓ Quick score' : 'Quick score'}
+              </Text>
+            </Pressable>
+          </View>
+        )}
 
-        {quick ? (
+        {asking ? null : quick ? (
           <QuickScorePanel
             par={hole.par}
             score={hole.quickScore}
@@ -287,6 +296,8 @@ export function ShotEntry({
 
         <ErrorText message={finishError} />
       </ScrollView>
+
+      {asking ? <MissQuestion value={hole.missReason ?? null} onAnswer={onAnswer} /> : null}
 
       {/* The invite bar (B3.1) docks here, directly above the footer and in the layout:
           the scroll view above shrinks by its height, so it never covers the entry

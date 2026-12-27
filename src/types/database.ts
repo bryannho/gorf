@@ -525,6 +525,37 @@ export type Database = {
           },
         ];
       };
+      hole_miss_reasons: {
+        Row: {
+          reason: Database["public"]["Enums"]["miss_reason"];
+          round_hole_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          reason: Database["public"]["Enums"]["miss_reason"];
+          round_hole_id: string;
+        };
+        Update: {
+          reason?: Database["public"]["Enums"]["miss_reason"];
+          round_hole_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "hole_miss_reasons_round_hole_id_fkey";
+            columns: ["round_hole_id"];
+            isOneToOne: true;
+            referencedRelation: "round_holes";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "hole_miss_reasons_round_hole_id_fkey";
+            columns: ["round_hole_id"];
+            isOneToOne: true;
+            referencedRelation: "v_hole_outcomes";
+            referencedColumns: ["round_hole_id"];
+          },
+        ];
+      };
       join_attempts: {
         Row: {
           attempted_at: string;
@@ -855,6 +886,7 @@ export type Database = {
           start_accuracy_m: number | null;
           start_lat: number | null;
           start_lng: number | null;
+          start_source: Database["public"]["Enums"]["position_source"] | null;
           updated_at: string;
         };
         ComputedFields: never;
@@ -885,6 +917,7 @@ export type Database = {
           start_accuracy_m?: number | null;
           start_lat?: number | null;
           start_lng?: number | null;
+          start_source?: Database["public"]["Enums"]["position_source"] | null;
           updated_at?: string;
         };
         Update: {
@@ -914,6 +947,7 @@ export type Database = {
           start_accuracy_m?: number | null;
           start_lat?: number | null;
           start_lng?: number | null;
+          start_source?: Database["public"]["Enums"]["position_source"] | null;
           updated_at?: string;
         };
         Relationships: [
@@ -1098,7 +1132,7 @@ export type Database = {
       v_hole_outcomes: {
         Row: {
           course_id: string | null;
-          gir_opportunity: boolean | null;
+          gir_opportunity: boolean;
           green_strokes: number | null;
           has_penalty: boolean | null;
           hole_count: number;
@@ -1109,9 +1143,11 @@ export type Database = {
           is_eagle_or_better: boolean | null;
           is_gir: boolean | null;
           is_par: boolean | null;
+          miss_reason: Database["public"]["Enums"]["miss_reason"] | null;
           one_putt: boolean | null;
+          over_par_cause: Database["public"]["Enums"]["over_par_cause"] | null;
           par: number;
-          penalties: number | null;
+          penalties: number;
           played_at: string;
           putts: number | null;
           regulation_cell:
@@ -1122,7 +1158,7 @@ export type Database = {
           round_hole_id: string;
           round_id: string;
           score: number | null;
-          shot_count: number | null;
+          shot_count: number;
           status: Database["public"]["Enums"]["round_status"];
           tee_direction: Database["public"]["Enums"]["drive_direction"] | null;
           tee_quality: Database["public"]["Enums"]["drive_quality"] | null;
@@ -1131,7 +1167,7 @@ export type Database = {
           to_par: number | null;
           tracking_mode: Database["public"]["Enums"]["hole_tracking"];
           ud_opportunity: boolean | null;
-          ud_success: boolean | null;
+          ud_success: boolean;
           user_id: string;
         };
         ComputedFields: never;
@@ -1237,6 +1273,7 @@ export type Database = {
           next_lat: number | null;
           next_lng: number | null;
           next_shot_id: string | null;
+          next_source: Database["public"]["Enums"]["position_source"] | null;
           par: number;
           penalty_strokes: number;
           played_at: string;
@@ -1250,6 +1287,7 @@ export type Database = {
           start_accuracy_m: number | null;
           start_lat: number | null;
           start_lng: number | null;
+          start_source: Database["public"]["Enums"]["position_source"] | null;
           status: Database["public"]["Enums"]["round_status"];
           tee_set_id: string | null;
           tracking_mode: Database["public"]["Enums"]["hole_tracking"];
@@ -1324,13 +1362,13 @@ export type Database = {
           gir_opportunity: boolean | null;
           hole_count: number;
           hole_number: number;
-          is_gir: boolean | null;
-          is_regulation_approach: boolean | null;
+          is_gir: boolean;
+          is_regulation_approach: boolean;
           made: boolean | null;
-          miss_left: boolean | null;
-          miss_long: boolean | null;
-          miss_right: boolean | null;
-          miss_short: boolean | null;
+          miss_left: boolean;
+          miss_long: boolean;
+          miss_right: boolean;
+          miss_short: boolean;
           par: number;
           penalty_strokes: number;
           playable: boolean | null;
@@ -1612,6 +1650,10 @@ export type Database = {
         };
         Returns: Json;
       };
+      miss_reason_summary: {
+        Args: { p_reasons: Database["public"]["Enums"]["miss_reason"][] };
+        Returns: Json;
+      };
       my_invites: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -1661,6 +1703,7 @@ export type Database = {
       reset_club_bag: {
         Args: Record<PropertyKey, never>;
         Returns: {
+          carry_yards: number | null;
           club: Database["public"]["Enums"]["club"];
           created_at: string;
           id: string;
@@ -1692,6 +1735,15 @@ export type Database = {
         Returns: Json;
       };
       scores_guest: { Args: { p_guest_id: string }; Returns: boolean };
+      search_golfers: {
+        Args: { p_query: string };
+        Returns: {
+          name: string;
+          state: string;
+          user_id: string;
+          username: string;
+        }[];
+      };
       select_rounds: {
         Args: {
           p_course_id?: string;
@@ -1701,15 +1753,6 @@ export type Database = {
           p_to?: string;
         };
         Returns: string[];
-      };
-      search_golfers: {
-        Args: { p_query: string };
-        Returns: {
-          name: string;
-          state: string;
-          user_id: string;
-          username: string;
-        }[];
       };
       send_friend_request: {
         Args: { p_username: string };
@@ -1863,7 +1906,11 @@ export type Database = {
       friendship_status: "PENDING" | "ACCEPTED";
       hole_tracking: "FULL" | "QUICK" | "SKIPPED";
       invite_status: "PENDING" | "ACCEPTED" | "DECLINED";
+      miss_reason: "DECISION" | "EXECUTION" | "NEITHER";
       nine: "FRONT" | "BACK";
+      over_par_cause:
+        "PENALTY" | "NO_LOOK" | "THREE_PUTT" | "SHORT_GAME" | "MISSED_GREEN";
+      position_source: "MARK" | "TEE" | "HAND";
       putt_bucket:
         "UNDER_3" | "FT_3_5" | "FT_6_10" | "FT_11_20" | "FT_21_30" | "OVER_30";
       report_reason: "OFFENSIVE_USERNAME" | "HARASSMENT" | "SPAM" | "OTHER";
@@ -2067,7 +2114,16 @@ export const Constants = {
       friendship_status: ["PENDING", "ACCEPTED"],
       hole_tracking: ["FULL", "QUICK", "SKIPPED"],
       invite_status: ["PENDING", "ACCEPTED", "DECLINED"],
+      miss_reason: ["DECISION", "EXECUTION", "NEITHER"],
       nine: ["FRONT", "BACK"],
+      over_par_cause: [
+        "PENALTY",
+        "NO_LOOK",
+        "THREE_PUTT",
+        "SHORT_GAME",
+        "MISSED_GREEN",
+      ],
+      position_source: ["MARK", "TEE", "HAND"],
       putt_bucket: [
         "UNDER_3",
         "FT_3_5",

@@ -13,6 +13,7 @@ import { LoadingView } from '../../components/LoadingView';
 import { Screen } from '../../components/Screen';
 import { StatGrid, StatGridCell } from '../../components/StatGrid';
 import { MetricBar } from '../../components/stats/MetricBar';
+import { MissReasonRibbon } from '../../components/stats/MissReasonRibbon';
 import {
   DRIVE_DIRECTION_COLORS,
   DRIVE_QUALITY_COLORS,
@@ -21,6 +22,7 @@ import {
   hasValue,
   metricText,
 } from '../../components/stats/statsDisplay';
+import { useMissQuestionSetting } from '../../hooks/useMissQuestionSetting';
 import { useRoundStats } from '../../hooks/useStats';
 import type { RoundsStackParamList } from '../../navigation/types';
 import { colors, sizes, spacing, typography } from '../../theme';
@@ -29,8 +31,8 @@ import {
   DRIVE_QUALITY_LABELS,
   SHORT_GAME_TYPE_LABELS,
 } from '../../types/domain';
-import { SCORE_BUCKET_LABELS } from '../../types/stats';
-import type { Metric } from '../../types/stats';
+import { OVER_PAR_CAUSE_LABELS, SCORE_BUCKET_LABELS } from '../../types/stats';
+import type { Metric, RoundStats } from '../../types/stats';
 
 type Props = NativeStackScreenProps<RoundsStackParamList, 'RoundStats'>;
 
@@ -52,6 +54,7 @@ const APPROACH = 'approach';
  * matrix, because seventeen approaches is an afternoon rather than a tendency.
  */
 export function RoundStatsScreen({ navigation, route }: Props) {
+  const [missQuestionOn] = useMissQuestionSetting();
   const { roundId } = route.params;
   const { data, loading, error, refetch } = useRoundStats(roundId);
 
@@ -77,7 +80,7 @@ export function RoundStatsScreen({ navigation, route }: Props) {
     );
   }
 
-  const { round, scoring, driving, approach, shortGame, putting, penalties } = data;
+  const { round, scoring, driving, approach, shortGame, putting, penalties, overPar } = data;
   const nine = round.holeCount === 9;
 
   const outcomeSegments: RibbonSegment[] = scoring.distribution
@@ -147,6 +150,24 @@ export function RoundStatsScreen({ navigation, route }: Props) {
           keyFormat="count"
           note={absent.length > 0 ? `No ${absent.join(' or ')}` : null}
         />
+
+        {overPar && round.trackedHoles > 0 ? (
+          <>
+            <EyebrowRule title="Where the strokes went" count={`${countText(overPar.holes, HOLE)} over par`} />
+            {overPar.holes === 0 ? (
+              <Text style={styles.note}>No holes over par.</Text>
+            ) : (
+              <>
+                <CauseTable overPar={overPar} />
+                {missQuestionOn ? (
+                  <View style={styles.subBlock}>
+                    <MissReasonRibbon title="Decision or execution" missReasons={overPar.reasons} />
+                  </View>
+                ) : null}
+              </>
+            )}
+          </>
+        ) : null}
 
         <EyebrowRule title="Off the tee" count={countText(driving.teeShots, 'tee shot')} />
         {driving.teeShots === 0 ? (
@@ -309,6 +330,34 @@ export function RoundStatsScreen({ navigation, route }: Props) {
   );
 }
 
+/** Every hole over par, once, under its main cause. All five rows, so a zero is seen to be one. */
+function CauseTable({ overPar }: { overPar: NonNullable<RoundStats['overPar']> }) {
+  return (
+    <View>
+      <View style={styles.causeRow}>
+        <Text style={[styles.causeName, styles.causeHead]}>MAIN CAUSE</Text>
+        <Text style={[styles.causeFigure, styles.causeHead]}>HOLES</Text>
+        <Text style={[styles.causeFigure, styles.causeHead]}>OVER PAR</Text>
+      </View>
+      {overPar.causes.map((row, i) => (
+        <View
+          key={row.cause}
+          // The rule under the table is the next block's.
+          style={[styles.causeRow, i === overPar.causes.length - 1 && styles.causeLast]}
+          accessible
+          accessibilityLabel={`${OVER_PAR_CAUSE_LABELS[row.cause]}: ${countText(row.holes, HOLE)}, ${row.strokes} over par`}
+        >
+          <Text style={styles.causeName}>{OVER_PAR_CAUSE_LABELS[row.cause]}</Text>
+          <Text style={[styles.causeFigure, row.holes === 0 && styles.causeZero]}>{row.holes}</Text>
+          <Text style={[styles.causeFigure, row.holes === 0 && styles.causeZero]}>
+            {row.strokes > 0 ? `+${row.strokes}` : '0'}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 /** A breakdown row's share, or 0 when the row was never observed. */
 function shareOf(row: { metric: Metric }): number {
   return hasValue(row.metric) ? (row.metric.value as number) : 0;
@@ -335,6 +384,18 @@ function toParWhole(toPar: number | null): string {
 }
 
 const styles = StyleSheet.create({
+  causeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: sizes.barRowHeight,
+    borderBottomWidth: sizes.ruleWidth,
+    borderBottomColor: colors.border,
+  },
+  causeLast: { borderBottomWidth: 0 },
+  causeName: { ...typography.body, color: colors.text, flex: 1 },
+  causeFigure: { ...typography.figure, color: colors.text, width: sizes.causeColumn, textAlign: 'right' },
+  causeHead: { ...typography.label, color: colors.textMuted },
+  causeZero: { color: colors.borderStrong },
   content: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xxl },
   note: { ...typography.body, color: colors.textMuted, marginTop: spacing.sm },
   barsGap: { marginTop: spacing.md },

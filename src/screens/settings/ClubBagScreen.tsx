@@ -251,8 +251,8 @@ export function ClubBagScreen({ navigation }: Props) {
  */
 function measuredText(distance: ClubDistance | null): string {
   const yards = distance?.medianYards ?? null;
-  if (yards === null || !distance) return 'Median —';
-  return `Median ${Math.round(yards)}y · ${distance.observations} shot${distance.observations === 1 ? '' : 's'}`;
+  if (yards === null || !distance) return 'Total —';
+  return `Total ${Math.round(yards)}y · ${distance.observations} shot${distance.observations === 1 ? '' : 's'}`;
 }
 
 /** A typed carry: yards, null for an emptied field, undefined for one that isn't a carry. */

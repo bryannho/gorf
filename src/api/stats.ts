@@ -25,9 +25,12 @@ import type {
   MatrixCellDetail,
   MatrixCellShot,
   Metric,
+  MissReasons,
+  OverParCause,
   QualityBreakdown,
   Rate18,
   ScoreBucket,
+  ShotErrors,
   ScoreTrend,
   ScoreTrendPoint,
   StatsApproach,
@@ -42,6 +45,7 @@ import type {
   Club,
   DriveDirection,
   DriveQuality,
+  MissReason,
   PuttBucket,
   ShortGameType,
   ShotPurpose,
@@ -178,7 +182,6 @@ type ApproachRow = {
     decision_error_pct: MetricRow;
     execution_error_pct: MetricRow;
   };
-  approach_only: { decision_error_pct: MetricRow; execution_error_pct: MetricRow };
   directionality: {
     short_pct: MetricRow;
     long_pct: MetricRow;
@@ -186,7 +189,17 @@ type ApproachRow = {
     right_pct: MetricRow;
     no_chance_pct?: MetricRow;
   };
-  error_breakdown: { classification: ErrorClassification; metric: MetricRow }[];
+  /** Absent on a project one migration behind; reads as nothing answered. */
+  miss_reasons?: MissReasonsRow;
+  error_breakdown: ErrorBreakdownRow;
+};
+
+type ErrorBreakdownRow = { classification: ErrorClassification; metric: MetricRow }[];
+
+type MissReasonsRow = {
+  over_par: number;
+  answered: number;
+  reasons: { reason: MissReason; count: number; metric: MetricRow }[];
 };
 
 type ScoringRow = {
@@ -275,6 +288,12 @@ type RoundStatsRow = {
     short_putts: { attempts: number; missed: number; miss_pct: MetricRow };
   };
   penalties: { strokes: number; holes: number; metric: MetricRow };
+  over_par?: {
+    holes: number;
+    strokes: number;
+    causes: { cause: OverParCause; holes: number; strokes: number }[];
+    reasons: MissReasonsRow;
+  };
 };
 
 type ByClubRow = { attempts: number; clubs: ApproachClubRow[] };
@@ -579,6 +598,29 @@ export async function fetchStatsDriving(filters: StatsFilters = {}): Promise<Sta
   };
 }
 
+function toMissReasons(row: MissReasonsRow | undefined): MissReasons {
+  return {
+    overPar: Number(row?.over_par ?? 0),
+    answered: Number(row?.answered ?? 0),
+    reasons: (row?.reasons ?? []).map((r) => ({
+      reason: r.reason,
+      count: Number(r.count),
+      metric: toMetric(r.metric),
+    })),
+  };
+}
+
+/** The four-way split puts each shot in one group, so each rate is its own plus "both". */
+export function toShotErrors(rows: ErrorBreakdownRow): ShotErrors {
+  const breakdown = rows.map((e) => ({ classification: e.classification, metric: toMetric(e.metric) }));
+  const rate = (one: ErrorClassification): Metric => {
+    const both = breakdown.find((e) => e.classification === 'BOTH')?.metric ?? NO_METRIC;
+    const numerator = both.numerator + (breakdown.find((e) => e.classification === one)?.metric.numerator ?? 0);
+    return { ...both, numerator, value: both.denominator === 0 ? null : numerator / both.denominator };
+  };
+  return { decisionErrorPct: rate('DECISION'), executionErrorPct: rate('EXECUTION'), breakdown };
+}
+
 /** Approach headline + decision/execution breakdown (§20). */
 export async function fetchStatsApproach(filters: StatsFilters = {}): Promise<StatsApproach> {
   const { data, error } = await supabase.rpc('stats_approach', rpcArgs(filters));
@@ -596,10 +638,6 @@ export async function fetchStatsApproach(filters: StatsFilters = {}): Promise<St
       decisionErrorPct: toMetric(row.headline.decision_error_pct),
       executionErrorPct: toMetric(row.headline.execution_error_pct),
     },
-    approachOnly: {
-      decisionErrorPct: toMetric(row.approach_only.decision_error_pct),
-      executionErrorPct: toMetric(row.approach_only.execution_error_pct),
-    },
     directionality: {
       shortPct: toMetric(row.directionality.short_pct),
       longPct: toMetric(row.directionality.long_pct),
@@ -607,10 +645,8 @@ export async function fetchStatsApproach(filters: StatsFilters = {}): Promise<St
       rightPct: toMetric(row.directionality.right_pct),
       noChancePct: toMetric(row.directionality.no_chance_pct),
     },
-    errorBreakdown: row.error_breakdown.map((e) => ({
-      classification: e.classification,
-      metric: toMetric(e.metric),
-    })),
+    missReasons: toMissReasons(row.miss_reasons),
+    shotErrors: toShotErrors(row.error_breakdown),
   };
 }
 
@@ -744,6 +780,18 @@ export async function fetchRoundStats(roundId: string): Promise<RoundStats> {
       holes: Number(row.penalties.holes),
       metric: toMetric(row.penalties.metric),
     },
+    overPar: row.over_par
+      ? {
+          holes: Number(row.over_par.holes),
+          strokes: Number(row.over_par.strokes),
+          causes: row.over_par.causes.map((c) => ({
+            cause: c.cause,
+            holes: Number(c.holes),
+            strokes: Number(c.strokes),
+          })),
+          reasons: toMissReasons(row.over_par.reasons),
+        }
+      : null,
   };
 }
 

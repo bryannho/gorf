@@ -19,6 +19,7 @@ import { Button } from '../../components/Button';
 import { MetricBar } from '../../components/stats/MetricBar';
 import { TrendCard } from '../../components/stats/TrendCard';
 import { compareBinder } from '../../components/stats/compareTile';
+import { ShotErrorTiles } from '../../components/stats/ShotErrorTiles';
 import {
   SCORE_BUCKET_COLORS,
   countText,
@@ -26,6 +27,7 @@ import {
   per18Text,
 } from '../../components/stats/statsDisplay';
 import { proximitySampleLabel } from '../../components/approach';
+import { useMissQuestionSetting } from '../../hooks/useMissQuestionSetting';
 import { useActiveRound } from '../../hooks/useActiveRound';
 import { useFilters } from '../../hooks/useFilters';
 import { useNetwork } from '../../hooks/useNetwork';
@@ -51,6 +53,7 @@ type RootNav = NativeStackNavigationProp<RootStackParamList>;
  * roughly one.
  */
 export function OverviewScreen() {
+  const [missQuestionOn] = useMissQuestionSetting();
   const navigation = useNavigation<OverviewNav>();
   const rootNavigation = useNavigation<RootNav>();
   const { round, hydrating, failedHoles, retryFailedSyncs } = useActiveRound();
@@ -316,24 +319,36 @@ export function OverviewScreen() {
             </StatGrid>
 
             <View style={styles.errorTypes}>
-              <StatGrid columns={2}>
-                <StatTile
-                  label="Decision err"
-                  metric={data?.approach.decisionErrorPct}
-                  {...vs((c) => c.approach.decisionErrorPct, 'lower')}
-                />
-                <StatTile
-                  label="Execution err"
-                  metric={data?.approach.executionErrorPct}
-                  {...vs((c) => c.approach.executionErrorPct, 'lower')}
-                />
-              </StatGrid>
+              {missQuestionOn ? (
+                <StatGrid columns={2}>
+                  <StatTile
+                    label="Decision err"
+                    metric={data?.approach.decisionErrorPct}
+                    sampleLabel={answeredText(data?.approach.decisionErrorPct)}
+                    {...vs((c) => c.approach.decisionErrorPct, 'lower')}
+                  />
+                  <StatTile
+                    label="Execution err"
+                    metric={data?.approach.executionErrorPct}
+                    sampleLabel={answeredText(data?.approach.executionErrorPct)}
+                    {...vs((c) => c.approach.executionErrorPct, 'lower')}
+                  />
+                </StatGrid>
+              ) : (
+                <ShotErrorTiles />
+              )}
             </View>
           </View>
         )}
       </ScrollView>
     </Screen>
   );
+}
+
+/** What the error rates are rates of: holes over par the golfer answered for. */
+function answeredText(metric: Metric | undefined): string | null {
+  if (!metric || metric.attempts === 0) return null;
+  return `${metric.observations} hole${metric.observations === 1 ? '' : 's'} answered`;
 }
 
 /** A ribbon segment from a share metric. An unobserved share contributes nothing. */

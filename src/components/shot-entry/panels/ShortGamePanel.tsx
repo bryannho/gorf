@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { useMissQuestionSetting } from '../../../hooks/useMissQuestionSetting';
 import type { ShotInput } from '../../../round/shotDefaults';
 import { spacing } from '../../../theme';
 import {
@@ -13,10 +14,10 @@ import {
 import { ClubPicker } from '../ClubPicker';
 import { shortGameClubOrder } from '../clubOrder';
 import { Disclosure } from '../Disclosure';
+import { ErrorChips } from '../ErrorChips';
 import { OptionRow, type Option } from '../OptionRow';
 import { ProximityField } from '../ProximityField';
 import { Stepper } from '../Stepper';
-import { ToggleChip } from '../ToggleChip';
 
 export type ShortGameShotInputWithPurpose = Extract<ShotInput, { purpose: 'SHORT_GAME' }>;
 
@@ -43,8 +44,11 @@ export function ShortGamePanel({ bag, shot, onCommit }: ShortGamePanelProps) {
   const [club, setClub] = useState<Club | null>(shot?.club ?? null);
   const [shortGameType, setShortGameType] = useState<ShortGameType | null>(shot?.shortGameType ?? null);
   const [proximityFeet, setProximityFeet] = useState<number | null>(shot?.proximityFeet ?? null);
-  const [decisionError, setDecisionError] = useState(shot?.decisionError ?? false);
-  const [executionError, setExecutionError] = useState(shot?.executionError ?? false);
+  const [errors, setErrors] = useState({
+    decisionError: shot?.decisionError ?? false,
+    executionError: shot?.executionError ?? false,
+  });
+  const [missQuestionOn] = useMissQuestionSetting();
   const [draftPenalty, setDraftPenalty] = useState(shot?.penaltyStrokes ?? 0);
   const clubs = useMemo(() => shortGameClubOrder(bag), [bag]);
 
@@ -67,16 +71,16 @@ export function ShortGamePanel({ bag, shot, onCommit }: ShortGamePanelProps) {
       club: nextClub,
       shortGameType: nextType,
       proximityFeet: next.proximityFeet !== undefined ? next.proximityFeet : proximityFeet,
-      decisionError: next.decisionError ?? decisionError,
-      executionError: next.executionError ?? executionError,
+      decisionError: next.decisionError ?? errors.decisionError,
+      executionError: next.executionError ?? errors.executionError,
       penaltyStrokes: next.penaltyStrokes ?? penaltyStrokes,
     });
   }
 
   const details = [
     proximityFeet !== null ? 'proximity' : null,
-    decisionError ? 'decision' : null,
-    executionError ? 'execution' : null,
+    !missQuestionOn && errors.decisionError ? 'decision' : null,
+    !missQuestionOn && errors.executionError ? 'execution' : null,
     penaltyStrokes > 0 ? 'penalty' : null,
   ].filter(Boolean);
 
@@ -110,26 +114,15 @@ export function ShortGamePanel({ bag, shot, onCommit }: ShortGamePanelProps) {
           }}
         />
 
-        <View style={styles.chips}>
-          <ToggleChip
-            label="Decision error"
-            value={decisionError}
-            invertTone
+        {missQuestionOn ? null : (
+          <ErrorChips
+            errors={errors}
             onChange={(next) => {
-              setDecisionError(next);
-              commit({ decisionError: next });
+              setErrors((current) => ({ ...current, ...next }));
+              commit(next);
             }}
           />
-          <ToggleChip
-            label="Execution error"
-            value={executionError}
-            invertTone
-            onChange={(next) => {
-              setExecutionError(next);
-              commit({ executionError: next });
-            }}
-          />
-        </View>
+        )}
 
         <Stepper
           label="Penalty strokes"
@@ -148,5 +141,4 @@ export function ShortGamePanel({ bag, shot, onCommit }: ShortGamePanelProps) {
 
 const styles = StyleSheet.create({
   wrap: { gap: spacing.md },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
 });

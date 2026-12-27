@@ -21,8 +21,10 @@ import { StatGrid } from '../../components/StatGrid';
 import { StatTile } from '../../components/StatTile';
 import { ClubRows } from '../../components/stats/ClubRows';
 import { MetricBar } from '../../components/stats/MetricBar';
+import { MissReasonRibbon } from '../../components/stats/MissReasonRibbon';
 import { countText, hasValue, metricText } from '../../components/stats/statsDisplay';
 import { compareBinder, type TileComparison } from '../../components/stats/compareTile';
+import { useMissQuestionSetting } from '../../hooks/useMissQuestionSetting';
 import { useFilters } from '../../hooks/useFilters';
 import {
   useApproachByClub,
@@ -60,6 +62,7 @@ const APPROACHES = 'approaches';
  * adjacent.
  */
 export function ApproachScreen() {
+  const [missQuestionOn] = useMissQuestionSetting();
   const navigation = useNavigation<ApproachNav>();
   const { filters, isFiltered, compareFilters, compareLabel } = useFilters();
 
@@ -177,9 +180,9 @@ export function ApproachScreen() {
 
           {stats ? (
             <>
-              {/* Two bases in one grid: GIR counts holes, proximity and the error
-                  rates count approaches. The eyebrow names both rather than picking
-                  one and being wrong. */}
+              {/* Two bases in one grid: GIR counts holes, proximity counts approaches.
+                  The eyebrow names both rather than picking one and being wrong. The
+                  error rate is a third, and says so under itself. */}
               <EyebrowRule
                 title="Quality"
                 count={`${countText(stats.holes, 'hole')} · ${countText(attempts, APPROACH, APPROACHES)}`}
@@ -222,8 +225,20 @@ export function ApproachScreen() {
                 color={colors.neutral}
               />
 
-              <EyebrowRule title="Decision vs. execution" count="every shot, once" />
-              <ErrorMix breakdown={stats.errorBreakdown} />
+              {missQuestionOn ? (
+                <>
+                  <EyebrowRule
+                    title="Decision vs. execution"
+                    count={`${countText(stats.missReasons.overPar, 'hole')} over par`}
+                  />
+                  <MissReasonRibbon missReasons={stats.missReasons} />
+                </>
+              ) : (
+                <>
+                  <EyebrowRule title="Decision vs. execution" count="every shot, once" />
+                  <ErrorMix breakdown={stats.shotErrors.breakdown} />
+                </>
+              )}
             </>
           ) : null}
 
@@ -260,6 +275,7 @@ type HeadlineCompare = (
 
 /** §20 headline metrics. The two GIR rates sit together, by spec. */
 function Quality({ stats, vs }: { stats: StatsApproach; vs: HeadlineCompare }) {
+  const [missQuestionOn] = useMissQuestionSetting();
   return (
     <StatGrid columns={4}>
       <StatTile label="GIR" metric={stats.headline.girPct} {...vs((c) => c.headline.girPct)} />
@@ -278,12 +294,22 @@ function Quality({ stats, vs }: { stats: StatsApproach; vs: HeadlineCompare }) {
         sampleLabel={proximitySampleShort(stats.headline.avgProximity)}
         {...vs((c) => c.headline.avgProximity, 'lower')}
       />
-      <StatTile
-        label="Exec err"
-        metric={stats.headline.executionErrorPct}
-        tone="warn"
-        {...vs((c) => c.headline.executionErrorPct, 'lower')}
-      />
+      {missQuestionOn ? (
+        <StatTile
+          label="Exec err"
+          metric={stats.headline.executionErrorPct}
+          tone="warn"
+          sampleLabel={`${stats.missReasons.answered} answered`}
+          {...vs((c) => c.headline.executionErrorPct, 'lower')}
+        />
+      ) : (
+        <StatTile
+          label="Exec err"
+          metric={stats.shotErrors.executionErrorPct}
+          tone="warn"
+          {...vs((c) => c.shotErrors.executionErrorPct, 'lower')}
+        />
+      )}
     </StatGrid>
   );
 }

@@ -26,12 +26,14 @@ type ScoreMarkerProps = {
  *   birdie           ○  circle
  *   par                 no marker
  *   bogey            □  square
- *   double or worse  ⧈  double square
+ *   double           ⧈  double square
+ *   triple or worse  ■  solid square
  *
  * This is the convention every golfer already reads on a paper card, so the shape
  * carries the to-par relationship faster than the `+1` beside it does. Colour
  * reinforces it but never carries it alone — the shapes stay legible in greyscale
- * and to anyone who can't distinguish the red from the green.
+ * and to anyone who can't distinguish the red from the green. Triple and worse share the
+ * solid square: the score inside it, under the hole's par, says which.
  *
  * Par deliberately gets nothing: marking every hole would make the outliers stop
  * standing out, which is the entire job of the notation.
@@ -57,8 +59,13 @@ export function ScoreMarker({ score, par, size = 'md', onInk = false }: ScoreMar
   const shape = shapeFor(toPar);
   const tint = tintFor(toPar, onInk);
 
+  const solid = shape === 'solid-square';
+
   const label = (
-    <Text style={[styles.value, metrics.text, { color: tint }]} allowFontScaling={false}>
+    <Text
+      style={[styles.value, metrics.text, { color: solid ? (onInk ? colors.text : colors.textInverse) : tint }]}
+      allowFontScaling={false}
+    >
       {score}
     </Text>
   );
@@ -67,6 +74,16 @@ export function ScoreMarker({ score, par, size = 'md', onInk = false }: ScoreMar
     return (
       <View style={[styles.slot, { width: metrics.outer, height: metrics.outer }]}>{label}</View>
     );
+  }
+
+  if (solid) {
+    const box = {
+      width: metrics.outer,
+      height: metrics.outer,
+      borderRadius: metrics.squareRadius + 2,
+      backgroundColor: tint,
+    };
+    return <View style={[styles.slot, box]}>{label}</View>;
   }
 
   const rounded = shape === 'circle' || shape === 'double-circle';
@@ -149,9 +166,10 @@ function StripMarker({
   }
 
   const rounded = shape === 'circle' || shape === 'double-circle';
-  // Eagle+ and double+ fill; birdie and bogey outline. Two channels, as ever: the
-  // shape says which side of par, the fill says how far.
-  const filled = shape === 'double-circle' || shape === 'double-square';
+  // Two channels, as ever: the shape says which side of par, what is in it says how far.
+  // A double's second square would close up at this size, so it is a mark in the middle,
+  // and only triple or worse fills.
+  const filled = shape === 'double-circle' || shape === 'solid-square';
 
   return (
     <View
@@ -166,18 +184,21 @@ function StripMarker({
         },
         filled && { backgroundColor: tint },
       ]}
-    />
+    >
+      {shape === 'double-square' ? <View style={[dot, { backgroundColor: tint }]} /> : null}
+    </View>
   );
 }
 
-type Shape = 'double-circle' | 'circle' | 'none' | 'square' | 'double-square';
+type Shape = 'double-circle' | 'circle' | 'none' | 'square' | 'double-square' | 'solid-square';
 
 function shapeFor(toPar: number): Shape {
   if (toPar <= -2) return 'double-circle';
   if (toPar === -1) return 'circle';
   if (toPar === 0) return 'none';
   if (toPar === 1) return 'square';
-  return 'double-square';
+  if (toPar === 2) return 'double-square';
+  return 'solid-square';
 }
 
 /** Same semantic tokens the stats tabs use, so a birdie is one colour app-wide. */

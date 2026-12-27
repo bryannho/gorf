@@ -5,6 +5,7 @@ export { shortGameClubOrder } from './clubOrder';
 export { Disclosure } from './Disclosure';
 export { EntryPanel } from './EntryPanel';
 export { Matrix3x3 } from './Matrix3x3';
+export { MissReasonChoices } from './MissQuestion';
 export { OptionRow, type Option, type OptionTone } from './OptionRow';
 export { ProximityField } from './ProximityField';
 export { PurposeSwitcher } from './PurposeSwitcher';

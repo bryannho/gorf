@@ -97,7 +97,7 @@ begin
       drive_direction, drive_quality, fairway, playable, gir_opportunity,
       approach_result, proximity_feet, decision_error, execution_error,
       short_game_type, putt_bucket, made,
-      start_lat, start_lng, start_accuracy_m)
+      start_lat, start_lng, start_accuracy_m, start_source)
     select
       gen_random_uuid(), h.id, p_rows[i][2]::smallint,
       p_rows[i][3]::public.shot_purpose,
@@ -117,7 +117,8 @@ begin
       case when p_rows[i][3] = 'PUTT' then true end,
       case when p_rows[i][5] = '' then null else pg_temp.lat_at(p_rows[i][5]::numeric) end,
       case when p_rows[i][5] = '' then null else -118::double precision end,
-      case when p_rows[i][5] = '' then null else 4::real end
+      case when p_rows[i][5] = '' then null else 4::real end,
+      case when p_rows[i][5] = '' then null else 'MARK'::public.position_source end
     from public.round_holes h
     where h.round_id = p_round and h.hole_number = p_rows[i][1]::smallint;
   end loop;
@@ -364,7 +365,7 @@ select lives_ok($q$
       jsonb_build_object('id', 'b0000000-0000-4000-8000-000000000001', 'shot_number', 1,
         'purpose', 'TEE', 'club', 'DRIVER', 'drive_direction', 'CENTER', 'drive_quality', 'GOOD',
         'fairway', true, 'playable', true, 'gir_opportunity', true, 'penalty_strokes', 0,
-        'start_lat', 34.0, 'start_lng', -118.0, 'start_accuracy_m', 3.5),
+        'start_lat', 34.0, 'start_lng', -118.0, 'start_accuracy_m', 3.5, 'start_source', 'MARK'),
       jsonb_build_object('id', 'b0000000-0000-4000-8000-000000000002', 'shot_number', 2,
         'purpose', 'ATTACK_GREEN', 'club', 'IRON_8', 'approach_result', 'GIR',
         'decision_error', false, 'execution_error', false, 'penalty_strokes', 0,
@@ -385,6 +386,33 @@ select is(
    where round_id = '4d000000-0000-4000-8000-0000000000d3' and hole_number = 1),
   array[34.0036, -118.0]::double precision[],
   'the green centre is snapshotted onto the hole');
+
+-- Where a position came from decides whether it counts.
+create function pg_temp.drive_from(p_start jsonb) returns text language plpgsql as $$
+begin
+  perform public.sync_round_hole('4d000000-0000-4000-8000-0000000000d3', jsonb_build_object(
+    'hole_number', 4, 'tracking_mode', 'FULL', 'green_lat', 34.0036, 'green_lng', -118.0,
+    'shots', jsonb_build_array(
+      jsonb_build_object('id', 'b0000000-0000-4000-8000-000000000011', 'shot_number', 1,
+        'purpose', 'TEE', 'club', 'DRIVER', 'drive_direction', 'CENTER', 'drive_quality', 'GOOD',
+        'fairway', true, 'playable', true, 'gir_opportunity', true, 'start_lng', -118.0) || p_start,
+      jsonb_build_object('id', 'b0000000-0000-4000-8000-000000000012', 'shot_number', 2,
+        'purpose', 'RECOVERY', 'club', 'IRON_8', 'start_lat', 34.002, 'start_lng', -118.0,
+        'start_accuracy_m', 4, 'start_source', 'MARK'))));
+  return (select coalesce(start_source::text, 'NONE')
+            || case when shot_distance_yards is null then ' —' else ' ok' end
+            || case when distance_to_green_yards is null then ' —' else ' ok' end
+          from public.v_shot_positions where shot_id = 'b0000000-0000-4000-8000-000000000011');
+end;
+$$;
+select is(pg_temp.drive_from('{"start_lat": 34.0, "start_accuracy_m": 4, "start_source": "TEE"}'), 'TEE ok ok',
+          'a tee and a mark make a distance');
+select is(pg_temp.drive_from('{"start_lat": 34.0, "start_accuracy_m": 4}'), 'NONE — —',
+          'a position with no source measures nothing');
+select ok((select start_lat is null and start_lng is null and start_accuracy_m is null from public.shots where id = 'b0000000-0000-4000-8000-000000000011'),
+          'and is not stored');
+select is(pg_temp.drive_from('{"start_lat": 34.0, "start_accuracy_m": 0}'), 'HAND ok ok',
+          'an older build''s hand-placed dot still counts');
 
 -- A second sync with a different green — a re-mapped course, a stale device — must
 -- not move it (§4). A Round Detail edit sends no green at all, and changes nothing.
@@ -417,7 +445,7 @@ select throws_ok($q$
     'hole_number', 3, 'tracking_mode', 'FULL',
     'shots', jsonb_build_array(jsonb_build_object('id', 'b0000000-0000-4000-8000-000000000004',
       'shot_number', 1, 'purpose', 'ATTACK_GREEN', 'club', 'IRON_7', 'approach_result', 'GIR',
-      'decision_error', false, 'execution_error', false, 'start_lat', 34.0))))
+      'decision_error', false, 'execution_error', false, 'start_lat', 34.0, 'start_source', 'MARK'))))
 $q$, '23514', null, 'half a position is refused: both or neither');
 
 reset role;

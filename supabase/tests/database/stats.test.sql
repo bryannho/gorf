@@ -344,6 +344,14 @@ select pg_temp.load_shots('4d000000-0000-4000-8000-00000000000b', array[
  ['1','5','PUTT'        ,'PUTTER',''    ,''        ,'' ,'' ,'' ,'0',''         ,''  ,'' ,'' ,'','UNDER_3' ,'t']
 ]);
 
+-- The answers to "decision or execution?" on round 1. It went over par on five tracked
+-- holes: 3 (+1), 5 (+3), 6 (+1), 8 (+1) and 11 (+2). Hole 11 was skipped. Hole 1 was a
+-- par, so its answer, left over from before a correction, must count nowhere.
+insert into public.hole_miss_reasons (round_hole_id, reason)
+select h.id, v.reason::public.miss_reason
+from (values (1,'EXECUTION'),(3,'DECISION'),(5,'EXECUTION'),(6,'EXECUTION'),(8,'NEITHER')) v(hole, reason)
+join public.round_holes h on h.round_id = '4d000000-0000-4000-8000-000000000001' and h.hole_number = v.hole;
+
 -- ============================================================================
 -- CAPTURE — every RPC is called as the golfer, through RLS, exactly once.
 -- ============================================================================
@@ -562,10 +570,19 @@ select is(pg_temp.g('approach_r1', '{regulation_attempts}'), to_jsonb(12::numeri
           '12 of the 15 approaches were played with a stroke still in hand');
 select pg_temp.mis4('approach_r1', '{headline,avg_proximity}', 436, 13, 13, 15,
                     'Avg proximity = 436 ft over 13 observations from 15 attempts');
-select pg_temp.mis4('approach_r1', '{headline,decision_error_pct}', 4, 25, 25, 25,
-                    'Decision Error % = 4/25 — approach + short game (§10)');
-select pg_temp.mis4('approach_r1', '{headline,execution_error_pct}', 10, 25, 25, 25,
-                    'Execution Error % = 10/25 — approach + short game (§10)');
+select pg_temp.mis4('approach_r1', '{headline,decision_error_pct}', 1, 4, 4, 5,
+                    'Decision Error % = 1/4 holes answered, of 5 over par (§10)');
+select pg_temp.mis4('approach_r1', '{headline,execution_error_pct}', 2, 4, 4, 5,
+                    'Execution Error % = 2/4 holes answered, of 5 over par (§10)');
+select pg_temp.mis4('overview_r1', '{approach,decision_error_pct}', 1, 4, 4, 5,
+                    'the Overview says the same');
+select pg_temp.mis4('overview_r1', '{approach,execution_error_pct}', 2, 4, 4, 5,
+                    'for both');
+select is(pg_temp.g('approach_r1', '{miss_reasons,answered}'), to_jsonb(4::numeric),
+          'four answers: the leftover one on a par hole is not among them');
+select is(pg_temp.pick('approach_r1', '{miss_reasons,reasons}', 'reason', 'NEITHER') -> 'metric',
+          public.stat_metric(1, 4, 4, 5), 'Neither = 1/4, an answer and not a blank');
+-- The old per-shot flags, still served for builds from before the question.
 select pg_temp.mis4('approach_r1', '{approach_only,decision_error_pct}', 4, 15, 15, 15,
                     'Decision Error % over approaches only = 4/15');
 select pg_temp.mis4('approach_r1', '{approach_only,execution_error_pct}', 8, 15, 15, 15,
@@ -984,6 +1001,23 @@ select is(pg_temp.g('rstats_r3', '{putting,short_putts,miss_pct,value}'), to_jso
           'and its miss rate is a real 0%, because every one of them was observed');
 select is(pg_temp.g('rstats_r1', '{penalties,strokes}'), to_jsonb(2::numeric), 'round_stats penalty strokes = 2');
 select is(pg_temp.g('rstats_r1', '{penalties,holes}'),   to_jsonb(2::numeric), 'over 2 holes');
+
+-- Where the strokes went: 5 holes, 8 strokes, each hole under one cause.
+select is(pg_temp.g('rstats_r1', '{over_par,holes}'),   to_jsonb(5::numeric), '5 tracked holes over par');
+select is(pg_temp.g('rstats_r1', '{over_par,strokes}'), to_jsonb(8::numeric), 'worth 1+3+1+1+2 = 8 strokes');
+select is(pg_temp.g('rstats_r1', '{over_par,causes}'),
+  '[{"cause":"PENALTY","holes":2,"strokes":5},
+    {"cause":"NO_LOOK","holes":1,"strokes":1},
+    {"cause":"THREE_PUTT","holes":1,"strokes":1},
+    {"cause":"SHORT_GAME","holes":0,"strokes":0},
+    {"cause":"MISSED_GREEN","holes":1,"strokes":1}]'::jsonb,
+  'penalties 5 and 11, no look 6, three-putt 8, missed green 3; hole 18 three-putted for par and is not here');
+select is(pg_temp.g('rstats_r1', '{over_par,reasons}'), pg_temp.g('approach_r1', '{miss_reasons}'),
+          'one round and the filtered stats tally the answers alike');
+select is(pg_temp.g('rstats_r3', '{over_par,reasons,answered}'), to_jsonb(0::numeric),
+          'nothing answered in round 3');
+select is(pg_temp.pick('rstats_r3', '{over_par,reasons,reasons}', 'reason', 'DECISION') -> 'metric',
+          public.stat_metric(0, 0, 0, 2), 'so its shares are NULL, not 0%: 2 holes over par, none answered');
 
 -- Round 3 — the two-chip hole, and an IN_PROGRESS round answering at all.
 select is(pg_temp.g('rstats_r3', '{round,holes_scored}'), to_jsonb(7::numeric),
@@ -1426,6 +1460,73 @@ select is(
   9,
   'and the refused round keeps exactly its nine holes');
 
+reset role;
+
+-- ============================================================================
+-- The answer: who can read it, and how it syncs
+-- ============================================================================
+
+insert into public.rounds (id, user_id, course_id, tee_set_id, played_at, status,
+                           hole_count, starting_nine, course_name, tee_set_name) values
+  ('4d000000-0000-4000-8000-0000000000f1','a0000000-0000-4000-8000-000000000001',
+   'c0000000-0000-4000-8000-000000000001','7ee00000-0000-4000-8000-000000000001',
+   '2026-09-01T15:00:00Z','IN_PROGRESS',9,'FRONT','Fixture Links','Blue');
+insert into public.round_holes (round_id, hole_number, par)
+select '4d000000-0000-4000-8000-0000000000f1', n, 3 from generate_series(1, 9) n;
+
+-- A par 3 missed short, chipped twice: 4, and the one hole here with a short-game cause.
+create function pg_temp.sync_hole(p_extra jsonb) returns jsonb language sql as $$
+  select public.sync_round_hole('4d000000-0000-4000-8000-0000000000f1', jsonb_build_object(
+    'hole_number', 1, 'tracking_mode', 'FULL', 'shots', jsonb_build_array(
+      jsonb_build_object('id','b1000000-0000-4000-8000-000000000001','shot_number',1,'purpose','ATTACK_GREEN',
+        'club','IRON_8','approach_result','SHORT','decision_error',false,'execution_error',false),
+      jsonb_build_object('id','b1000000-0000-4000-8000-000000000002','shot_number',2,'purpose','SHORT_GAME',
+        'club','SW','short_game_type','CHIP','decision_error',false,'execution_error',false),
+      jsonb_build_object('id','b1000000-0000-4000-8000-000000000003','shot_number',3,'purpose','SHORT_GAME',
+        'club','SW','short_game_type','CHIP','decision_error',false,'execution_error',false),
+      jsonb_build_object('id','b1000000-0000-4000-8000-000000000004','shot_number',4,'purpose','PUTT',
+        'club','PUTTER','putt_bucket','UNDER_3','made',true))) || p_extra);
+$$;
+create function pg_temp.answer() returns text language sql as $$
+  select miss_reason::text from public.v_hole_outcomes
+  where round_id = '4d000000-0000-4000-8000-0000000000f1' and hole_number = 1;
+$$;
+
+set local request.jwt.claims to '{"sub":"a0000000-0000-4000-8000-000000000001","role":"authenticated"}';
+set local role authenticated;
+
+select pg_temp.sync_hole('{"miss_reason": null}');
+select is((select over_par_cause::text from public.v_hole_outcomes
+           where round_id = '4d000000-0000-4000-8000-0000000000f1' and hole_number = 1),
+          'SHORT_GAME', 'two short-game shots and a bogey: the short game');
+select ok(pg_temp.answer() is null, 'unanswered is no answer, never NEITHER');
+select pg_temp.sync_hole('{"miss_reason": "EXECUTION"}');
+select is(pg_temp.answer(), 'EXECUTION', 'an answer syncs with its hole');
+select pg_temp.sync_hole('{}');
+select is(pg_temp.answer(), 'EXECUTION', 'a client that doesn''t send the key leaves the answer alone');
+select pg_temp.sync_hole('{"miss_reason": "NEITHER"}');
+select is(pg_temp.answer(), 'NEITHER', 'an answer can be changed');
+select pg_temp.sync_hole('{"miss_reason": null}');
+select ok(pg_temp.answer() is null, 'and taken back');
+select pg_temp.sync_hole('{"miss_reason": "DECISION"}');
+reset role;
+
+-- Shared with friends, the round's scores are readable; its answers must not be.
+update public.rounds set visibility = 'FRIENDS', status = 'COMPLETED'
+where id = '4d000000-0000-4000-8000-0000000000f1';
+insert into public.friendships (requester_id, addressee_id, status, accepted_at) values
+  ('a0000000-0000-4000-8000-000000000001','a0000000-0000-4000-8000-000000000002','ACCEPTED',now());
+set local request.jwt.claims to '{"sub":"a0000000-0000-4000-8000-000000000002","role":"authenticated"}';
+set local role authenticated;
+select is((select score::int from public.round_holes
+           where round_id = '4d000000-0000-4000-8000-0000000000f1' and hole_number = 1),
+          4, 'a friend can read the score');
+select is((select count(*)::int from public.hole_miss_reasons), 0, 'but not what went wrong');
+select throws_ok($q$
+  insert into public.hole_miss_reasons (round_hole_id, reason)
+  select id, 'DECISION' from public.round_holes
+  where round_id = '4d000000-0000-4000-8000-0000000000f1' and hole_number = 2
+$q$, '42501', null, 'or answer for them');
 reset role;
 
 select * from finish();

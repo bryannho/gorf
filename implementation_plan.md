@@ -23,7 +23,7 @@ Architecture follows the SipPing app (Expo + Supabase), with deliberate departur
 | Auth | Supabase Auth — email/password only (no Google SSO) |
 | Course geometry | OpenStreetMap, from our own copy of its US golf features (`osm-golf` bucket, loaded by `scripts/import-osm-golf.mjs`), matched and cached by an Edge Function (`course-geometry`); crowd-marked greens fill the gaps. GeoJSON in `jsonb`, no PostGIS |
 | Maps & location | `react-native-maps` (Apple Maps satellite) and `expo-location`, When In Use, continuing in the background during a round through an `expo-task-manager` task (`watchPositionAsync` cannot run in the background) |
-| Shot positions | Captured at log time, no extra tap; distances derived in SQL, never stored |
+| Shot positions | Marked at the ball, one optional tap (it was at log time until December 2026); distances derived in SQL, never stored |
 | Social | Friends by username/link, rounds `FRIENDS`-visible by default, shots never shared; group rounds link members' own rounds; guests in their own tables |
 
 ---
@@ -320,7 +320,7 @@ The entry panel picks its purpose automatically and offers a purpose switcher as
 
 Inference is a pure function in `src/round/shotDefaults.ts` and unit-tested. Every inferred value stays user-overridable — the chips are visible, not hidden.
 
-**ATTACK_GREEN** — club chips · 3×3 matrix. Two taps. Proximity, decision error, and execution error live behind "Add detail" (progressive disclosure, spec §5).
+**ATTACK_GREEN** — club chips · 3×3 matrix. Two taps. Proximity and penalty strokes live behind "Add detail" (progressive disclosure, spec §5).
 
 **SHORT_GAME** — type chips (Chip/Pitch/Bunker/Flop/Other) · club · optional proximity
 bucket. The club row runs in **reverse bag order** here, and only here: the canonical
@@ -724,8 +724,9 @@ Reference for Phase 6. All denominators exclude `QUICK`/`SKIPPED` holes except t
 | Matrix cell % | holes with that `regulation_cell` | `FULL` holes carrying shots |
 | No chance % | holes with `regulation_cell IS NULL` | same |
 | Short / Long / Left / Right % | holes whose `regulation_cell` is in that group | same |
-| Decision Error % | `decision_error = true` | shots where the field applies (approach + short game) |
-| Execution Error % | `execution_error = true` | same |
+| Decision Error % | `hole_miss_reasons.reason = 'DECISION'` | tracked holes over par that were answered |
+| Execution Error % | `reason = 'EXECUTION'` | same |
+| Over-par cause | first that fits: penalty, no look at the green, 3-putt, 2+ short-game shots, missed green | tracked holes over par |
 | Up & Down % | holes with `ud_success` | holes with `ud_opportunity` |
 | Putts/round | `SUM(putts)` | rounds (normalized to 18 for 9-hole rounds) |
 | Putts/hole | `SUM(putts)` | holes with a recorded putt count (`QUICK` included) |
@@ -846,13 +847,15 @@ Approach tab:
 | --- | --- |
 | GIR %, GIR When Possible %, 3×3 matrix, its drill-down, Short/Long/Left/Right % | holes carrying shots |
 | Club table (`approach_by_club`) | regulation approaches — `is_regulation_approach` |
-| Avg proximity, Decision / Execution Error % | every approach (errors: + short game, §10) |
+| Avg proximity | every approach |
+| Decision / Execution Error % | tracked holes over par that were answered (§10) |
 
 The club table stays per-shot because "which club finds greens" is a per-shot
 question; it is labelled with its own denominator and does not reconcile with the
-grid. The error rates stay on every approach: a decision error on your third into a
-par 4 is still a decision error, and §10 fixes that denominator as approach + short
-game.
+grid. The answer to *What cost you?* lives in its own owner-only table,
+`hole_miss_reasons`, because friends can read `round_holes`. With that question
+turned off in Settings, the app shows the per-shot rates instead (`error_breakdown` in
+`stats_approach`, over approach and short-game shots), and never the two together.
 
 **9-hole normalization:** per-round metrics (putts/round, score) are shown both raw and 18-hole-normalized, with 9-hole rounds visibly tagged in trends. A 9-hole round is one round for "last 5 rounds" purposes.
 

@@ -10,6 +10,7 @@ import {
 import { holeGeometry, newerGeometry, type CourseGeometry, type GreenCentre } from '../geo/courseGeometry';
 import { coversCourse, type ElevationGrid } from '../geo/elevation';
 import { coversGreens, type CourseGreens } from '../geo/greenSurface';
+import { isUsable, stepTeeWatch, teeSpot, watchTee } from '../geo/teeWatch';
 import { greenYardages, type Fix } from '../geo/yardage';
 import { useActiveRound } from '../hooks/useActiveRound';
 import { useAuth } from '../hooks/useAuth';
@@ -70,8 +71,8 @@ export const RoundGeoContext = createContext<RoundGeoValue | null>(null);
  * their stats mid-round ("keep for later") is still on the course, so it keeps
  * running then, exactly as the Lock Screen banner does.
  *
- * Everything this adds to the tracker is read-only: yardages and a green to measure
- * to. None of it adds a tap to logging a shot (§5).
+ * It also notices where the golfer teed off (A4). None of this adds a tap to logging a
+ * shot (§5).
  */
 export function RoundGeoProvider({ children }: { children: ReactNode }) {
   const { round, dispatch } = useActiveRound();
@@ -207,6 +208,33 @@ export function RoundGeoProvider({ children }: { children: ReactNode }) {
     }
     if (Object.keys(centres).length > 0) dispatch({ type: 'SET_GREEN_CENTRES', centres });
   }, [geometry, missingGreens, dispatch]);
+
+  // --- the tee -----------------------------------------------------------------
+  // Kept up here, not on the tracker, so it carries on while the golfer is elsewhere in
+  // the app or the phone is in their pocket. Stops once a ball has been marked down the
+  // hole: walking back past the tee isn't teeing off.
+  const hole = round ? round.holes[round.currentHole] : undefined;
+  const teeWatch = useRef(watchTee(0));
+  useEffect(() => {
+    if (!fix || !hole) return;
+    if (teeWatch.current.holeNumber !== hole.holeNumber) teeWatch.current = watchTee(hole.holeNumber);
+    const downTheHole = hole.shots.length > 1 || Object.keys(hole.starts ?? {}).some((n) => Number(n) > 1);
+    const tees = holeGeometry(geometry, hole.holeNumber)?.tees ?? [];
+    if (downTheHole || tees.length === 0) return;
+
+    teeWatch.current = stepTeeWatch(teeWatch.current, fix, tees);
+    const spot = teeSpot(teeWatch.current);
+    const known = hole.starts?.[1];
+    if (!spot || !isUsable(spot) || (known?.lat === spot.lat && known.lng === spot.lng)) return;
+    dispatch({
+      type: 'SET_START',
+      holeNumber: hole.holeNumber,
+      startNumber: 1,
+      position: { lat: spot.lat, lng: spot.lng, accuracyM: spot.accuracyM, source: 'TEE' },
+    });
+    // The hole is read, not watched: only a new fix can move the tee.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fix, geometry, hole?.holeNumber]);
 
   // --- green marks outbox ------------------------------------------------------
   const marks = useMemo(() => (round ? unsyncedGreenMarks(round) : []), [round]);

@@ -183,16 +183,34 @@ export type CourseWithTeeSets = Course & {
 
 // --- shots: the discriminated union ------------------------------------------
 
+/** How a position is known (A4): tapped at the ball, picked up on the tee, or dragged. */
+export type PositionSource = 'MARK' | 'TEE' | 'HAND';
+
 /**
- * Where a shot was hit from (gps-and-social-spec.md A4): the golfer's position at the
- * moment they logged it. A raw fact — every shot distance is derived from these, in
- * SQL, and never stored.
+ * Where a shot was hit from (gps-and-social-spec.md A4). A raw fact: every shot
+ * distance is derived from these and never stored.
  */
 export type StartPosition = {
   lat: number;
   lng: number;
   /** Metres. 0 means the golfer placed it by hand on the hole map. */
   accuracyM: number;
+  /**
+   * Absent only on a round saved on the phone before ball marking, whose positions were
+   * taken wherever the golfer was when they logged the shot. Nothing is measured from those,
+   * and the server doesn't store them.
+   */
+  source?: PositionSource | null;
+};
+
+/** What a golfer says cost them a hole over par. Unanswered is null, never `NEITHER`. */
+export const MISS_REASONS = ['DECISION', 'EXECUTION', 'NEITHER'] as const;
+export type MissReason = (typeof MISS_REASONS)[number];
+
+export const MISS_REASON_LABELS: Record<MissReason, string> = {
+  DECISION: 'Decision',
+  EXECUTION: 'Execution',
+  NEITHER: 'Neither',
 };
 
 /** Fields every shot carries regardless of purpose. */
@@ -202,8 +220,7 @@ type ShotBase = {
   /** §3.3 C — an integer on every shot, not a boolean on tee shots. */
   penaltyStrokes: number;
   /**
-   * Captured with no extra tap when the shot is logged, or null when the capture
-   * guardrails said not to trust it (A4). Optional, so every shot from before GPS —
+   * Where the ball was marked, or null when it wasn't (A4). Optional, so every shot from before GPS —
    * and a round persisted mid-play by an older build — is still a valid `Shot`.
    */
   startPosition?: StartPosition | null;

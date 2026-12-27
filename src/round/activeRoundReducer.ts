@@ -1,6 +1,8 @@
 import type { GreenCentre } from '../geo/courseGeometry';
-import type { HoleTracking, Shot } from '../types/domain';
-import type { ActiveRound, LocalHole, SyncState } from './types';
+import type { HoleTracking, MissReason, Shot, StartPosition } from '../types/domain';
+import { asksReason } from './scoring';
+import { afterAdd, afterDelete, afterInsert, afterUndo, afterUpdate, placeShots } from './starts';
+import type { ActiveRound, LocalHole, Starts, SyncState } from './types';
 
 export type ActiveRoundAction =
   | { type: 'HYDRATE'; round: ActiveRound | null }
@@ -22,6 +24,9 @@ export type ActiveRoundAction =
       mark: { id: string; lat: number; lng: number; accuracyM: number };
     }
   | { type: 'GREEN_MARK_SYNCED'; holeNumber: number; markId: string }
+  /** Where shot `startNumber` was played from; null takes it back. */
+  | { type: 'SET_START'; holeNumber: number; startNumber: number; position: StartPosition | null }
+  | { type: 'SET_MISS_REASON'; holeNumber: number; reason: MissReason }
   | { type: 'SET_GROUP'; groupId: string | null }
   | { type: 'CLEAR' };
 
@@ -61,26 +66,42 @@ export function activeRoundReducer(
     }
 
     case 'ADD_SHOT':
-      return withShots(state, action.holeNumber, (shots) => [...shots, action.shot]);
+      return withShots(
+        state,
+        action.holeNumber,
+        (shots) => [...shots, action.shot],
+        (starts, shots) => afterAdd(starts, shots, action.shot),
+      );
 
     case 'INSERT_SHOT':
-      return withShots(state, action.holeNumber, (shots) => {
-        const index = clamp(action.index, 0, shots.length);
-        return [...shots.slice(0, index), action.shot, ...shots.slice(index)];
-      });
+      return withShots(
+        state,
+        action.holeNumber,
+        (shots) => {
+          const index = clamp(action.index, 0, shots.length);
+          return [...shots.slice(0, index), action.shot, ...shots.slice(index)];
+        },
+        (starts, shots) => afterInsert(starts, shots, clamp(action.index, 0, shots.length)),
+      );
 
     case 'UPDATE_SHOT':
-      return withShots(state, action.holeNumber, (shots) =>
-        shots.map((s) => (s.id === action.shotId ? action.shot : s)),
+      return withShots(
+        state,
+        action.holeNumber,
+        (shots) => shots.map((s) => (s.id === action.shotId ? action.shot : s)),
+        (starts, shots) => afterUpdate(starts, shots, action.shotId, action.shot),
       );
 
     case 'DELETE_SHOT':
-      return withShots(state, action.holeNumber, (shots) =>
-        shots.filter((s) => s.id !== action.shotId),
+      return withShots(
+        state,
+        action.holeNumber,
+        (shots) => shots.filter((s) => s.id !== action.shotId),
+        (starts, shots) => afterDelete(starts, shots, action.shotId),
       );
 
     case 'UNDO_SHOT':
-      return withShots(state, action.holeNumber, (shots) => shots.slice(0, -1));
+      return withShots(state, action.holeNumber, (shots) => shots.slice(0, -1), afterUndo);
 
     case 'SET_TRACKING_MODE': {
       const hole = state.holes[action.holeNumber];
@@ -172,6 +193,35 @@ export function activeRoundReducer(
       };
     }
 
+    case 'SET_START': {
+      const hole = state.holes[action.holeNumber];
+      if (!hole) return state;
+      const { startNumber, position } = action;
+      const starts: Starts = { ...hole.starts };
+      // A tee the golfer placed is not overruled by one the phone noticed.
+      const current = starts[startNumber];
+      if (position?.source === 'TEE' && current && current.source !== 'TEE') return state;
+      if (position) starts[startNumber] = position;
+      else delete starts[startNumber];
+
+      const shots = placeShots(hole.shots, starts);
+      // Marks waiting for their shots are the phone's business; the server hears once
+      // there is a shot to hang one on.
+      const moved = shots.some((s, i) => s !== hole.shots[i]);
+      return replaceHole(state, {
+        ...hole,
+        starts,
+        shots,
+        ...(moved ? { sync: 'PENDING' as const, syncAttempts: 0 } : {}),
+      });
+    }
+
+    case 'SET_MISS_REASON': {
+      const hole = state.holes[action.holeNumber];
+      if (!hole || !asksReason(hole)) return state;
+      return replaceHole(state, { ...hole, missReason: action.reason, sync: 'PENDING', syncAttempts: 0 });
+    }
+
     case 'SET_GROUP': {
       // Membership is server state echoed locally so the tracker knows to show the
       // standings line; no hole changes, so nothing is marked for sync.
@@ -214,14 +264,18 @@ function withShots(
   state: ActiveRound,
   holeNumber: number,
   transform: (shots: Shot[]) => Shot[],
+  /** What the same edit does to where the shots were played from (`starts.ts`). */
+  moveStarts: (starts: Starts, shotsBefore: Shot[]) => Starts,
 ): ActiveRound {
   const hole = state.holes[holeNumber];
   if (!hole) return state;
 
-  const shots = renumber(transform(hole.shots));
+  const starts = moveStarts(hole.starts ?? {}, hole.shots);
+  const shots = placeShots(renumber(transform(hole.shots)), starts);
 
-  return replaceHole(state, {
+  const next: LocalHole = {
     ...hole,
+    starts,
     // Adding a shot to a QUICK hole means the golfer changed their mind about it.
     trackingMode: hole.trackingMode === 'FULL' ? 'FULL' : shots.length > 0 ? 'FULL' : hole.trackingMode,
     quickScore: shots.length > 0 ? null : hole.quickScore,
@@ -229,7 +283,9 @@ function withShots(
     shots,
     sync: 'PENDING',
     syncAttempts: 0,
-  });
+  };
+  // An answer is about a finished hole. Undo the putt and the question is open again.
+  return replaceHole(state, asksReason(next) ? next : { ...next, missReason: null });
 }
 
 /** Invariant 1: shot numbers are a dense 1..n sequence in array order. */

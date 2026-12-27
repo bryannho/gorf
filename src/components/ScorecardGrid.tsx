@@ -17,8 +17,8 @@ type ScorecardGridProps = {
 };
 
 /**
- * The scorecard, laid out the way a paper one is: hole numbers along the top, the
- * score for each in its notation box, and the nine's total at the end of the row.
+ * The scorecard, laid out the way a paper one is: hole numbers along the top, par under
+ * them, the score for each in its notation box, and the nine's totals at the end of the row.
  *
  * This is what a golfer actually reads a round off. `<ScorecardStrip>` is the
  * glanceable version — nine or eighteen bare glyphs, for a list row where the shape
@@ -69,6 +69,7 @@ function Nine({
         {holes.map((hole) => (
           <View key={hole.holeNumber} style={styles.cell}>
             <Text style={[styles.holeNumber, onInk && styles.onInkMuted]}>{hole.holeNumber}</Text>
+            <Text style={[styles.par, onInk && styles.onInkPar]}>{hole.par}</Text>
             <ScoreMarker score={hole.score} par={hole.par} size="card" onInk={onInk} />
           </View>
         ))}
@@ -76,6 +77,7 @@ function Nine({
 
       <View style={[styles.total, onInk && styles.totalOnInk]}>
         <Text style={[styles.totalLabel, onInk && styles.onInkMuted]}>{label.toUpperCase()}</Text>
+        <Text style={[styles.par, onInk && styles.onInkPar]}>{par}</Text>
         <Text style={[styles.totalValue, onInk && styles.onInkValue]}>
           {total === null ? '—' : total}
         </Text>
@@ -91,6 +93,7 @@ const styles = StyleSheet.create({
   cells: { flex: 1, flexDirection: 'row', justifyContent: 'space-between' },
   cell: { alignItems: 'center', gap: spacing.xs },
   holeNumber: { ...typography.count, color: colors.textMuted },
+  par: { ...typography.count, color: colors.textSecondary },
   total: {
     alignItems: 'flex-end',
     paddingLeft: spacing.sm,
@@ -104,5 +107,6 @@ const styles = StyleSheet.create({
   totalLabel: { ...typography.label, color: colors.textMuted, textTransform: 'uppercase' },
   totalValue: { ...typography.statValueSm, color: colors.text },
   onInkMuted: { color: colors.textInverseMuted },
+  onInkPar: { color: colors.textInverse },
   onInkValue: { color: colors.textInverse },
 });

@@ -20,6 +20,7 @@ import { ScorecardGrid } from '../../components/ScorecardGrid';
 import { ScoreMarker } from '../../components/ScoreMarker';
 import { Screen } from '../../components/Screen';
 import { shotToneColor } from '../../components/shotTone';
+import { distanceText, shotDistances } from '../../geo/shotDistance';
 import { useActiveRound } from '../../hooks/useActiveRound';
 import { useStatsInvalidation } from '../../hooks/useStatsInvalidation';
 import { describeError } from '../../lib/errors';
@@ -49,7 +50,7 @@ function groupByPurpose(shots: Shot[]): { purpose: ShotPurpose; shots: Shot[] }[
 }
 
 /** The row itself, so a read-only round renders the same thing without a Pressable. */
-function ShotRowBody({ shot }: { shot: Shot }) {
+function ShotRowBody({ shot, distance }: { shot: Shot; distance: string | null }) {
   return (
     <>
       {/* Same tick as the tracker's shot list, so a shot reads the same way three
@@ -58,7 +59,7 @@ function ShotRowBody({ shot }: { shot: Shot }) {
       <Text style={styles.shotNumber}>{shot.shotNumber}</Text>
       <Text style={styles.shotClub}>{shotClubLabel(shot)}</Text>
       <Text style={styles.shotDetail} numberOfLines={2}>
-        {describeShot(shot)}
+        {[distance, describeShot(shot)].filter(Boolean).join(' · ')}
       </Text>
     </>
   );
@@ -239,96 +240,100 @@ export function RoundDetailScreen({ navigation, route }: Props) {
 
         <ErrorText message={error} />
 
-        {holes.map((hole) => (
-          <View key={hole.id} style={styles.holeBlock}>
-            <View style={styles.holeHeader}>
-              <Text style={styles.holeNumber}>{hole.holeNumber}</Text>
-              <View style={styles.holeMeta}>
-                <Text style={styles.holeMetaText}>
-                  PAR {hole.par}
-                  {hole.yardage !== null ? ` · ${hole.yardage}Y` : ''}
-                  {hole.handicap !== null ? ` · HCP ${hole.handicap}` : ''}
-                </Text>
-                {hole.score !== null ? (
-                  <Text style={styles.holeToPar}>{formatToPar(hole.score - hole.par)}</Text>
+        {holes.map((hole) => {
+          const distances = shotDistances(hole.shots, hole.green);
+          const distanceOf = (shot: Shot) => distanceText(shot, distances[shot.shotNumber - 1]);
+          return (
+            <View key={hole.id} style={styles.holeBlock}>
+              <View style={styles.holeHeader}>
+                <Text style={styles.holeNumber}>{hole.holeNumber}</Text>
+                <View style={styles.holeMeta}>
+                  <Text style={styles.holeMetaText}>
+                    PAR {hole.par}
+                    {hole.yardage !== null ? ` · ${hole.yardage}Y` : ''}
+                    {hole.handicap !== null ? ` · HCP ${hole.handicap}` : ''}
+                  </Text>
+                  {hole.score !== null ? (
+                    <Text style={styles.holeToPar}>{formatToPar(hole.score - hole.par)}</Text>
+                  ) : null}
+                </View>
+                <ScoreMarker score={hole.score} par={hole.par} />
+                {editable ? (
+                  <Pressable
+                    onPress={() =>
+                      navigation.navigate('HoleEdit', { roundId, holeNumber: hole.holeNumber })
+                    }
+                    accessibilityRole="button"
+                    accessibilityLabel={`Change how hole ${hole.holeNumber} is tracked`}
+                    hitSlop={spacing.sm}
+                    style={({ pressed }) => [styles.holeEdit, pressed && styles.pressed]}
+                  >
+                    <Text style={styles.holeEditText}>EDIT</Text>
+                  </Pressable>
                 ) : null}
               </View>
-              <ScoreMarker score={hole.score} par={hole.par} />
-              {editable ? (
+
+              {hole.trackingMode === 'QUICK' ? (
+                <Text style={styles.modeNote}>Quick-scored</Text>
+              ) : hole.trackingMode === 'SKIPPED' ? (
+                <Text style={styles.modeNote}>Skipped.</Text>
+              ) : hole.shots.length === 0 ? (
+                <Text style={styles.modeNote}>No shots recorded.</Text>
+              ) : (
+                groupByPurpose(hole.shots).map((group, groupIndex) => (
+                  <View key={`${group.purpose}-${groupIndex}`} style={styles.group}>
+                    <Text style={styles.groupLabel}>{PURPOSE_LABELS[group.purpose].toUpperCase()}</Text>
+                    {group.shots.map((shot) =>
+                      editable ? (
+                        <Pressable
+                          key={shot.id}
+                          onPress={() =>
+                            navigation.navigate('ShotEdit', {
+                              roundId,
+                              holeNumber: hole.holeNumber,
+                              shotId: shot.id,
+                            })
+                          }
+                          accessibilityRole="button"
+                          accessibilityLabel={`Edit shot ${shot.shotNumber}, ${shotClubLabel(shot)}, ${[distanceOf(shot), describeShot(shot)].filter(Boolean).join(', ')}`}
+                          style={({ pressed }) => [styles.shotRow, pressed && styles.pressed]}
+                        >
+                          <ShotRowBody shot={shot} distance={distanceOf(shot)} />
+                        </Pressable>
+                      ) : (
+                        <View key={shot.id} style={styles.shotRow}>
+                          <ShotRowBody shot={shot} distance={distanceOf(shot)} />
+                        </View>
+                      ),
+                    )}
+                  </View>
+                ))
+              )}
+
+              {/*
+                A forgotten shot goes in from here (phase 10 §1.2). Appending is the
+                common case; inserting mid-sequence is offered on the shot itself,
+                which is also how a hole logged out of order gets fixed.
+              */}
+              {editable && hole.trackingMode !== 'SKIPPED' ? (
                 <Pressable
                   onPress={() =>
-                    navigation.navigate('HoleEdit', { roundId, holeNumber: hole.holeNumber })
+                    navigation.navigate('ShotEdit', {
+                      roundId,
+                      holeNumber: hole.holeNumber,
+                      insertAfter: hole.shots[hole.shots.length - 1]?.shotNumber ?? null,
+                    })
                   }
                   accessibilityRole="button"
-                  accessibilityLabel={`Change how hole ${hole.holeNumber} is tracked`}
-                  hitSlop={spacing.sm}
-                  style={({ pressed }) => [styles.holeEdit, pressed && styles.pressed]}
+                  accessibilityLabel={`Add a shot to hole ${hole.holeNumber}`}
+                  style={({ pressed }) => [styles.addShot, pressed && styles.pressed]}
                 >
-                  <Text style={styles.holeEditText}>EDIT</Text>
+                  <Text style={styles.addShotText}>+ Add shot</Text>
                 </Pressable>
               ) : null}
             </View>
-
-            {hole.trackingMode === 'QUICK' ? (
-              <Text style={styles.modeNote}>Quick-scored</Text>
-            ) : hole.trackingMode === 'SKIPPED' ? (
-              <Text style={styles.modeNote}>Skipped.</Text>
-            ) : hole.shots.length === 0 ? (
-              <Text style={styles.modeNote}>No shots recorded.</Text>
-            ) : (
-              groupByPurpose(hole.shots).map((group, groupIndex) => (
-                <View key={`${group.purpose}-${groupIndex}`} style={styles.group}>
-                  <Text style={styles.groupLabel}>{PURPOSE_LABELS[group.purpose].toUpperCase()}</Text>
-                  {group.shots.map((shot) =>
-                    editable ? (
-                      <Pressable
-                        key={shot.id}
-                        onPress={() =>
-                          navigation.navigate('ShotEdit', {
-                            roundId,
-                            holeNumber: hole.holeNumber,
-                            shotId: shot.id,
-                          })
-                        }
-                        accessibilityRole="button"
-                        accessibilityLabel={`Edit shot ${shot.shotNumber}, ${shotClubLabel(shot)}, ${describeShot(shot)}`}
-                        style={({ pressed }) => [styles.shotRow, pressed && styles.pressed]}
-                      >
-                        <ShotRowBody shot={shot} />
-                      </Pressable>
-                    ) : (
-                      <View key={shot.id} style={styles.shotRow}>
-                        <ShotRowBody shot={shot} />
-                      </View>
-                    ),
-                  )}
-                </View>
-              ))
-            )}
-
-            {/*
-              A forgotten shot goes in from here (phase 10 §1.2). Appending is the
-              common case; inserting mid-sequence is offered on the shot itself,
-              which is also how a hole logged out of order gets fixed.
-            */}
-            {editable && hole.trackingMode !== 'SKIPPED' ? (
-              <Pressable
-                onPress={() =>
-                  navigation.navigate('ShotEdit', {
-                    roundId,
-                    holeNumber: hole.holeNumber,
-                    insertAfter: hole.shots[hole.shots.length - 1]?.shotNumber ?? null,
-                  })
-                }
-                accessibilityRole="button"
-                accessibilityLabel={`Add a shot to hole ${hole.holeNumber}`}
-                style={({ pressed }) => [styles.addShot, pressed && styles.pressed]}
-              >
-                <Text style={styles.addShotText}>+ Add shot</Text>
-              </Pressable>
-            ) : null}
-          </View>
-        ))}
+          );
+        })}
 
         <EyebrowRule title="Manage" />
         <Pressable

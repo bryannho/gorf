@@ -9,12 +9,13 @@ import { ErrorText } from '../../components/ErrorText';
 import { EyebrowRule } from '../../components/EyebrowRule';
 import { LoadingView } from '../../components/LoadingView';
 import { Screen } from '../../components/Screen';
-import { QuickScorePanel, tapFeedback } from '../../components/shot-entry';
+import { MissReasonChoices, QuickScorePanel, tapFeedback } from '../../components/shot-entry';
+import { useMissQuestionSetting } from '../../hooks/useMissQuestionSetting';
 import { useStatsInvalidation } from '../../hooks/useStatsInvalidation';
 import { describeError } from '../../lib/errors';
 import type { RoundsStackParamList } from '../../navigation/types';
 import { colors, hitSize, radii, spacing, typography } from '../../theme';
-import { HOLE_TRACKING_MODES, type HoleTracking } from '../../types/domain';
+import { HOLE_TRACKING_MODES, type HoleTracking, type MissReason } from '../../types/domain';
 
 type Props = NativeStackScreenProps<RoundsStackParamList, 'HoleEdit'>;
 
@@ -46,11 +47,13 @@ export function HoleEditScreen({ navigation, route }: Props) {
   const [mode, setMode] = useState<HoleTracking>('FULL');
   const [quickScore, setQuickScore] = useState<number | null>(null);
   const [quickPutts, setQuickPutts] = useState<number | null>(null);
+  const [missReason, setMissReason] = useState<MissReason | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const invalidate = useStatsInvalidation();
+  const [missQuestionOn] = useMissQuestionSetting();
 
   useEffect(() => {
     let cancelled = false;
@@ -65,6 +68,7 @@ export function HoleEditScreen({ navigation, route }: Props) {
         // quick opens on its computed score, so the scorecard doesn't move.
         setQuickScore(found.score);
         setQuickPutts(found.putts);
+        setMissReason(found.missReason);
       })
       .catch((e: unknown) => !cancelled && setError(describeError(e)))
       .finally(() => !cancelled && setLoading(false));
@@ -118,6 +122,7 @@ export function HoleEditScreen({ navigation, route }: Props) {
         shots: mode === 'FULL' ? hole.shots : [],
         quickScore: mode === 'QUICK' ? quickScore : null,
         quickPutts: mode === 'QUICK' ? quickPutts : null,
+        missReason: mode === 'FULL' ? missReason : null,
       });
       invalidate();
       navigation.goBack();
@@ -198,6 +203,24 @@ export function HoleEditScreen({ navigation, route }: Props) {
         </>
       ) : null}
 
+      {missQuestionOn && mode === 'FULL' && hole.shots.length > 0 && hole.score !== null && hole.score > hole.par ? (
+        <>
+          <View style={styles.spacer} />
+          <EyebrowRule title="What cost you" />
+          <View style={styles.reasons}>
+            <MissReasonChoices
+              value={missReason}
+              // Tapping the answer again takes it back: blank is an answer's absence, not one.
+              onChange={(next) => {
+                tapFeedback();
+                setMissReason((current) => (current === next ? null : next));
+                setDirty(true);
+              }}
+            />
+          </View>
+        </>
+      ) : null}
+
       {mode === 'FULL' && hole.shots.length === 0 ? (
         <>
           <View style={styles.spacer} />
@@ -227,6 +250,7 @@ const styles = StyleSheet.create({
   current: { ...typography.subheading, color: colors.text },
   spacer: { height: spacing.lg },
   modes: { flexDirection: 'row', gap: spacing.xs, paddingTop: spacing.sm },
+  reasons: { paddingTop: spacing.sm },
   modeChip: {
     flex: 1,
     alignItems: 'center',

@@ -298,15 +298,7 @@ Definition:
 
 > Straight-line distance from the ball's final resting position to the hole.
 
-### Decision Error
-
-Whether the shot involved a poor decision regarding strategy, target, or club.
-
-### Execution Error
-
-Whether the shot was primarily poor due to execution.
-
-Both error fields default to `No`.
+Decision and execution are asked about the hole, not the shot (§10).
 
 ---
 
@@ -369,7 +361,26 @@ PW → 7%
 
 # 10. Decision vs. Execution Errors
 
-Decision and execution errors are independent fields.
+When a hole is finished over par, shot entry asks **What cost you?** with three large
+buttons: **Decision**, **Execution** or **Neither**. Answering goes to the next hole. It can
+be skipped, and a skipped hole is *unanswered*, never "Neither". The answer can be changed
+later from the round's hole editor.
+
+Settings can turn the question off. A made putt then always goes to the next hole, errors are
+flagged on single approach and short-game shots under "Add detail" (both, one or neither), and
+the decision and execution figures count those shots instead. Neither kind of entry is lost by
+switching.
+
+* **Decision:** a poor choice of strategy, target, or club.
+* **Execution:** the right idea, badly struck.
+
+The round recap also sorts every tracked hole over par by its **main cause**, worked out
+from the shots. The first that fits wins: a penalty; a tee shot that left no look at the
+green; a three-putt; two or more short-game shots; otherwise a missed green.
+
+*Superseded:* the two used to be flags on each approach and short-game shot, under "Add
+detail". They were rarely found, let alone set. Flags already saved are kept and shown on
+their shots, but no longer count. They classified a shot like this:
 
 | Decision Error | Execution Error | Classification  |
 | -------------- | --------------- | --------------- |
@@ -438,8 +449,6 @@ Track:
 * Club
 * Short-game type
 * Proximity
-* Decision error
-* Execution error
 * Up-and-down result where applicable
 
 Metrics:
@@ -447,8 +456,6 @@ Metrics:
 * Up & Down %
 * Up & Down Opportunity %
 * Proximity
-* Decision Error %
-* Execution Error %
 
 ---
 
@@ -788,7 +795,7 @@ Playable Drive %
 
 ```text
 Execution Error %
-= execution errors / relevant shots
+= holes answered Execution / holes over par that were answered
 ```
 
 The MVP should use normal SQL queries/views.
@@ -935,10 +942,12 @@ For each club:
 
 Show:
 
-* No Error
-* Decision Error
-* Execution Error
-* Both
+* Decision
+* Execution
+* Neither
+* Unanswered
+
+As counts of holes over par (§10).
 
 ---
 
@@ -1074,8 +1083,6 @@ Examples:
 * Direction matrix → determines short/long/left/right
 * Driver → default tee club
 * Penalty → default No
-* Decision error → default No
-* Execution error → default No
 
 ### Optimize for Touch
 
@@ -1185,17 +1192,21 @@ never a guessed yardage.
 * A **green heatmap** shows a green's high and low ground and which way it runs. US greens
   with a fine survey only, and off with plays like.
 * **Re-center** frames the golfer, their targets and the green after the map has been moved.
-* A made putt moves on to the next hole's map.
+* A made putt moves on to the next hole's map. Over par, the question in §10 comes first.
 * Location is used only while a round is in progress, under When In Use permission.
 
 ## Shot Positions
 
-When a shot is logged, the app records where the golfer is standing. That's where the
-shot was hit. The next shot's position is where it finished. **This adds no taps.**
+The golfer taps **Mark drive** (then **Mark 2nd**, **Mark 3rd**) on the hole map when
+they reach their ball. The app shows how far it went, and the hole can be logged whenever
+suits them. The tee is picked up by itself where it is mapped; where it
+isn't, the drive has no distance. **One optional tap per shot, and none to log one.**
 
-A position is left empty rather than guessed when GPS accuracy is poor, when shots are
-entered in a catch-up burst, or when the golfer has already left the hole. It can be
-corrected by dragging the shot on the hole map.
+Distances are **total**, roll included. The carry typed into the club bag is separate.
+
+A position is left empty rather than guessed. The distance of a shot that wasn't marked at
+both ends, or that cost a penalty, is `—`. A mark can be undone, or corrected by dragging it
+on the hole map.
 
 ## Distance Metrics
 

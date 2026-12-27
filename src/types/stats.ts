@@ -11,6 +11,7 @@ import type {
   Club,
   DriveDirection,
   DriveQuality,
+  MissReason,
   PuttBucket,
   ShortGameType,
   ShotPurpose,
@@ -94,18 +95,41 @@ export function statsFilterKey(filters: StatsFilters): string {
 
 // --- shared sub-shapes -------------------------------------------------------
 
+/** A hole over par's main cause: the first of these that fits it (§10). */
+export const OVER_PAR_CAUSES = ['PENALTY', 'NO_LOOK', 'THREE_PUTT', 'SHORT_GAME', 'MISSED_GREEN'] as const;
+export type OverParCause = (typeof OVER_PAR_CAUSES)[number];
+
+export const OVER_PAR_CAUSE_LABELS: Record<OverParCause, string> = {
+  PENALTY: 'Penalty',
+  NO_LOOK: 'Tee shot, no look at green',
+  THREE_PUTT: 'Three-putt',
+  SHORT_GAME: '2+ short-game shots',
+  MISSED_GREEN: 'Missed green',
+};
+
 export const ERROR_CLASSIFICATIONS = ['NO_ERROR', 'DECISION', 'EXECUTION', 'BOTH'] as const;
 export type ErrorClassification = (typeof ERROR_CLASSIFICATIONS)[number];
 
+/**
+ * The two errors flagged on single approach and short-game shots. Shown instead of
+ * `MissReasons` while the end-of-hole question is off. A shot can be both.
+ */
+export type ShotErrors = {
+  decisionErrorPct: Metric;
+  executionErrorPct: Metric;
+  breakdown: { classification: ErrorClassification; metric: Metric }[];
+};
+
+/** "Decision, execution or neither?" over some holes. Shares are of the ones answered. */
+export type MissReasons = {
+  /** Holes the question could have been asked on. */
+  overPar: number;
+  answered: number;
+  reasons: { reason: MissReason; count: number; metric: Metric }[];
+};
+
 export const SCORE_BUCKETS = ['EAGLE_OR_BETTER', 'BIRDIE', 'PAR', 'BOGEY', 'DOUBLE_PLUS'] as const;
 export type ScoreBucket = (typeof SCORE_BUCKETS)[number];
-
-export const ERROR_CLASSIFICATION_LABELS: Record<ErrorClassification, string> = {
-  NO_ERROR: 'No error',
-  DECISION: 'Decision error',
-  EXECUTION: 'Execution error',
-  BOTH: 'Both',
-};
 
 export const SCORE_BUCKET_LABELS: Record<ScoreBucket, string> = {
   EAGLE_OR_BETTER: 'Eagle+',
@@ -149,6 +173,7 @@ export type ApproachClubBreakdown = {
   longPct: Metric;
   leftPct: Metric;
   rightPct: Metric;
+  /** Per shot, like `ShotErrors`. */
   decisionErrorPct: Metric;
   executionErrorPct: Metric;
 };
@@ -247,7 +272,9 @@ export type StatsDriving = {
  *
  *   `holes`               — the GIR pair, the 3×3 grid, and the miss-tendency strip.
  *   `regulationAttempts`  — the per-club table, which is a per-shot question.
- *   `attempts`            — every approach: proximity, and the error rates with it.
+ *   `attempts`            — every approach: proximity.
+ *
+ * The decision and execution rates are a fourth: holes over par the golfer answered for.
  */
 export type StatsApproach = {
   /** Every approach played. */
@@ -261,12 +288,7 @@ export type StatsApproach = {
     girPct: Metric;
     girWhenPossiblePct: Metric;
     avgProximity: Metric;
-    /** §10 denominator: approach **and** short-game shots that carry the field. */
-    decisionErrorPct: Metric;
-    executionErrorPct: Metric;
-  };
-  /** The same two rates restricted to approaches, for club and matrix context. */
-  approachOnly: {
+    /** Of the holes over par the golfer answered for, not of shots (§10). */
     decisionErrorPct: Metric;
     executionErrorPct: Metric;
   };
@@ -283,7 +305,8 @@ export type StatsApproach = {
     rightPct: Metric;
     noChancePct: Metric;
   };
-  errorBreakdown: { classification: ErrorClassification; metric: Metric }[];
+  missReasons: MissReasons;
+  shotErrors: ShotErrors;
 };
 
 // --- stats_scoring (§21) -----------------------------------------------------
@@ -400,6 +423,13 @@ export type RoundStats = {
     holes: number;
     metric: Metric;
   };
+  /** Tracked holes over par, each under one cause. Null from a server without it. */
+  overPar: {
+    holes: number;
+    strokes: number;
+    causes: { cause: OverParCause; holes: number; strokes: number }[];
+    reasons: MissReasons;
+  } | null;
 };
 
 // --- approach_matrix / approach_by_club / matrix_cell_shots (§9) -------------

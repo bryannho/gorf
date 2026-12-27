@@ -756,3 +756,8 @@ label, so the shouting means something instead of being the house style.
   colour in the app comes from one file (CLAUDE.md "Styling"). The *scale* that maps a
   share onto a level stays in `matrixHeat.ts`, where its reasoning is.
 - **Inter is uninstalled.** The finished state has no Inter in it, as §3 said.
+- **Triple has its own mark.** Double is the double square, triple and worse a solid one, on
+  the card and the strip (where a double is a square with a mark in it). The card also
+  carries each hole's par under its number, and each nine's beside `OUT` and `IN`.
+- **Shot entry ends a hole over par with a question.** Three `matrixCell`-tall answers take
+  the panel's place, in ink: they are choices, not outcomes, so none of them is coloured.
